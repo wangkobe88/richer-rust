@@ -50,7 +50,7 @@ use crate::replay::{
 use crate::engine_load::ReplayTick;
 use crate::write_disabled::js_truthy_pub;
 use richer_engine::r#abstract::buy_path::evaluate_gate_layer_pure;
-use richer_engine::r#abstract::gate_orchestrator::{AnalysisGateServices, GateLayerContext};
+use richer_engine::r#abstract::gate_orchestrator::{mark_gate_observe_only, AnalysisGateServices, GateLayerContext};
 use richer_engine::r#abstract::lifecycle::{
     build_factor_values_for_time_series, factor_results_to_jsval, jsval_to_json,
     pool_token_eligibility_jsval,
@@ -1558,7 +1558,7 @@ impl BacktestRuntime {
                     }
                     None => Err("门层服务未构造".to_string()),
                 };
-                let outcome = match outcome_res {
+                let mut outcome = match outcome_res {
                     Ok(o) => o,
                     Err(e) => {
                         ctx.logger.log(
@@ -1580,6 +1580,12 @@ impl BacktestRuntime {
                         return Ok(());
                     }
                 };
+                if matches!(
+                    self.init.ws_cfg_raw.get("gateLayerObserveOnly"),
+                    Some(Value::Bool(true))
+                ) {
+                    outcome = mark_gate_observe_only(outcome);
+                }
                 // effects: metadata → status failed → FA projection
                 if let (Some(sid), Some(meta)) = (&signal_id, outcome.meta_update.as_ref()) {
                     ctx.sink.add_signal_update(

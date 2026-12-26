@@ -507,7 +507,13 @@ impl AbstractEngine {
             is_live,
         );
         *self.gate_pull_platform.borrow_mut() = None;
-        let outcome = outcome_res?;
+        let mut outcome = outcome_res?;
+        if matches!(
+            self.ws_merged.get("gateLayerObserveOnly"),
+            Some(serde_json::Value::Bool(true))
+        ) {
+            outcome = crate::r#abstract::gate_orchestrator::mark_gate_observe_only(outcome);
+        }
         // effects in JS order: metadata queue → status failed → FA projection
         if let (Some(sid), Some(meta)) = (signal_id, outcome.meta_update.as_ref()) {
             self.queue_signal_metadata_write(sid, jsval_to_json(meta));

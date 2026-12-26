@@ -200,6 +200,46 @@ pub struct GateLayerOutcome {
     pub meta_update: Option<JsVal>,
 }
 
+/// 门层观察模式：保留统一门层的全部计算结果/门行（gateLayer 原 pass/primary/rows 如实留痕），
+/// 但把决策改为放行、清掉 failed 状态更新与 FA 归因投影，并写入 observeOnly 标记供信号页识别。
+pub fn mark_gate_observe_only(mut outcome: GateLayerOutcome) -> GateLayerOutcome {
+    let set_bool = |v: &JsVal, key: &str, val: JsVal| -> JsVal {
+        match v {
+            JsVal::Object(arc) => {
+                let mut entries = arc.as_ref().clone();
+                if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
+                    entries[pos].1 = val;
+                } else {
+                    entries.push((key.to_string(), val));
+                }
+                JsVal::Object(std::sync::Arc::new(entries))
+            }
+            other => other.clone(),
+        }
+    };
+    outcome.gate_layer = set_bool(&outcome.gate_layer, "observeOnly", JsVal::Bool(true));
+    if let Some(meta) = outcome.meta_update.as_ref() {
+        let mut updated = meta.clone();
+        if let JsVal::Object(arc) = meta {
+            let mut entries = arc.as_ref().clone();
+            if let Some(pos) = entries.iter().position(|(k, _)| k == "gateLayer") {
+                entries[pos].1 = outcome.gate_layer.clone();
+            }
+            if let Some(pos) = entries.iter().position(|(k, _)| k == "gateLayerObserveOnly") {
+                entries[pos].1 = JsVal::Bool(true);
+            } else {
+                entries.push(("gateLayerObserveOnly".to_string(), JsVal::Bool(true)));
+            }
+            updated = JsVal::Object(std::sync::Arc::new(entries));
+        }
+        outcome.meta_update = Some(updated);
+    }
+    outcome.pass = true;
+    outcome.status_update = None;
+    outcome.fa_projection = None;
+    outcome
+}
+
 fn object_pairs(mut entries: Vec<(String, JsVal)>) -> JsVal {
     // preserve insertion order, filter out `Undefined` property values (JS spread of undefined
     // does not occur here because callers only push present keys).

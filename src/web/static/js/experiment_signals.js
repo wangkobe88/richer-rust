@@ -5109,6 +5109,7 @@ class ExperimentSignals {
       // 每个信号都渲染因子过滤门卡（全部门行带 hit/activated/blocked 三元组）；无该段的历史
       // 信号（Jev 代 / 旧门链）保持原有渲染
       const gateLayerInfo = metadata.gateLayer || null;
+      const gateLayerObserveOnly = !!(metadata.gateLayerObserveOnly || (gateLayerInfo && gateLayerInfo.observeOnly));
       const unifiedGate = !!gateLayerInfo && !!(factorCheckInfo && Array.isArray(factorCheckInfo.gates));
 
       // 门链触发行（2026-11-18 五层化；2026-11-26 四层化：活跃度并入②因子检查层）
@@ -5267,15 +5268,21 @@ class ExperimentSignals {
           ? `取数失败 ${snap.status || ''}${snap.reason ? `（${snap.reason}）` : ''}`
           : `内存一次取数 · 锚窗 ${snap.anchorTickCount ?? '—'} ticks`;
         const execSeg = signal.executed
-          ? seg(PIPE_CLS.ok, '④ 执行 · 已买入', '门层放行后成交')
+          ? seg(PIPE_CLS.ok, gateLayerObserveOnly ? '④ 执行 · 已买入（门层观察）' : '④ 执行 · 已买入', gateLayerObserveOnly ? '门层观察模式：门值照算但拦截不影响买入' : '门层放行后成交')
           : (isRejected
             ? seg(PIPE_CLS.rej, '④ 执行 · 未买入', `未成交：${executionReason || '被门层拒'}`)
             : seg(PIPE_CLS.warn, '④ 执行 · 未成交', '未成交（非门层拒因）'));
+        const gateSegCls = gatePass ? PIPE_CLS.ok : (gateLayerObserveOnly ? PIPE_CLS.warn : PIPE_CLS.rej);
+        const gateSegText = gatePass
+          ? `③ 因子过滤门 · 放行（激活 ${sm.activated}/${sm.total} 门）`
+          : (gateLayerObserveOnly ? `③ 因子过滤门 · 观察：会拒 ${primaryCode}（不拦买入）` : `③ 因子过滤门 · 拒 ${primaryCode}`);
+        const gateSegTitle = gatePass ? '只计算/展示本类型激活的门，已全部通过' : (gateLayerObserveOnly ? '门层观察模式：全部激活门照算并留痕，拦截不生效' : `主拒门 ${primaryCode}`);
         signalGateHtml = `
         <div class="mb-2">
           <div class="flex items-center flex-wrap gap-2 text-xs">
             <span class="text-amber-200 font-semibold">⚡ 买信号链路（三层）</span>
             <span class="bg-gray-900 px-2 py-0.5 rounded border border-gray-600">触发腿 <code>${this._escapeHtml(String(sg.legId || '—'))}</code> · 第 ${this._escapeHtml(String(sg.triggerNo ?? '—'))}/${this._escapeHtml(String(sg.maxTriggers ?? 1))} 次触发</span>
+            ${gateLayerObserveOnly ? '<span class="bg-amber-900 px-2 py-0.5 rounded border border-amber-500 text-amber-100" title="门层观察模式：FP/AF/作弊/BP 全部门照算并留痕，但门结果不影响买入执行">👁 门层观察模式（只计算不拦买入）</span>' : ''}
             ${genBadge}
           </div>
           <div class="flex items-center flex-wrap gap-1.5 mt-1">
@@ -5283,13 +5290,11 @@ class ExperimentSignals {
             <span class="text-gray-600 text-xs">→</span>
             ${seg(PIPE_CLS.skip, `② 判断层 · ${typeName}`, '与触发层同一份因子表归类 pointType（零重算）；类型 policy 即本信号的门激活集')}
             <span class="text-gray-600 text-xs">→</span>
-            ${seg(gatePass ? PIPE_CLS.ok : PIPE_CLS.rej, gatePass
-              ? `③ 因子过滤门 · 放行（激活 ${sm.activated}/${sm.total} 门）`
-              : `③ 因子过滤门 · 拒 ${primaryCode}`, gatePass ? '只计算/展示本类型激活的门，已全部通过' : `主拒门 ${primaryCode}`)}
+            ${seg(gateSegCls, gateSegText, gateSegTitle)}
             <span class="text-gray-600 text-xs">→</span>
             ${execSeg}
           </div>
-          <div class="text-xs text-gray-300 mt-0.5">按本类型激活集裁剪：共 ${sm.total} 门 · 激活 ${sm.activated} · 命中 ${sm.hit} · 拦 ${sm.blocked} · ${this._escapeHtml(dataNote)}</div>
+          <div class="text-xs text-gray-300 mt-0.5">按本类型激活集裁剪：共 ${sm.total} 门 · 激活 ${sm.activated} · 命中 ${sm.hit} · 拦 ${sm.blocked} · ${gateLayerObserveOnly ? '观察模式拦截不生效 · ' : ''}${this._escapeHtml(dataNote)}</div>
         </div>
         `;
       } else if (signalGateInfo) {
@@ -6708,9 +6713,12 @@ class ExperimentSignals {
     const afSection = actFrontInfo || {};
     const afTrace = (afSection.trace && typeof afSection.trace === 'object') ? afSection.trace
       : (afSection.computed && afSection.computed.trace && typeof afSection.computed.trace === 'object' ? afSection.computed.trace : null);
+    const observeOnly = !!(gl.observeOnly || gl.gateLayerObserveOnly);
     const badge = pass
-      ? '<span class="text-xs px-2 py-1 bg-green-200 text-green-900 rounded-full font-bold">✅ 放行</span>'
-      : `<span class="text-xs px-2 py-1 bg-red-200 text-red-900 rounded-full font-bold">🚫 拒 ${this._escapeHtml(primary ? primary.code : '')}</span>`;
+      ? `<span class="text-xs px-2 py-1 bg-green-200 text-green-900 rounded-full font-bold">✅ 放行</span>${observeOnly ? '<span class="text-xs px-2 py-1 bg-amber-100 text-amber-900 rounded-full font-bold">👁 观察模式</span>' : ''}`
+      : (observeOnly
+        ? `<span class="text-xs px-2 py-1 bg-amber-100 text-amber-900 rounded-full font-bold">👁 观察：会拒 ${this._escapeHtml(primary ? primary.code : '')}（不拦买入）</span>`
+        : `<span class="text-xs px-2 py-1 bg-red-200 text-red-900 rounded-full font-bold">🚫 拒 ${this._escapeHtml(primary ? primary.code : '')}</span>`);
     const dataLine = snap.complete === false
       ? `⚠ 门层取数失败：${this._escapeHtml(String(snap.status || '—'))}${snap.reason ? `（${this._escapeHtml(String(snap.reason))}）` : ''}——因子臂/活跃度门无法判定（放行），BP 门 fail-closed`
       : `取数：内存一次（锚窗 ${this._escapeHtml(String(snap.anchorTickCount ?? '—'))} ticks${snap.capped ? '，封顶' : ''}，各门共用同一份快照）`;
