@@ -52,6 +52,14 @@
       "minDwellBlocks": 2
     },
     {
+      "id": "popular",
+      "label": "热门币",
+      "family": "heat",
+      "enter": "actTotalBnb >= 0.8 AND actTrades >= 3",
+      "stay": "actTotalBnb >= 0.5 AND actTrades >= 2",
+      "minDwellBlocks": 2
+    },
+    {
       "id": "pullback_hold",
       "label": "首波回落站住",
       "family": "holder",
