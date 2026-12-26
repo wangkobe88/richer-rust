@@ -562,7 +562,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "5519"
+          "content-length": "4100"
         },
         "json": {
           "success": true,
@@ -591,7 +591,7 @@
                 "id": "mm_early_organic_absorption",
                 "label": "做市币-早买·多渠道强动能·organic形状后20~30s承接帧（最近一次 organic 满足在20~30秒前 + 连续卖主块 + 承接块：块成交额≥0.3/卖占比≤70/无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "market_maker_regular_pit",
@@ -627,25 +627,25 @@
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
                 "active": false,
-                "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
+                "condition": null
               },
               {
                 "id": "high_hold_retail",
                 "label": "高点站住的散户票：拉升后长时间不跌穿市值底线、非快拉接盘",
                 "active": false,
-                "condition": "tokenAgeSec >= 180 AND minMcap180s >= 10 AND relTrades180s >= 6 AND marketCap <= 25 AND holdersExDust >= 15 AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7"
+                "condition": null
               },
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
+                "condition": null
               },
               {
                 "id": "normal",
@@ -656,8 +656,8 @@
             ]
           }
         },
-        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
-        "body_length": 5519,
+        "body_sha256": "9c9c483ca9a43f08b51748c0632cf817ae9b2b11b8ab791f044edb275a2ad824",
+        "body_length": 4100,
         "db_calls": []
       }
     },
@@ -694,7 +694,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "5519"
+          "content-length": "4100"
         },
         "json": {
           "success": true,
@@ -723,7 +723,7 @@
                 "id": "mm_early_organic_absorption",
                 "label": "做市币-早买·多渠道强动能·organic形状后20~30s承接帧（最近一次 organic 满足在20~30秒前 + 连续卖主块 + 承接块：块成交额≥0.3/卖占比≤70/无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "market_maker_regular_pit",
@@ -759,25 +759,25 @@
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
                 "active": false,
-                "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
+                "condition": null
               },
               {
                 "id": "high_hold_retail",
                 "label": "高点站住的散户票：拉升后长时间不跌穿市值底线、非快拉接盘",
                 "active": false,
-                "condition": "tokenAgeSec >= 180 AND minMcap180s >= 10 AND relTrades180s >= 6 AND marketCap <= 25 AND holdersExDust >= 15 AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7"
+                "condition": null
               },
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
+                "condition": null
               },
               {
                 "id": "normal",
@@ -788,8 +788,8 @@
             ]
           }
         },
-        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
-        "body_length": 5519,
+        "body_sha256": "9c9c483ca9a43f08b51748c0632cf817ae9b2b11b8ab791f044edb275a2ad824",
+        "body_length": 4100,
         "db_calls": []
       }
     },
@@ -829,7 +829,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "5519"
+          "content-length": "4100"
         },
         "json": {
           "success": true,
@@ -858,7 +858,7 @@
                 "id": "mm_early_organic_absorption",
                 "label": "做市币-早买·多渠道强动能·organic形状后20~30s承接帧（最近一次 organic 满足在20~30秒前 + 连续卖主块 + 承接块：块成交额≥0.3/卖占比≤70/无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "market_maker_regular_pit",
@@ -894,25 +894,25 @@
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
                 "active": false,
-                "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
+                "condition": null
               },
               {
                 "id": "high_hold_retail",
                 "label": "高点站住的散户票：拉升后长时间不跌穿市值底线、非快拉接盘",
                 "active": false,
-                "condition": "tokenAgeSec >= 180 AND minMcap180s >= 10 AND relTrades180s >= 6 AND marketCap <= 25 AND holdersExDust >= 15 AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7"
+                "condition": null
               },
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
+                "condition": null
               },
               {
                 "id": "normal",
@@ -923,8 +923,8 @@
             ]
           }
         },
-        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
-        "body_length": 5519,
+        "body_sha256": "9c9c483ca9a43f08b51748c0632cf817ae9b2b11b8ab791f044edb275a2ad824",
+        "body_length": 4100,
         "db_calls": []
       }
     },
@@ -1197,7 +1197,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "5519"
+          "content-length": "4100"
         },
         "json": {
           "success": true,
@@ -1226,7 +1226,7 @@
                 "id": "mm_early_organic_absorption",
                 "label": "做市币-早买·多渠道强动能·organic形状后20~30s承接帧（最近一次 organic 满足在20~30秒前 + 连续卖主块 + 承接块：块成交额≥0.3/卖占比≤70/无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "market_maker_regular_pit",
@@ -1262,25 +1262,25 @@
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
                 "active": false,
-                "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
+                "condition": null
               },
               {
                 "id": "high_hold_retail",
                 "label": "高点站住的散户票：拉升后长时间不跌穿市值底线、非快拉接盘",
                 "active": false,
-                "condition": "tokenAgeSec >= 180 AND minMcap180s >= 10 AND relTrades180s >= 6 AND marketCap <= 25 AND holdersExDust >= 15 AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7"
+                "condition": null
               },
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
+                "condition": null
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
                 "active": false,
-                "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
+                "condition": null
               },
               {
                 "id": "normal",
@@ -1291,8 +1291,8 @@
             ]
           }
         },
-        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
-        "body_length": 5519,
+        "body_sha256": "9c9c483ca9a43f08b51748c0632cf817ae9b2b11b8ab791f044edb275a2ad824",
+        "body_length": 4100,
         "db_calls": []
       }
     },

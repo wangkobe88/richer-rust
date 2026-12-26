@@ -102,6 +102,11 @@ fn point_type_condition_json(t: &PointTypeEntry) -> Value {
             return Value::String(v2.clone());
         }
     }
+    // 已停用且无 conditionV2（tokenType 拆分）的旧点位类型：不再向页面暴露
+    // 无 tokenType 的旧长条件（避免把退役策略误展示为在役买入策略）。
+    if t.id != "normal" && !point_type_active_strict_true(t) && t.condition_v2.is_none() {
+        return Value::Null;
+    }
     match &t.condition_raw {
         Some(JsVal::Undefined) | Some(JsVal::Null) => Value::Null,
         Some(other) => match jsval_response_json(other) {
