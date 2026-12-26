@@ -13871,4 +13871,5 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - 对照臂 `55116210-dc81-4f0a-be82-9adf93eb960a`（同包/同腿/同窗口，tokenLifecycle off）：121 票 / 胜率 47.1% / 净额 +0.0343 BNB / 收益率 +7.03%；回放 138s；BUY 信号 1409。
   - 实验臂 `df3aaa07-6b4d-4c49-a3bc-c1121e11b11b`（tokenLifecycle 盘形无龄版 on，买腿=conditionV2 tokenType；修复后最终跑）：161 票 / 胜率 30.4% / 净额 -0.0091 BNB / 收益率 -1.39%；回放 363s；BUY 信号 1613（high_hold_retail 797、regular 290、early_confirm 220、late 205…；执行分布 late 89 / high_hold_retail 32 / rhythm 15 / regular 7…）。→ 第一版为负，交易数增加但胜率明显下降（主要来自 high_hold_retail 与 market_maker_late_pit）；后续需按类型校准分类阈值/触发条件。
   - 中间留档：`f2300555`（首批量持久化修复后、优先级抢占前）45 票/48.9%/-3.12%、回放 800s（仅留档）；`f7556864`/`59de7e9f` 提前停止留行。
+- **命名/图表口径（2026-12-26）**：`suspected_market_maker` 中文名统一改为「弱形态做市币」（配置 + 存量 `token_lifecycle_segments` / `runs.definitions` 标签已同步）；信号页生命周期色带窄段文字阈值 62px→36px（`?v=534`），使 `df3aaa07` token `0xbb4157…7777` 的 24s「未分类」段可见。
 - **效率实测**：对照臂 138s vs 最终实验臂 363s（加载 ~1.7min + 回放）。剩余差距来自 v2 买腿条件变宽（分类条款移入 tokenType 因子）后通过 cheap pre-screen 进入完整触发因子子集构建/生命周期分类的候选增多；单 tick 不再为所有 token 重建因子。
