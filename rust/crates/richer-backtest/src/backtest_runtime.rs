@@ -601,6 +601,8 @@ pub struct BacktestRuntime {
     lifecycle_run_id: Option<i64>,
     /// 已闭合但尚未批量落库的生命周期段（避免逐区块逐 token 同步 HTTP 写库）。
     lifecycle_pending: Vec<LifecycleSegment>,
+    /// 生命周期表达式引用的因子键并集（持仓期逐块推进只物化这些键）。
+    lifecycle_needed_keys: Vec<String>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -689,6 +691,7 @@ impl BacktestRuntime {
             lifecycle_last: HashMap::new(),
             lifecycle_run_id: None,
             lifecycle_pending: Vec::new(),
+            lifecycle_needed_keys: Vec::new(),
         })
     }
 
@@ -727,6 +730,7 @@ impl BacktestRuntime {
                 .collect();
             lc_keys.sort();
             lc_keys.dedup();
+            self.lifecycle_needed_keys = lc_keys.clone();
             match self.init.buy_trigger_keys.as_mut() {
                 Some(keys) => {
                     for k in lc_keys {
@@ -739,6 +743,8 @@ impl BacktestRuntime {
                     self.init.buy_trigger_keys = Some(lc_keys);
                 }
             }
+        } else {
+            self.lifecycle_needed_keys.clear();
         }
         Ok(())
     }
@@ -3534,14 +3540,15 @@ impl LoopRuntime for BacktestRuntime {
         token_address: &str,
         block_number: i64,
         tick_ts: f64,
-        _ctx: &mut ReplayCtx,
-        _state: &mut ReplayState,
+        ctx: &mut ReplayCtx,
+        state: &mut ReplayState,
     ) {
-        if self.lifecycle_config.is_none() || block_number <= 0 {
+        let Some(cfg) = self.lifecycle_config.clone() else {
+            return;
+        };
+        if block_number <= 0 {
             return;
         }
-        // 只记录最新 tick 的 (区块, 时刻)；因子不在每 tick 物化——
-        // 统一延迟到买入评估/门层真正需要分类时用当前因子计算（见 ensure_lifecycle_for_eval）。
         let newer = match self.lifecycle_last.get(token_address).copied() {
             Some((last_block, _)) => block_number > last_block,
             None => true,
@@ -3550,6 +3557,29 @@ impl LoopRuntime for BacktestRuntime {
             self.lifecycle_last
                 .insert(token_address.to_string(), (block_number, tick_ts));
         }
+        // 尚未持仓的 token：只记录最新 tick，等买入评估时再懒分类；
+        // 已持仓 token：买入后仍要持续生成分类（每新区块用当前因子推进）。
+        if !state.holdings.contains_key(token_address) {
+            return;
+        }
+        if let Some(st) = self.lifecycle_tracker.get(token_address) {
+            if block_number <= st.last_block {
+                return;
+            }
+        }
+        let needed = self.lifecycle_needed_keys.clone();
+        let Some(fr) = ctx
+            .fa
+            .build_lifecycle_factor_map(token_address, tick_ts, Some(&needed))
+            .map(|m| adapter_for_frame(&m))
+        else {
+            return;
+        };
+        let st = self.lifecycle_tracker.observe(token_address, &cfg, block_number, &fr);
+        self.lifecycle_segments
+            .observe(token_address, block_number, tick_ts.round() as i64, &st);
+        let completed = self.lifecycle_segments.take_completed();
+        self.lifecycle_pending.extend(completed);
     }
 
     fn finalize_lifecycle(&mut self, ctx: &mut ReplayCtx, _state: &mut ReplayState) {
