@@ -326,6 +326,20 @@ pub fn token_lifecycle_route(
                 break;
             }
         }
+        let hit = hit.or_else(|| {
+            // 边界/尾点（闭段 end_time 恰等于末 tick）回落：取 start <= t 的最后一个段，
+            // 再不行取末段，保证有分类 run 时折线颜色不落灰。
+            if !t.is_finite() {
+                return all_segments_for_type.last();
+            }
+            let mut last = None;
+            for seg in &all_segments_for_type {
+                if seg.0 <= t {
+                    last = Some(seg);
+                }
+            }
+            last.or_else(|| all_segments_for_type.last())
+        });
         if let Some(m) = pt.as_object_mut() {
             match hit {
                 Some(seg) => {
