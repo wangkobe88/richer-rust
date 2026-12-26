@@ -1,0 +1,42 @@
+{
+  "name": "richer-rust",
+  "version": "1.0.0",
+  "description": "Richer-rust: BSC trading engine, backtest, collector, web and tools (Rust workspace; migrated from richer-js)",
+  "type": "commonjs",
+  "scripts": {
+    "start": "bin/richer-cli",
+    "dev": "bin/richer-cli",
+    "web": "bin/richer-web",
+    "experiment": "bin/richer-cli",
+    "cli": "bin/richer-cli",
+    "engine": "bin/richer-cli engine",
+    "backtest": "bin/richer-cli backtest",
+    "build:rust": "cargo build --release --offline --manifest-path rust/Cargo.toml -p richer-cli --bin richer-cli -p richer-web --bin richer-web -p richer-collector --bin backfill-token-creates",
+    "test": "cargo test --manifest-path rust/Cargo.toml --workspace --offline",
+    "test:rust": "cargo test --manifest-path rust/Cargo.toml --workspace --offline"
+  },
+  "keywords": [
+    "trading",
+    "crypto",
+    "fourmeme",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.93.3",
+    "axios": "^1.6.0",
+    "commander": "^14.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "decimal.js": "^10.6.0",
+    "dotenv": "^16.6.1",
+    "ethers": "^6.16.0",
+    "express": "^5.2.1",
+    "sharp": "^0.34.5",
+    "socks-proxy-agent": "^10.0.0",
+    "undici": "^8.11.2",
+    "uuid": "^13.0.0",
+    "ws": "^8.19.0"
+  }
+}

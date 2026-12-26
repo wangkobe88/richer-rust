@@ -1,0 +1,17 @@
+[package]
+name = "richer-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "richer-web"
+path = "src/bin/richer_web.rs"
+
+[dependencies]
+richer-core = { path = "../richer-core" }
+richer-strategy = { path = "../richer-strategy" }
+richer-analysis = { path = "../richer-analysis" }
+richer-backtest = { path = "../richer-backtest" }
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }

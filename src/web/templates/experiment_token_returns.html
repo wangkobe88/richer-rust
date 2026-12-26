@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Richer 交易系统 - 代币收益汇总</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="/static/css/light-theme.css?v=4.0" rel="stylesheet">
+    <link href="/static/css/style.css?v=4.0" rel="stylesheet">
+    <link href="/static/css/main.css?v=4.2" rel="stylesheet">
+    <style>
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-size: 1.2rem;
+            background: rgba(0,0,0,0.9);
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .profit-positive {
+            color: #10b981;
+            font-weight: 600;
+        }
+
+        .profit-negative {
+            color: #ef4444;
+            font-weight: 600;
+        }
+
+        .profit-neutral {
+            color: #6b7280;
+            font-weight: 600;
+        }
+
+        .sort-btn {
+            cursor: pointer;
+            user-select: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .sort-btn:hover {
+            color: #3b82f6;
+        }
+
+        .sort-btn.active {
+            color: #3b82f6;
+        }
+
+        /* 下拉框选项白色文字 */
+        select option {
+            background-color: #374151;
+            color: white;
+        }
+
+        .table-row:hover {
+            background-color: rgba(59, 130, 246, 0.1);
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        .action-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem 0.5rem;
+            justify-content: center;
+        }
+
+        .action-link {
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            transition: background-color 0.15s;
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+
+        .action-link:hover {
+            background-color: rgba(59, 130, 246, 0.15);
+        }
+
+        .token-symbol-cell {
+            min-width: 140px;
+            max-width: 260px;
+        }
+
+        /* 长代币名分行：限制符号行宽度 + 允许在任意字符处换行，避免第一列被顶宽 */
+        .symbol-line {
+            max-width: 240px;
+        }
+
+        .symbol-text {
+            word-break: break-all;
+            overflow-wrap: anywhere;
+            min-width: 0;
+        }
+
+        .token-badges {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-left: 0.5rem;
+        }
+
+        .token-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            font-size: 0.65rem;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .status-monitoring {
+            background-color: #3b82f6;
+            color: white;
+        }
+
+        .status-bought {
+            background-color: #f59e0b;
+            color: white;
+        }
+
+        .status-exited {
+            background-color: #6b7280;
+            color: white;
+        }
+
+        /* 交易对明细行样式 */
+        .pair-row {
+            background-color: rgba(55, 65, 81, 0.5);
+        }
+
+        .rotate-90 {
+            transform: rotate(90deg);
+        }
+
+        /* 手动交易按钮组（2026-10-22 双支持批：live/virtual） */
+        .manual-trade-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            justify-content: center;
+        }
+        .manual-btn {
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: filter 0.15s;
+        }
+        .manual-btn:hover { filter: brightness(1.2); }
+        .manual-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .manual-btn.manual-buy { background-color: #16a34a; color: white; border-color: #15803d; }
+        .manual-btn.manual-sell { background-color: #dc2626; color: white; border-color: #b91c1c; }
+        .manual-btn.manual-lock { background-color: #d97706; color: white; border-color: #b45309; }
+        .manual-btn.manual-unlock { background-color: #2563eb; color: white; border-color: #1d4ed8; }
+        .manual-btn.manual-buylock { background-color: #9333ea; color: white; border-color: #7e22ce; }
+        .manual-btn.manual-buyunlock { background-color: #2563eb; color: white; border-color: #1d4ed8; }
+        .manual-lock-badge { font-size: 13px; }
+
+        /* 命令状态条（表格上方，初始 hidden） */
+        #manual-status-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 8px 12px;
+            background-color: rgba(31, 41, 55, 0.9);
+            border: 1px solid #374151;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        #manual-status-bar.hidden { display: none; }
+        .ms-item {
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background-color: rgba(55, 65, 81, 0.8);
+        }
+        .ms-item.ms-ok { color: #4ade80; }
+        .ms-item.ms-bad { color: #f87171; }
+        .ms-item.ms-wait { color: #fbbf24; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100">
+    <div class="min-h-screen">
+        <!-- 导航栏 -->
+        <nav class="bg-gray-800 border-b border-gray-700">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-16">
+                    <div class="flex items-center">
+                        <h1 class="text-xl font-bold text-green-400">
+                            <a href="/" class="hover:text-green-300 transition-colors">
+                                Richer-js Fourmeme Trading
+                            </a>
+                        </h1>
+                        <div class="hidden md:block">
+                            <a href="/experiments" class="ml-8 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:text-white hover:bg-gray-700 transition-colors">
+                                实验列表
+                            </a>
+                            <a id="link-detail" href="#" class="ml-4 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:text-white hover:bg-gray-700 transition-colors">
+                                实验详情
+                            </a>
+                            <a id="link-signals" href="#" class="ml-4 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:text-white hover:bg-gray-700 transition-colors">
+                                交易信号
+                            </a>
+                            <a id="link-trades" href="#" class="ml-4 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:text-white hover:bg-gray-700 transition-colors">
+                                交易记录
+                            </a>
+                            <a href="#" id="current-page" class="ml-4 px-3 py-2 rounded-md text-sm font-medium bg-gray-700 text-white">
+                                收益汇总
+                            </a>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <button id="refresh-btn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-sm font-medium text-white transition-colors">
+                            🔄 刷新
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- 主内容区 -->
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <!-- 加载指示器 -->
+            <div id="loading" class="loading">
+                <div class="loading-spinner"></div>
+                <span class="ml-4 text-white">正在加载代币收益数据...</span>
+            </div>
+
+            <!-- 错误信息 -->
+            <div id="error-message" class="hidden bg-red-900 border border-red-700 text-red-200 px-4 py-3 rounded-lg mb-6">
+                <div class="flex items-center">
+                    <span class="text-red-400">⚠️</span>
+                    <span class="ml-2" id="error-text">加载失败</span>
+                    <button id="retry-btn" class="ml-4 px-3 py-1 bg-red-700 hover:bg-red-600 rounded text-sm">
+                        重试
+                    </button>
+                </div>
+            </div>
+
+            <!-- 收益内容 -->
+            <div id="returns-content" class="hidden">
+                <!-- 实验信息头部 -->
+                <div id="experiment-header" class="bg-gray-800 rounded-lg p-6 mb-8 border border-gray-700">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h1 class="text-2xl font-bold text-white mb-2" id="experiment-name">实验名称</h1>
+                            <div class="flex items-center space-x-4 text-sm text-gray-500">
+                                <span id="experiment-id">ID: --</span>
+                                <span id="experiment-blockchain">区块链: --</span>
+                                <span id="token-count">交易代币: 0</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-6">
+                            <a id="link-back" href="/experiments" class="px-4 py-2 bg-gray-600 hover:bg-gray-700 rounded-md text-sm font-medium text-white transition-colors">
+                                ← 返回实验面板
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 汇总统计 -->
+                <div class="bg-gray-800 rounded-lg p-6 mb-8 border border-gray-700">
+                    <h2 class="text-lg font-semibold text-white mb-4">汇总统计</h2>
+
+                    <!-- 全部代币统计 -->
+                    <div class="mb-6">
+                        <h3 class="text-md font-semibold text-blue-400 mb-3">📊 全部代币统计</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-4">
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">交易代币</div>
+                                <div class="text-2xl font-bold text-gray-100" id="stat-total-tokens">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">盈利数</div>
+                                <div class="text-2xl font-bold text-green-600" id="stat-profit-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">亏损数</div>
+                                <div class="text-2xl font-bold text-red-500" id="stat-loss-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">胜率</div>
+                                <div class="text-2xl font-bold text-yellow-600" id="stat-win-rate">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">总收益率</div>
+                                <div class="text-2xl font-bold" id="stat-total-return">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">BNB总增减</div>
+                                <div class="text-2xl font-bold" id="stat-bnb-change">0 BNB</div>
+                            </div>
+                        </div>
+                        <!-- 早期交易者黑名单统计 -->
+                        <div class="bg-gray-750 rounded-lg p-4 border border-orange-900 mb-4">
+                            <h4 class="text-sm font-semibold text-orange-400 mb-3">⚠️ 早期交易者黑名单统计</h4>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">检查代币总数</div>
+                                    <div class="text-xl font-bold text-gray-100" id="stat-collected-tokens">0</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">命中黑名单</div>
+                                    <div class="text-xl font-bold text-red-500" id="stat-blacklisted-tokens">0</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">黑名单命中率</div>
+                                    <div class="text-xl font-bold text-orange-500" id="stat-blacklist-rate">0%</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">黑名单钱包数</div>
+                                    <div class="text-xl font-bold text-gray-100" id="stat-blacklist-wallets">0</div>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- 早期交易者白名单统计 -->
+                        <div class="bg-gray-750 rounded-lg p-4 border border-green-900">
+                            <h4 class="text-sm font-semibold text-green-400 mb-3">✨ 早期交易者白名单统计</h4>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">检查代币总数</div>
+                                    <div class="text-xl font-bold text-gray-100" id="stat-whitelist-collected-tokens">0</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">命中白名单</div>
+                                    <div class="text-xl font-bold text-green-500" id="stat-whitelisted-tokens">0</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">白名单命中率</div>
+                                    <div class="text-xl font-bold text-green-400" id="stat-whitelist-rate">0%</div>
+                                </div>
+                                <div class="bg-gray-700 p-3 rounded-lg border border-gray-600">
+                                    <div class="text-xs text-gray-400 mb-1">白名单钱包数</div>
+                                    <div class="text-xl font-bold text-gray-100" id="stat-whitelist-wallets">0</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 干净代币统计 -->
+                    <div class="pt-4 border-t border-gray-700">
+                        <h3 class="text-md font-semibold text-green-400 mb-3">✨ 干净代币统计 (无早期交易者黑名单命中)</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">交易代币</div>
+                                <div class="text-2xl font-bold text-gray-100" id="stat-clean-total-tokens">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">盈利数</div>
+                                <div class="text-2xl font-bold text-green-600" id="stat-clean-profit-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">亏损数</div>
+                                <div class="text-2xl font-bold text-red-500" id="stat-clean-loss-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">胜率</div>
+                                <div class="text-2xl font-bold text-yellow-600" id="stat-clean-win-rate">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">总收益率</div>
+                                <div class="text-2xl font-bold" id="stat-clean-total-return">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">BNB总增减</div>
+                                <div class="text-2xl font-bold" id="stat-clean-bnb-change">0 BNB</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 非流水盘代币统计 -->
+                    <div class="pt-4 border-t border-gray-700">
+                        <h3 class="text-md font-semibold text-purple-400 mb-3">🚫 非流水盘代币统计 (去除fake_pump)</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">交易代币</div>
+                                <div class="text-2xl font-bold text-gray-100" id="stat-nofake-total-tokens">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">盈利数</div>
+                                <div class="text-2xl font-bold text-green-600" id="stat-nofake-profit-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">亏损数</div>
+                                <div class="text-2xl font-bold text-red-500" id="stat-nofake-loss-count">0</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">胜率</div>
+                                <div class="text-2xl font-bold text-yellow-600" id="stat-nofake-win-rate">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">总收益率</div>
+                                <div class="text-2xl font-bold" id="stat-nofake-total-return">0%</div>
+                            </div>
+                            <div class="bg-gray-700 p-4 rounded-lg border border-gray-600">
+                                <div class="text-sm text-gray-400 mb-1">BNB总增减</div>
+                                <div class="text-2xl font-bold" id="stat-nofake-bnb-change">0 BNB</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 筛选和排序 -->
+                <div class="bg-gray-800 rounded-lg p-4 mb-8 border border-gray-700">
+                    <div class="flex flex-wrap gap-4 items-center justify-between">
+                        <div class="flex flex-wrap gap-4 items-center">
+                            <div>
+                                <label for="status-filter" class="block text-sm font-medium text-gray-300 mb-2">状态筛选</label>
+                                <select id="status-filter" class="px-3 py-2 bg-gray-700 border border-gray-700 rounded-md text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="all">全部</option>
+                                    <option value="profit">盈利</option>
+                                    <option value="loss">亏损</option>
+                                    <option value="holding">持仓中</option>
+                                    <option value="exited">已退出</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button id="export-btn" class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-md text-sm font-medium text-white transition-colors">
+                                📊 导出CSV
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 手动交易命令状态条（JS 轮询填充；pending/executing 2s、空闲 10s） -->
+                <div id="manual-status-bar" class="hidden"></div>
+
+                <!-- 收益表格 -->
+                <div class="bg-gray-800 rounded-lg border border-gray-700">
+                    <div class="p-4 border-b border-gray-700">
+                        <h2 class="text-lg font-semibold text-white">代币收益明细</h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-gray-700">
+                                <tr>
+                                    <th class="px-4 py-3 text-left">
+                                        <span class="sort-btn" data-sort="symbol">代币</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-center">平台</th>
+                                    <th class="px-4 py-3 text-center">分类</th>
+                                    <th class="px-4 py-3 text-center">叙事评级</th>
+                                    <th class="px-2 py-3 text-center" title="点位类型（T216）：买入信号触发时刻按因子分类的类型，决定后续门链怎么走。主行=该代币全部买入信号的类型；明细行=该交易对买入信号的类型；悬停看完整名称与版本"><span class="whitespace-nowrap">点位</span><span class="whitespace-nowrap">类型</span></th>
+                                    <th class="px-4 py-3 text-right">
+                                        <span class="sort-btn" data-sort="maxChange">最高涨幅</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-right">
+                                        <span class="sort-btn" data-sort="returnRate">收益率</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-right">
+                                        <span class="sort-btn" data-sort="realizedPnL">盈亏金额</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-right">
+                                        <span class="sort-btn" data-sort="totalSpent">总花费</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-right">
+                                        <span class="sort-btn" data-sort="totalReceived">总收回</span>
+                                    </th>
+                                    <th class="px-4 py-3 text-center">交易对</th>
+                                    <th class="px-4 py-3 text-center">首次交易(北京时间)</th>
+                                    <th class="px-4 py-3 text-center">状态</th>
+                                    <th class="px-4 py-3 text-center" style="width: 90px;">标注</th>
+                                    <th class="px-4 py-3 text-center">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="returns-table-body" class="divide-y divide-gray-700">
+                                <!-- 表格行将通过JavaScript动态生成 -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- 分页控制 -->
+                    <div id="pagination-container"></div>
+                </div>
+
+                <!-- 空状态 -->
+                <div id="empty-state" class="hidden text-center py-12">
+                    <div class="text-gray-400 mb-4">
+                        <svg class="w-24 h-24 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-semibold text-gray-400 mb-2">暂无交易数据</h3>
+                    <p class="text-gray-500">该实验尚未执行任何交易</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 代币标注模态框 -->
+    <div id="judge-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
+        <div class="bg-gray-800 rounded-lg shadow-xl max-w-md w-full mx-4 border border-gray-700">
+            <div class="p-6">
+                <h3 class="text-lg font-semibold text-white mb-4">🏷️ 代币标注</h3>
+                <div class="mb-4">
+                    <div class="text-sm text-gray-400 mb-2">代币符号</div>
+                    <div id="modal-token-symbol" class="text-white font-medium">-</div>
+                </div>
+                <div class="mb-4">
+                    <div class="text-sm text-gray-400 mb-2">代币地址</div>
+                    <div id="modal-token-address" class="text-gray-300 text-xs break-all">-</div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-white mb-2">选择分类</label>
+                    <div class="space-y-2">
+                        <label class="flex items-center p-2 rounded hover:bg-gray-700 cursor-pointer">
+                            <input type="radio" name="judge-category" value="fake_pump" class="mr-2">
+                            <span class="text-red-400 mr-2">🎭</span>
+                            <span class="text-gray-300">流水盘 (fake_pump)</span>
+                        </label>
+                        <label class="flex items-center p-2 rounded hover:bg-gray-700 cursor-pointer">
+                            <input type="radio" name="judge-category" value="no_user" class="mr-2">
+                            <span class="text-gray-400 mr-2">👻</span>
+                            <span class="text-gray-300">无人玩 (no_user)</span>
+                        </label>
+                        <label class="flex items-center p-2 rounded hover:bg-gray-700 cursor-pointer">
+                            <input type="radio" name="judge-category" value="low_quality" class="mr-2">
+                            <span class="text-orange-400 mr-2">📉</span>
+                            <span class="text-gray-300">低质量 (low_quality)</span>
+                        </label>
+                        <label class="flex items-center p-2 rounded hover:bg-gray-700 cursor-pointer">
+                            <input type="radio" name="judge-category" value="mid_quality" class="mr-2">
+                            <span class="text-blue-400 mr-2">📊</span>
+                            <span class="text-gray-300">中质量 (mid_quality)</span>
+                        </label>
+                        <label class="flex items-center p-2 rounded hover:bg-gray-700 cursor-pointer">
+                            <input type="radio" name="judge-category" value="high_quality" class="mr-2">
+                            <span class="text-green-400 mr-2">🚀</span>
+                            <span class="text-gray-300">高质量 (high_quality)</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="judge-note" class="block text-sm font-medium text-white mb-2">备注（可选）</label>
+                    <textarea id="judge-note" rows="3" class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" placeholder="输入备注信息..."></textarea>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button id="judge-cancel-btn" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 rounded-md text-sm font-medium text-white transition-colors">
+                        取消
+                    </button>
+                    <button id="judge-save-btn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-sm font-medium text-white transition-colors">
+                        保存
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/simple-init.js?v=4.3"></script>
+    <script src="/static/js/experiment_token_returns.js?v=6.27"></script>
+</body>
+</html>

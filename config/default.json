@@ -1,0 +1,441 @@
+{
+  "ave": {
+    "apiUrl": "https://prod.ave-api.com",
+    "timeout": 30000
+  },
+  "telegram": {
+    "liveAlerts": {
+      "enabled": true
+    }
+  },
+  "narrative": {
+    "enableImageAnalysis": true,
+    "enableVideoAnalysis": false,
+    "twitterBlacklist": [
+      "Cortaviousloma1",
+      "goxpv32196782",
+      "heyi1f",
+      "IsuzkaAruna",
+      "CDaneliak56999",
+      "trenchsiu",
+      "gampsito",
+      "Fouzia69513878",
+      "sharkalpacaboi",
+      "grok12_john",
+      "thedudethatdev",
+      "000xy_0",
+      "asdfhgdev_pf",
+      "barnsszn2",
+      "bleachfan2000",
+      "bnb_agent",
+      "boltricksdev",
+      "boolishdev69",
+      "brittroxx123",
+      "captain__crunch",
+      "chrisxsolana",
+      "claytonrasta00",
+      "danny8080",
+      "devilantesol",
+      "devwizardxbt",
+      "essencepnl",
+      "EustaceGrinds",
+      "fearonchain",
+      "flowww99",
+      "fruitcats_sol",
+      "g_ood_afternoon",
+      "gettindevvy",
+      "gewortra",
+      "Guzvwil",
+      "igetsjiggy6767",
+      "imperootxbt",
+      "intelligentdog9",
+      "iridescentpeak",
+      "itsbwatho",
+      "jacksnthedevoor",
+      "jncquant",
+      "lacrimecat",
+      "merketbed",
+      "normieguy93496",
+      "ocd1111111111",
+      "pscldev_pf",
+      "quantsdev1223",
+      "saku_trades",
+      "stepcoinsol8",
+      "texashedge17154",
+      "thealexmorgan15",
+      "thedev1738",
+      "thegoat195923",
+      "theogdeveloper1",
+      "tundukbsc",
+      "whathehell125",
+      "wigslop",
+      "yatsutes",
+      "yeagrxbt",
+      "zumpsol",
+      "zzzzzsol"
+    ]
+  },
+  "fourmemeWs": {
+    "endpointFrom": "env",
+    "contracts": {
+      "tokenManagerV2": "0x5c952063c7fc8610FFDB798152D69F0B9550762b",
+      "tokenManagerV1": "0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC"
+    },
+    "subscribeV1": false,
+    "pingIntervalMs": 10000,
+    "reconnect": {
+      "minDelayMs": 2000,
+      "maxDelayMs": 60000
+    },
+    "tickBuffer": {
+      "flushIntervalMs": 500,
+      "flushThreshold": 100,
+      "batchSize": 500,
+      "alertThresholdRows": 100000,
+      "alertReAlertMs": 600000
+    },
+    "wssDownGuardMs": 900000,
+    "downGuardSelfHealMs": 300000,
+    "bnbUsd": {
+      "refreshMs": 60000
+    },
+    "maxTrackedTokens": 300,
+    "signalDebounceMs": 200,
+    "signalDebounceMaxWaitMs": 1000,
+    "pruneIntervalMs": 300000,
+    "pruneMaxAgeMs": 1800000,
+    "portfolioSnapshotIntervalMs": 30000,
+    "minTickBnb": 0.001,
+    "quoteRate": {
+      "ttlMs": 30000,
+      "staleMaxMs": 300000,
+      "negTtlMs": 60000,
+      "v2MinWbnbReserve": 0.01,
+      "retryDelayMs": 1000,
+      "retryMaxAttempts": 3
+    },
+    "factorParams": {
+      "minPriceUpdateBnb": 0.002,
+      "firstBlockWindowMs": 3000,
+      "trendWindowMs": 30000,
+      "trendMinReliableTicks": 5,
+      "trendAbsMinTicks": 3,
+      "crashSpeedWindowMs": 10000,
+      "crashSpeedMinDtMs": 3000,
+      "bigHolderMinCumBuyBnb": 1.0,
+      "secRsiMaxBars": 60,
+      "marketCohortWinMs": 2400000,
+      "marketMatureMs": 600000,
+      "marketMinCohort": 30,
+      "clsFirstWindowMs": 9000,
+      "clsBigTickBnb": 0.05,
+      "clsTicksWindowMs": 60000,
+      "clsTicksMaxPerToken": 1500,
+      "graduationAnchorBnb": 72,
+      "graduationAnchorRatio": 12.5,
+      "graduationAnchorFirstTickMaxMs": 60000,
+      "bar5mRsiMaxBars": 30,
+      "riseMinTicks": 8,
+      "riseMinElapsedMin": 0.1
+    },
+    "onlineProfile": {
+      "enabled": false
+    },
+    "live": {
+      "reserveNative": 0.01,
+      "slippageTolerance": 20,
+      "maxGasPrice": 10,
+      "gasBidMultiplier": 4,
+      "gasBidMinGwei": 0.2,
+      "maxTaxBps": 300,
+      "holdingsSyncMs": 300000,
+      "sellFailureCooldownMs": 60000,
+      "minOutRatio": 0.5,
+      "maxPositionTokens": 0,
+      "sellCircuitBreakerFailures": 5,
+      "sellCircuitBreakerCooldownMs": 1800000,
+      "txWaitTimeoutMs": 120000,
+      "dustCloseValueBnb": 0.0001
+    },
+    "externalMarket": {
+      "enabled": true,
+      "drawdownSellPct": 25,
+      "quoteRateTtlMs": 30000,
+      "retryIntervalMs": 15000,
+      "fetchTimeoutMs": 8000
+    },
+    "corpusEnrich": {
+      "enabled": true,
+      "concurrency": 3,
+      "fourmemeRetryDelayMs": 10000,
+      "ipfsGateways": [
+        "https://{cid}.ipfs.4everland.io/",
+        "https://gateway.pinata.cloud/ipfs/"
+      ]
+    },
+    "gmgnCheck": {
+      "timeoutMs": 5000,
+      "perTokenTtlMs": 5000,
+      "failCooldownMs": 10000
+    },
+    "gmgnPreBuy": {
+      "enabled": false,
+      "timeoutMs": 3000,
+      "perTokenTtlMs": 5000,
+      "failCooldownMs": 10000,
+      "saveRaw": true
+    },
+    "cheatCheck": {
+      "enabled": false,
+      "gate": {
+        "awaitMs": 15000
+      },
+      "memSource": {
+        "enabled": false,
+        "auditShadow": true
+      }
+    },
+    "buyPointCheck": {
+      "enabled": false,
+      "gate": {
+        "awaitMs": 15000
+      },
+      "memSource": {
+        "enabled": false,
+        "auditShadow": true
+      },
+      "factorCheck": {
+        "tailDipOrganicExempt": true
+      }
+    },
+    "buySignalCooldownMs": 3000,
+    "buySignalMaxPerToken": 5,
+    "buySignalCooldownTicks": 0,
+    "gmgnWalletStats": {
+      "enabled": false,
+      "topWallets": 5,
+      "minBuyBnb": 0.01,
+      "tableTtlMs": 21600000,
+      "missJoinMs": 1500,
+      "refetchBudget": 2,
+      "dailyBudget": 2000,
+      "fetchTimeoutMs": 5000,
+      "failCooldownMs": 10000,
+      "globalCooldownMs": 60000,
+      "prefetchMinAgeSec": 25,
+      "prefetchIntervalMs": 500,
+      "youngMaxAgeDays": 7,
+      "createdWinSec": 300,
+      "mirrorBuyRelTol": 0.01,
+      "mirrorTokRelTol": 0.1,
+      "mirrorMinBuy": 5
+    },
+    "accountHealthCheck": {
+      "enabled": false,
+      "firstWindowMin": 10,
+      "fastIntervalSec": 30,
+      "slowIntervalSec": 120,
+      "timeoutMs": 15000,
+      "cacheTtlSec": 30,
+      "failCooldownSec": 60
+    },
+    "gmgnEntryCheck": {
+      "enabled": false,
+      "holdSec": 180,
+      "scanIntervalSec": 10,
+      "retryIntervalSec": 30,
+      "timeoutMs": 8000,
+      "failCooldownMs": 60000
+    }
+  },
+  "flapWs": {
+    "endpointFrom": "env",
+    "contracts": {
+      "portal": "0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0"
+    },
+    "pingIntervalMs": 10000,
+    "reconnect": {
+      "minDelayMs": 2000,
+      "maxDelayMs": 60000
+    },
+    "tickBuffer": {
+      "flushIntervalMs": 500,
+      "flushThreshold": 100,
+      "batchSize": 500,
+      "alertThresholdRows": 100000,
+      "alertReAlertMs": 600000
+    },
+    "wssDownGuardMs": 900000,
+    "downGuardSelfHealMs": 300000,
+    "bnbUsd": {
+      "refreshMs": 60000
+    },
+    "maxTrackedTokens": 300,
+    "signalDebounceMs": 200,
+    "signalDebounceMaxWaitMs": 1000,
+    "buySignalCooldownMs": 3000,
+    "buySignalMaxPerToken": 5,
+    "buySignalCooldownTicks": 0,
+    "pruneIntervalMs": 300000,
+    "pruneMaxAgeMs": 1800000,
+    "portfolioSnapshotIntervalMs": 30000,
+    "minTickBnb": 0.001,
+    "quoteRate": {
+      "ttlMs": 30000,
+      "staleMaxMs": 300000,
+      "negTtlMs": 60000,
+      "backfillRpcUrl": "ankrFromEnv",
+      "fullBackfillMinutes": 43200
+    },
+    "corpusEnrich": {
+      "enabled": true,
+      "concurrency": 3,
+      "fourmemeRetryDelayMs": 10000,
+      "ipfsGateways": [
+        "https://{cid}.ipfs.4everland.io/",
+        "https://gateway.pinata.cloud/ipfs/"
+      ]
+    },
+    "live": {
+      "reserveNative": 0.01,
+      "slippageTolerance": 20,
+      "maxGasPrice": 10,
+      "gasBidMultiplier": 4,
+      "gasBidMinGwei": 0.2,
+      "maxTaxBps": 300,
+      "holdingsSyncMs": 300000,
+      "sellFailureCooldownMs": 60000,
+      "minOutRatio": 0.5,
+      "maxPositionTokens": 0,
+      "sellCircuitBreakerFailures": 5,
+      "sellCircuitBreakerCooldownMs": 1800000,
+      "txWaitTimeoutMs": 120000
+    },
+    "externalMarket": {
+      "enabled": true,
+      "drawdownSellPct": 25,
+      "quoteRateTtlMs": 30000,
+      "retryIntervalMs": 15000,
+      "fetchTimeoutMs": 8000
+    }
+  },
+  "gangWs": {
+    "endpointFrom": "env",
+    "contracts": {
+      "launchpadV2": "0x1B8F3f69DFa0a7F63d308C7EB0Fd38D8b099966E",
+      "launchpadV3": "0x15CFD2dc8278Fb87a1783ef42111618E20874365"
+    },
+    "pingIntervalMs": 10000,
+    "reconnect": {
+      "minDelayMs": 2000,
+      "maxDelayMs": 60000
+    },
+    "tickBuffer": {
+      "flushIntervalMs": 500,
+      "flushThreshold": 100,
+      "batchSize": 500,
+      "alertThresholdRows": 100000,
+      "alertReAlertMs": 600000
+    },
+    "wssDownGuardMs": 900000,
+    "downGuardSelfHealMs": 300000,
+    "bnbUsd": {
+      "refreshMs": 60000
+    },
+    "maxTrackedTokens": 300,
+    "signalDebounceMs": 200,
+    "signalDebounceMaxWaitMs": 1000,
+    "buySignalCooldownMs": 3000,
+    "buySignalMaxPerToken": 5,
+    "buySignalCooldownTicks": 0,
+    "pruneIntervalMs": 300000,
+    "pruneMaxAgeMs": 1800000,
+    "portfolioSnapshotIntervalMs": 30000,
+    "minTickBnb": 0.001,
+    "quoteRate": {
+      "ttlMs": 30000,
+      "staleMaxMs": 300000,
+      "negTtlMs": 60000,
+      "quoteMapDbHours": 48,
+      "unknownTokenMax": 2000
+    },
+    "corpusEnrich": {
+      "enabled": true,
+      "concurrency": 3,
+      "gangRetryDelayMs": 10000
+    },
+    "live": {
+      "reserveNative": 0.01,
+      "slippageTolerance": 20,
+      "maxGasPrice": 10,
+      "gasBidMultiplier": 4,
+      "gasBidMinGwei": 0.2,
+      "maxTaxBps": 300,
+      "holdingsSyncMs": 300000,
+      "sellFailureCooldownMs": 60000,
+      "minOutRatio": 0.5,
+      "maxPositionTokens": 0,
+      "sellCircuitBreakerFailures": 5,
+      "sellCircuitBreakerCooldownMs": 1800000,
+      "txWaitTimeoutMs": 120000,
+      "dustCloseValueBnb": 0.0001,
+      "buyCircuitBreakerFailures": 3,
+      "gangCli": {
+        "gangBin": "gang",
+        "bawBin": "baw",
+        "spawnTimeoutMs": 60000,
+        "approvalTimeoutMs": 300000,
+        "approvalPollMs": 5000,
+        "maxStepLoops": 8
+      },
+      "capPolicy": "reject"
+    }
+  },
+  "senderResolve": {
+    "enabled": true,
+    "rpcMode": "urls",
+    "rpcUrls": [
+      "https://bsc-dataseed1.binance.org/",
+      "https://bsc-dataseed2.binance.org/",
+      "https://bsc-dataseed3.binance.org/",
+      "https://bsc-dataseed1.defibit.io/",
+      "https://bsc-dataseed2.defibit.io/"
+    ],
+    "concurrency": 8,
+    "backlogLimit": 20000,
+    "retryLimit": 2,
+    "retryDelayMs": 3000,
+    "kindCacheLimit": 200000,
+    "txFromCacheLimit": 50000,
+    "logEvery": 10000,
+    "callTimeoutMs": 0,
+    "blockCacheLimit": 16,
+    "routerEventMapLimit": 50000
+  },
+  "preBuyCheck": {
+    "holderCheckEnabled": true,
+    "earlyParticipantFilterEnabled": true,
+    "earlyParticipantStrategy": "three_feature_and_p25",
+    "threeFeatureAndP25": {
+      "volumePerMinThreshold": 1610,
+      "countPerMinThreshold": 14,
+      "highValuePerMinThreshold": 8
+    },
+    "largeHoldingThreshold": 18,
+    "clusterBlockThreshold": 7,
+    "earlyTradesLookbackSeconds": 90
+  },
+  "logging": {
+    "level": "INFO",
+    "dir": "./logs"
+  },
+  "newsMonitor": {
+    "enabled": true,
+    "syncMinute": 0,
+    "summaryMinute": 5,
+    "purgeMinute": 17,
+    "digestCap": 300,
+    "heartbeatMs": 30000,
+    "retainDays": 30
+  }
+}

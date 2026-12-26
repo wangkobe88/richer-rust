@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Richer 交易系统 - 策略库</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="/static/css/light-theme.css" rel="stylesheet">
+    <link href="/static/css/style.css" rel="stylesheet">
+    <link href="/static/css/main.css" rel="stylesheet">
+    <style>
+        .hidden { display: none; }
+        select option { background-color: #374151; color: white; }
+        .side-badge-buy { background: #dcfce7; color: #166534; }
+        .side-badge-sell { background: #fee2e2; color: #991b1b; }
+    </style>
+</head>
+<!-- 深色页（body 与 experiments.html 同款）：本页 body 与卡片实际都是深底——.bg-gray-100 → #1f2937、卡片 .bg-white → var(--bg-primary)
+     被 style.css 覆写为 #111827；main.css 的亮灰文字规则（text-gray-500~800）只对 body.bg-gray-900 生效——原先 bg-gray-100 + text-gray-800
+     让直接落在深底上的文字（包名 / 腿全文 / 编辑器标签）成了深字深底不可读。落在浅底上的文字须用范围外的深色类
+     （腿行卡片 bg-gray-50 内一律 text-gray-900）；深底上的绿/红/琥珀/靛字用 400 档（800/700 档在深底上对比度 2~3.5）。 -->
+<body class="bg-gray-900 text-gray-100">
+    <div class="min-h-screen">
+        <!-- 导航栏（复制 experiments.html，深色） -->
+        <nav class="bg-gray-800 border-b border-gray-700">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-14">
+                    <div class="flex items-center space-x-1.5">
+                        <a href="/experiments" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">实验监控</a>
+                        <a href="/platform-tokens" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">平台代币</a>
+                        <a href="/token-holders" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">持有者</a>
+                        <a href="/monitor" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">事件监控</a>
+                        <a href="/model-metrics" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">Daily更新</a>
+                        <a href="/strategy-library" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-blue-400 bg-gray-700">策略库</a>
+                        <a href="/case-collections" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">Case 集合</a>
+                    </div>
+                    <div class="flex items-center space-x-1.5">
+                        <a href="/wallets" target="_blank" class="px-2 py-1.5 bg-purple-600 hover:bg-purple-700 rounded-md text-xs font-medium text-white transition-colors">钱包</a>
+                        <a href="/wallet-analysis" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">钱包分析</a>
+                        <a href="/wallet-ave-query" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">AVE查询</a>
+                        <a href="/create-experiment" target="_blank" class="px-2 py-1.5 bg-green-600 hover:bg-green-700 rounded-md text-xs font-medium text-white transition-colors">创建实验</a>
+                        <a href="/api-status" target="_blank" class="px-2 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-gray-700 transition-colors">API 现状</a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+            <!-- 标题 + 操作条 -->
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">📚 策略库（交易策略包）</h1>
+                    <p class="text-sm text-gray-500 mt-1">
+                        条目 = 完整交易策略包（T202 策略库二期）：买/卖腿（断流卖出=卖腿·T233 腿化）+ 冷盘卖出（burstCooldown）+
+                        四检测模块版本（因子过滤/cheat/AF1/BP）。实验只存策略 ID 引用本库，引擎启动取最新版本——
+                        改库重启实验即生效；对比实验=换一个包。
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-toggle-import"
+                            class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-sm font-medium">
+                        📥 从旧实验导入（迁移）
+                    </button>
+                    <button type="button" id="btn-new"
+                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-sm font-medium">
+                        + 新建策略包
+                    </button>
+                </div>
+            </div>
+
+            <!-- 从旧实验导入面板（迁移路径：读旧实验内嵌腿+机制段+门链旗 → 组包） -->
+            <div id="import-panel" class="hidden bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+                <h2 class="text-base font-semibold text-gray-800">📥 从旧实验导入（T202 前旧形状 → 策略包）</h2>
+                <div class="flex items-center gap-3 flex-wrap">
+                    <select id="import-experiment-select" class="px-3 py-2 border border-gray-300 rounded-md text-sm min-w-[320px]">
+                        <option value="">— 选择实验 —</option>
+                    </select>
+                    <button type="button" id="btn-load-experiment-legs"
+                            class="px-3 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-md text-sm font-medium">
+                        组包进表单
+                    </button>
+                </div>
+                <p class="text-xs text-gray-500">
+                    读旧实验 config：strategiesConfig 腿 → buyLegs/sellLegs；顶层 stallClose 激活 → 注入标准断流卖腿（T233
+                    腿化；stallMs 等旧参数不复刻，可在卖腿编辑器改条件）；burstCooldown → 机制段；
+                    fourmemeWs 门链旗（cheatCheck.enabled/actFrontGate.enabled/buyPointCheck.enabled+factorCheck.enabled）
+                    → modules（勾过的模块落 v1）。确认后保存成策略包条目。
+                </p>
+            </div>
+
+            <!-- 编辑/新建表单 -->
+            <div id="lib-form-card" class="hidden bg-white border border-indigo-300 rounded-lg p-4 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold text-gray-800" id="lib-form-title">新建策略包</h2>
+                    <button type="button" id="btn-cancel-form" class="text-gray-400 hover:text-gray-700 text-sm">✕ 关闭</button>
+                </div>
+                <input type="hidden" id="lib-id">
+                <input type="hidden" id="lib-expected-version">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">名称（唯一）</label>
+                        <input type="text" id="lib-name" placeholder="如 trading-standard-v1"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">说明</label>
+                        <input type="text" id="lib-description" placeholder="人读说明（可选）"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
+                    </div>
+                </div>
+
+                <!-- 检测模块（键在场=启用；版本键经代码注册表解析） -->
+                <div class="border border-gray-200 rounded-lg p-3">
+                    <h3 class="text-sm font-semibold text-gray-700 mb-2">检测模块（勾选=启用；版本=代码代次）</h3>
+                    <div id="lib-modules" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
+                    <p class="text-xs text-gray-500 mt-1">四个都不勾=全关（纯盘面裸跑）；版本清单来自代码注册表（/module-versions）</p>
+                </div>
+
+                <!-- 冷盘卖出（归包）+ 断流卖出说明（T233 已腿化=卖腿） -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div class="border border-gray-200 rounded-lg p-3">
+                        <p class="text-sm font-medium text-gray-700 mb-1">🛑 断流卖出（stallClose）</p>
+                        <p class="text-xs text-gray-500">已随 T233 腿化为普通卖腿：条件引用
+                            <code class="text-xs">idleSecSinceLastSubstantialTick</code>（55s/almost 域 90s），
+                            在下方「📉 卖出腿」编辑器里添加/编辑；包顶层 stallClose 段已退役（保存会被 400 拦截）。</p>
+                    </div>
+                    <div class="border border-gray-200 rounded-lg p-3">
+                        <label class="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+                            <input type="checkbox" id="lib-bc-enabled" class="rounded">
+                            ❄️ 冷盘卖出（burstCooldown；勾选全空=全默认）
+                        </label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div><label class="block text-xs text-gray-600 mb-0.5">批1秒</label>
+                                <input type="number" id="lib-bc-c1" placeholder="15" class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs"></div>
+                            <div><label class="block text-xs text-gray-600 mb-0.5">批1承接线BNB</label>
+                                <input type="text" id="lib-bc-a1" placeholder="0.1" class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs"></div>
+                            <div><label class="block text-xs text-gray-600 mb-0.5">枯竭确认秒</label>
+                                <input type="number" id="lib-bc-cf" placeholder="8" class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs"></div>
+                            <div><label class="block text-xs text-gray-600 mb-0.5">批2兜底秒</label>
+                                <input type="number" id="lib-bc-c2" placeholder="30" class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs"></div>
+                            <div><label class="block text-xs text-gray-600 mb-0.5">批2承接线BNB</label>
+                                <input type="text" id="lib-bc-a2" placeholder="0.05" class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 买腿 / 卖腿（复用同款腿行编辑器） -->
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <div class="border border-green-200 rounded-lg p-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-sm font-semibold text-green-400">📈 买入腿（<span id="lib-buy-count">0</span>）</h3>
+                            <button type="button" id="btn-add-buy-leg"
+                                    class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-md text-xs font-medium">+ 添加买腿</button>
+                        </div>
+                        <div id="lib-buy-legs" class="space-y-2"></div>
+                    </div>
+                    <div class="border border-red-200 rounded-lg p-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-sm font-semibold text-red-400">📉 卖出腿（<span id="lib-sell-count">0</span>）</h3>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="btn-fill-sell-debounce"
+                                        class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium"
+                                        title="T263：每条卖腿必须显式配置去抖（立即卖 / 确认窗）。把还没配置的卖腿统一填成普通确认窗（冻结 3500ms / 证据 5 tick / 上限 120s），已配置的腿不动——保存前可逐腿改">⏱ 未配置卖腿填普通确认窗</button>
+                                <button type="button" id="btn-add-sell-leg"
+                                        class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-medium">+ 添加卖腿</button>
+                            </div>
+                        </div>
+                        <div id="lib-sell-legs" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-save"
+                            class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium">
+                        保存策略包
+                    </button>
+                    <span id="lib-form-msg" class="text-sm"></span>
+                </div>
+            </div>
+
+            <!-- 条目列表 -->
+            <div class="space-y-3">
+                <div id="lib-list-loading" class="text-sm text-gray-500">加载中…</div>
+                <div id="lib-list" class="space-y-3"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- T263 卖腿去抖口径（UMD：浏览器挂 window.SellDebounce，Node 下可单测）——腿 → 描述 / 留痕 → 文案；
+         规则是服务端 normalizeSellLegDebounce 的镜像（单测对锁）。改一次 bump 一次 ?v= -->
+    <script src="/static/js/sell_debounce.js?v=3"></script>
+    <script>
+        'use strict';
+
+        // ============ 状态 ============
+        let allItems = [];              // 列表缓存（编辑回填用）
+        let formBuyLegs = [];           // 买腿原始 JSON（保真基底，表单字段覆盖）
+        let formSellLegs = [];          // 卖腿原始 JSON
+        let moduleVersions = {};        // GET /module-versions（{模块名:[版本键]}}）
+        const MODULE_LABELS = { factorCheck: '因子过滤(FP)', cheatCheck: 'Jev作弊门', actFrontGate: 'AF1活跃度门', buyPointCheck: 'BP买点' };
+
+        const $ = (id) => document.getElementById(id);
+
+        // ============ 列表加载/渲染 ============
+        async function loadList() {
+            $('lib-list-loading').textContent = '加载中…';
+            $('lib-list-loading').classList.remove('hidden');
+            try {
+                const res = await fetch('/api/strategy-library');
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                allItems = result.data;
+                renderList();
+            } catch (e) {
+                $('lib-list-loading').textContent = `加载失败: ${e.message}`;
+            }
+        }
+
+        async function loadModuleVersions() {
+            try {
+                const res = await fetch('/api/strategy-library/module-versions');
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                moduleVersions = result.data || {};
+                renderModuleRows({});
+            } catch (e) {
+                $('lib-modules').innerHTML = `<p class="text-xs text-red-400">版本清单加载失败: ${e.message}</p>`;
+            }
+        }
+
+        // ============ T263 卖腿去抖（2026-11-29 用户裁定「每一个卖腿都要有自己的 debounce 策略跟冻结时间，
+        // 都得配置，全部作为卖出策略的一部分」）——口径模块 /static/js/sell_debounce.js（UMD；规则=服务端
+        // normalizeSellLegDebounce 的镜像，单测对锁）：列表行 / 卡片汇总 / 编辑器必填二选一 / 保存预检 ============
+        const SD = () => (typeof SellDebounce !== 'undefined' ? SellDebounce : null);
+        /** 卖腿 → 去抖短文案（每条卖腿恒出；T265 续二：带按类型覆盖时追加短标记，明细看悬停与卡片汇总） */
+        function sellDebounceText(l) {
+            const m = SD();
+            if (!m) return '⏱ 去抖：口径模块未加载（sell_debounce.js）';
+            const d = m.describe(l);
+            return d.state === 'invalid' ? d.text : `${d.text}${d.byTypeShort ? ` ${d.byTypeShort}` : ''}`;
+        }
+        /** 包卖腿 → 卡片汇总行（立即卖条数 / 各确认窗组合条数 / 按类型覆盖 / 未合规警示） */
+        function packSellDebounceLineHtml(sellLegs) {
+            const m = SD();
+            if (!m) return '<div class="text-xs text-amber-400 mt-0.5">⏱ 卖腿去抖：口径模块未加载（sell_debounce.js）——无法展示</div>';
+            const sm = m.summarize(sellLegs);
+            const groups = sm.groups.map((g) => `${escapeHtml(g.label)} ×${g.n}`).join(' ｜ ');
+            const bt = m.byTypeSummaryText(sm);
+            return `<div class="text-xs text-gray-600 mt-0.5">⏱ 卖腿去抖（卖出策略的一部分）：<b>立即卖 ×${sm.bypass}</b>${groups ? ` ｜ 确认窗 ×${sm.window}（${groups}）` : ''}${bt ? ` ｜ 按类型覆盖 ${escapeHtml(bt)}` : ''}</div>`
+                + (bt ? '<div class="text-[11px] text-gray-400 mt-0.5">按类型覆盖（T265 续二）：卖信号属于哪个卖出点位类型，就用该类型的确认窗；无该类型条目用基础三键</div>' : '')
+                + (sm.invalid > 0 ? `<div class="text-xs text-amber-400 mt-0.5">⚠ ${sm.invalid} 条卖腿未按新口径显式配置去抖——引用本包<b>新启动</b>的实验会被引擎拒启（点「编辑」逐腿配置，或跑 scripts/migrate-sell-debounce-legs.cjs 补齐）</div>` : '');
+        }
+        /** 编辑器一行卖腿 → 当前输入的腿去抖字段（{bypassDebounce:true} / {sellDebounce:{…[/byType]}} / {} 未配置）。
+         *  T265 续二：按类型覆盖 JSON 框（data-k="sdByTypeJson"）——留空=不带 byType；JSON 非法 → throw（保存收集
+         *  与 signalGate JSON 同款点名；状态行 catch 后红字显示）。确认窗模式下 byType 随基础三键一起带出 */
+        function readSellDebounceInputs(row) {
+            const checked = row.querySelector('input[data-k="sdMode"]:checked');
+            const mode = checked ? checked.value : '';
+            if (mode === 'bypass') return { bypassDebounce: true };
+            if (mode !== 'window') return {};
+            const sd = {};
+            for (const [uiKey, jsonKey] of [['sdDebounceMs', 'debounceMs'], ['sdMinTicks', 'minTicks'], ['sdMaxWaitMs', 'maxWaitMs']]) {
+                const el = row.querySelector(`[data-k="${uiKey}"]`);
+                const v = el ? el.value.trim() : '';
+                if (v !== '') sd[jsonKey] = Number(v);
+            }
+            const btEl = row.querySelector('[data-k="sdByTypeJson"]');
+            const btRaw = btEl ? btEl.value.trim() : '';
+            if (btRaw !== '') {
+                try { sd.byType = JSON.parse(btRaw); }
+                catch (e) { throw new Error(`按类型覆盖 JSON 解析失败: ${e.message}（形如 {"mid_cap":{"debounceMs":8000,"minTicks":5,"maxWaitMs":60000}}，键=卖出点位类型 id）`); }
+            }
+            return { sellDebounce: sd };
+        }
+        /** 编辑器一行卖腿 → 去抖状态行（按当前输入预检；规则与服务端同源） */
+        function refreshSellDebounceStatus(row) {
+            const box = row.querySelector('[data-sd-status]');
+            if (!box) return;
+            const m = SD();
+            if (!m) { box.innerHTML = '<span class="text-amber-400">口径模块未加载（sell_debounce.js）——无法预检，保存时以服务端校验为准</span>'; return; }
+            let leg;
+            try { leg = readSellDebounceInputs(row); }
+            catch (e) { box.innerHTML = `<span class="text-red-400">⚠ ${escapeHtml(e.message)}</span>`; return; }
+            // 确认窗三框 + 按类型覆盖框同组收放（两个 [data-sd-inputs]）
+            row.querySelectorAll('[data-sd-inputs]').forEach((el) => el.classList.toggle('hidden', leg.bypassDebounce === true));
+            const err = m.error(leg);
+            if (err) { box.innerHTML = `<span class="text-red-400">⚠ ${escapeHtml(err)}</span>`; return; }
+            const d = m.describe(leg);
+            box.innerHTML = `<span class="text-green-400">✓ ${escapeHtml(d.text.replace(/^⏱ /, ''))}</span><span class="text-gray-500">——${escapeHtml(d.title)}</span>`
+                + (d.byTypeText ? `<div class="text-indigo-400">↳ 按类型覆盖：${escapeHtml(d.byTypeText)}</div>` : '');
+        }
+
+        function legLine(l, side) {
+            const bits = [];
+            if (l.buyPhase === 'first') bits.push('首买');
+            if (l.buyPhase === 'repeat') bits.push('再买');
+            if (l.signalGate) bits.push(l.signalGate.maxTriggers != null ? `⚡门≤${l.signalGate.maxTriggers}` : '⚡门');
+            if (l.cards != null) bits.push(`🃏${l.cards}`);
+            if (side === 'sell') bits.push(sellDebounceText(l));
+            bits.push(`P${l.priority ?? '-'}`, l.condition || '(无 condition)');
+            return bits.join(' ');
+        }
+
+        function renderList() {
+            $('lib-list-loading').classList.add('hidden');
+            const list = $('lib-list');
+            list.innerHTML = '';
+            if (!allItems.length) {
+                list.innerHTML = '<p class="text-sm text-gray-500">库为空——点右上「新建策略包」，或「从旧实验导入」把 T202 前实验的内嵌策略迁移成包。</p>';
+                return;
+            }
+            for (const item of allItems) {
+                const def = item.definition || {};
+                const buyLegs = def.buyLegs || [];
+                const sellLegs = def.sellLegs || [];
+                const modBadges = Object.keys(MODULE_LABELS).map((k) => (def.modules || {})[k]
+                    ? `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">${MODULE_LABELS[k]}:${def.modules[k]}</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-400">${MODULE_LABELS[k]}:关</span>`).join(' ');
+                const hasStallLeg = (def.sellLegs || []).some((l) => (l.condition || '').includes('idleSecSinceLastSubstantialTick'));
+                const mechBits = [];
+                mechBits.push(def.stallClose ? '断流 旧段(已退役)' : (hasStallLeg ? '断流腿 on' : '断流腿 off'));
+                mechBits.push(def.burstCooldown != null ? '冷盘 on' : '冷盘 off');
+                const card = document.createElement('div');
+                card.className = 'bg-white border border-gray-200 rounded-lg p-4';
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-3 flex-wrap">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-semibold text-gray-800">${escapeHtml(item.name)}</span>
+                                <span class="px-1.5 py-0.5 rounded text-xs font-medium side-badge-buy">买${buyLegs.length}</span>
+                                <span class="px-1.5 py-0.5 rounded text-xs font-medium side-badge-sell">卖${sellLegs.length}</span>
+                                <span class="text-xs text-gray-500">v${item.version} · 被 ${item.usageCount} 个实验引用 · 更新 ${new Date(item.updated_at).toLocaleString()}</span>
+                            </div>
+                            ${item.description ? `<div class="text-sm text-gray-500 mt-1">${escapeHtml(item.description)}</div>` : ''}
+                            <div class="mt-1.5 flex items-center gap-1 flex-wrap">${modBadges}
+                                <span class="text-xs text-gray-500 ml-1">${mechBits.join(' ｜ ')}</span></div>
+                            ${packSellDebounceLineHtml(sellLegs)}
+                            <details class="mt-2">
+                                <summary class="text-xs text-gray-500 cursor-pointer">包腿全文</summary>
+                                <div class="mt-1 space-y-0.5">${buyLegs.map(l => `<div class="text-xs text-green-400 break-all">📈 ${escapeHtml(legLine(l, 'buy'))}</div>`).join('')}
+                                ${sellLegs.map(l => `<div class="text-xs text-red-400 break-all">📉 ${escapeHtml(legLine(l, 'sell'))}</div>`).join('')}</div>
+                            </details>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" data-act="edit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-xs font-medium">编辑</button>
+                            <button type="button" data-act="delete" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-medium">删除</button>
+                        </div>
+                    </div>`;
+                card.querySelector('[data-act="edit"]').addEventListener('click', () => startEdit(item));
+                card.querySelector('[data-act="delete"]').addEventListener('click', () => removeItem(item));
+                list.appendChild(card);
+            }
+        }
+
+        // ============ 编辑/新建表单 ============
+        function showForm(title) {
+            $('lib-form-title').textContent = title;
+            $('lib-form-card').classList.remove('hidden');
+            $('lib-form-msg').textContent = '';
+            $('lib-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function startNew() {
+            $('lib-id').value = '';
+            $('lib-expected-version').value = '';
+            $('lib-name').value = '';
+            $('lib-description').value = '';
+            formBuyLegs = [];
+            formSellLegs = [];
+            renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
+            renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
+            renderModuleRows({});
+            resetMechForm();
+            showForm('新建策略包');
+        }
+
+        async function startEdit(item) {
+            // 编辑用 getById 全量（definition 完整）
+            let full = item;
+            try {
+                const res = await fetch(`/api/strategy-library/${item.id}`);
+                const result = await res.json();
+                if (result.success) full = result.data;
+            } catch (e) { /* 列表缓存兜底 */ }
+            const def = full.definition || {};
+            $('lib-id').value = full.id;
+            $('lib-expected-version').value = full.version;
+            $('lib-name').value = full.name;
+            $('lib-description').value = full.description || '';
+            formBuyLegs = (def.buyLegs || []).map(l => ({ ...l }));
+            formSellLegs = (def.sellLegs || []).map(l => ({ ...l }));
+            renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
+            renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
+            renderModuleRows(def.modules || {});
+            fillMechForm(def);
+            showForm(`编辑：${full.name}（v${full.version}）`);
+        }
+
+        function resetMechForm() {
+            for (const id of ['lib-bc-c1', 'lib-bc-a1', 'lib-bc-cf', 'lib-bc-c2', 'lib-bc-a2']) $(id).value = '';
+            $('lib-bc-enabled').checked = false;
+        }
+
+        function fillMechForm(def) {
+            resetMechForm();
+            if (def.burstCooldown != null) {
+                $('lib-bc-enabled').checked = true;
+                const map = [['lib-bc-c1', 'check1Sec'], ['lib-bc-a1', 'check1MinAbsorbBnb'],
+                    ['lib-bc-cf', 'check2ConfirmSec'], ['lib-bc-c2', 'check2Sec'], ['lib-bc-a2', 'check2MinAbsorbBnb']];
+                for (const [elId, k] of map) if (Number.isFinite(def.burstCooldown[k])) $(elId).value = def.burstCooldown[k];
+            }
+        }
+
+        function renderModuleRows(selected) {
+            const box = $('lib-modules');
+            box.innerHTML = '';
+            for (const [name, versions] of Object.entries(moduleVersions)) {
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-2';
+                const sel = selected[name] || '';
+                div.innerHTML = `
+                    <label class="flex items-center gap-1.5 text-xs text-gray-700 min-w-0">
+                        <input type="checkbox" data-mod="${name}" ${sel ? 'checked' : ''} class="w-4 h-4 rounded">
+                        ${MODULE_LABELS[name] || name}
+                    </label>
+                    <select data-modver="${name}" class="ml-auto px-1.5 py-1 border border-gray-300 rounded-md text-xs">
+                        ${(versions || ['v1']).map(v => `<option value="${v}" ${v === sel ? 'selected' : ''}>${v}</option>`).join('')}
+                    </select>`;
+                box.appendChild(div);
+            }
+        }
+
+        function collectModules() {
+            const out = {};
+            for (const cb of document.querySelectorAll('#lib-modules input[data-mod]')) {
+                if (!cb.checked) continue;
+                const name = cb.dataset.mod;
+                const sel = document.querySelector(`#lib-modules select[data-modver="${name}"]`);
+                out[name] = sel ? sel.value : 'v1';
+            }
+            return out;
+        }
+
+        function collectMechSections() {
+            const def = {};
+            if ($('lib-bc-enabled').checked) {
+                const bc = {};
+                const c1 = parseInt($('lib-bc-c1').value); if (Number.isFinite(c1)) bc.check1Sec = c1;
+                const a1 = parseFloat($('lib-bc-a1').value); if (Number.isFinite(a1)) bc.check1MinAbsorbBnb = a1;
+                const cf = parseInt($('lib-bc-cf').value); if (Number.isFinite(cf)) bc.check2ConfirmSec = cf;
+                const c2 = parseInt($('lib-bc-c2').value); if (Number.isFinite(c2)) bc.check2Sec = c2;
+                const a2 = parseFloat($('lib-bc-a2').value); if (Number.isFinite(a2)) bc.check2MinAbsorbBnb = a2;
+                def.burstCooldown = bc;
+            }
+            return def;
+        }
+
+        // ============ 腿行编辑器（买/卖共用；side 决定 buyPhase 等字段可用性） ============
+        function addFormLeg(side, leg = {}) {
+            (side === 'buy' ? formBuyLegs : formSellLegs).push({ ...leg });
+            renderFormLegs(side === 'buy' ? 'lib-buy-legs' : 'lib-sell-legs', side === 'buy' ? formBuyLegs : formSellLegs, side);
+        }
+
+        function renderFormLegs(containerId, legs, side) {
+            const box = $(containerId);
+            box.innerHTML = '';
+            $(side === 'buy' ? 'lib-buy-count' : 'lib-sell-count').textContent = legs.length;
+            if (!legs.length) {
+                box.innerHTML = `<p class="text-xs text-gray-500">暂无${side === 'buy' ? '买' : '卖'}腿（${side === 'buy' ? '策略包必须至少一条买腿' : '策略包必须至少一条卖腿'}）</p>`;
+                return;
+            }
+            legs.forEach((leg, i) => {
+                const row = document.createElement('div');
+                row.className = 'border border-gray-200 rounded-lg p-3 bg-gray-50 space-y-2';
+                // T263 卖腿去抖初值：旁路 / 确认窗（段非空即进确认窗，缺键由状态行预检点名）/ 未配置
+                const sdMode = side !== 'sell' ? ''
+                    : (leg.bypassDebounce === true ? 'bypass'
+                        : (leg.sellDebounce && typeof leg.sellDebounce === 'object' && Object.keys(leg.sellDebounce).length > 0 ? 'window' : ''));
+                row.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium text-gray-900">腿 #${i + 1}</span>
+                        <button type="button" class="text-red-500 hover:text-red-700 text-sm">✕ 删腿</button>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-900 mb-0.5">触发条件（必填，因子同创建页）</label>
+                        <input type="text" data-k="condition" value="${escapeAttr(leg.condition || '')}"
+                               placeholder="${side === 'buy' ? '例如: tradeCount >= 6 AND buyVolumeBnb >= 1' : '例如: profitPercent >= 30 AND holdDuration > 0'}"
+                               class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-900 mb-0.5">优先级</label>
+                            <input type="number" data-k="priority" value="${leg.priority ?? 1}" min="1" max="100"
+                                   class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-900 mb-0.5">最大执行次数</label>
+                            <input type="number" data-k="maxExecutions" value="${leg.maxExecutions ?? ''}" placeholder="不限" min="1"
+                                   class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-900 mb-0.5">🃏 卡牌张数${side === 'sell' ? '（必填：正整数或 all）' : ''}</label>
+                            <input type="text" data-k="cards" value="${escapeAttr(leg.cards ?? '')}" placeholder="正整数或 all"
+                                   class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-900 mb-0.5">⏱️ 冷却（秒）</label>
+                            <input type="number" data-k="cooldownSec" value="${leg.cooldownSec ?? ''}" placeholder="不冷却" min="0" step="any"
+                                   class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                        </div>
+                    </div>
+                    ${side === 'sell' ? '' : `
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                        <div class="flex items-end">
+                            <label class="flex items-center gap-2 text-xs text-gray-900 pb-1.5">
+                                <input type="checkbox" data-k="bypassDebounce" ${leg.bypassDebounce ? 'checked' : ''} class="w-4 h-4">
+                                去抖旁路（bypassDebounce）
+                            </label>
+                        </div>
+                        ${side === 'buy' ? `
+                        <div class="flex items-end">
+                            <label class="block w-full text-xs font-medium text-gray-900 pb-1.5">
+                                轮次（T100 buyPhase）
+                                <select data-k="buyPhase" class="mt-0.5 w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                                    <option value="">不限（首买/再买两轮可见）</option>
+                                    <option value="first" ${leg.buyPhase === 'first' ? 'selected' : ''}>首买轮（仅首买可见，issuer 等门保留）</option>
+                                    <option value="repeat" ${leg.buyPhase === 'repeat' ? 'selected' : ''}>再买轮（仅全清后再买可见）</option>
+                                </select>
+                            </label>
+                        </div>` : `
+                        <div class="flex items-end">
+                            <label class="block w-full text-xs font-medium text-gray-900 pb-1.5">
+                                ⚡ signalGate（仅买腿可配；卖腿留空）
+                                <input type="text" data-k="signalGateJson" value="${escapeAttr(leg.signalGate ? JSON.stringify(leg.signalGate) : '')}" placeholder="留空（买腿信号源门链 JSON）"
+                                       class="mt-0.5 w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs font-mono">
+                            </label>
+                        </div>`}
+                    </div>`}
+                    ${side === 'sell' ? `
+                    <div class="border border-red-200 bg-white rounded-md p-2">
+                        <div class="text-xs font-medium text-red-400 mb-1">⏱ 去抖（卖出策略的一部分——每条卖腿必填，二选一）</div>
+                        <div class="flex items-center gap-4 flex-wrap text-xs text-gray-700">
+                            <label class="flex items-center gap-1.5"><input type="radio" data-k="sdMode" value="window" ${sdMode === 'window' ? 'checked' : ''} class="w-4 h-4">确认窗（条件首次成立起冻结，到期重评仍成立才卖）</label>
+                            <label class="flex items-center gap-1.5"><input type="radio" data-k="sdMode" value="bypass" ${sdMode === 'bypass' ? 'checked' : ''} class="w-4 h-4">立即卖（不冻结）</label>
+                            ${sdMode === '' ? '<span class="text-amber-400 font-medium">⚠ 未配置</span>' : ''}
+                            <button type="button" data-act="sd-fill-ordinary" class="ml-auto px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-xs" title="普通确认窗=现行主包通用值（冻结 3500ms / 证据 5 tick / 上限 120s）——只是建议值，保存前可改">填普通确认窗</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mt-2${sdMode === 'bypass' ? ' hidden' : ''}" data-sd-inputs>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-0.5">冻结时间 ms（debounceMs，必填 &gt;0）</label>
+                                <input type="number" data-k="sdDebounceMs" value="${leg.sellDebounce && leg.sellDebounce.debounceMs != null ? leg.sellDebounce.debounceMs : ''}" placeholder="3500" min="1" max="600000" step="any"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-0.5">证据 tick 数（minTicks，必填；0=纯时间）</label>
+                                <input type="number" data-k="sdMinTicks" value="${leg.sellDebounce && leg.sellDebounce.minTicks != null ? leg.sellDebounce.minTicks : ''}" placeholder="5" min="0" max="1000" step="1"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-0.5">等待上限 ms（maxWaitMs，必填）</label>
+                                <input type="number" data-k="sdMaxWaitMs" value="${leg.sellDebounce && leg.sellDebounce.maxWaitMs != null ? leg.sellDebounce.maxWaitMs : ''}" placeholder="120000" min="0" max="600000" step="any"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                        </div>
+                        <div class="mt-2${sdMode === 'bypass' ? ' hidden' : ''}" data-sd-inputs>
+                            <label class="block text-xs font-medium text-gray-600 mb-0.5">按卖出点位类型覆盖 JSON（可选；T265 续二——留空=全部类型用上方三键）</label>
+                            <input type="text" data-k="sdByTypeJson" value="${escapeAttr(leg.sellDebounce && leg.sellDebounce.byType != null ? JSON.stringify(leg.sellDebounce.byType) : '')}" placeholder='{"mid_cap":{"debounceMs":8000,"minTicks":5,"maxWaitMs":60000}}'
+                                   class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs font-mono">
+                        </div>
+                        <div data-sd-status class="text-xs mt-1"></div>
+                    </div>` : ''}
+                    <details class="text-xs">
+                        <summary class="cursor-pointer text-gray-900">高级条件（预检/叙事直调/叙事发起/GMGN 门/作弊盘检查；展开编辑）</summary>
+                        <div class="grid grid-cols-1 gap-2 mt-2">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">首次购买检查条件</label>
+                                <input type="text" data-k="preBuyCheckCondition" value="${escapeAttr(leg.preBuyCheckCondition || '')}" placeholder="留空=不检查"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">再次购买检查条件</label>
+                                <input type="text" data-k="repeatBuyCheckCondition" value="${escapeAttr(leg.repeatBuyCheckCondition || '')}" placeholder="留空=不检查"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">叙事评级直调触发条件（legacy：fire 同步直调；与下行互斥）</label>
+                                <input type="text" data-k="narrativeCallCondition" value="${escapeAttr(leg.narrativeCallCondition || '')}" placeholder="留空=不调用"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">叙事分析发起条件（C84 新链：满足即后台发起分析；携带此字段的腿=单一买条件模型）</label>
+                                <input type="text" data-k="narrativeTriggerCondition" value="${escapeAttr(leg.narrativeTriggerCondition || '')}" placeholder="留空=legacy 链"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">GMGN 检查条件（第三层：前两层全过、下单前实时调 GMGN）</label>
+                                <input type="text" data-k="gmgnCheckCondition" value="${escapeAttr(leg.gmgnCheckCondition || '')}" placeholder="留空=不检查"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-900 mb-0.5">作弊盘检查条件（CD158：GMGN 前最后一层买条件）</label>
+                                <input type="text" data-k="cheatCheckCondition" value="${escapeAttr(leg.cheatCheckCondition || '')}" placeholder="留空=不走作弊门"
+                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
+                            </div>
+                        </div>
+                    </details>`;
+                row.querySelector('button').addEventListener('click', () => {
+                    const arr = side === 'buy' ? formBuyLegs : formSellLegs;
+                    arr.splice(i, 1);
+                    renderFormLegs(containerId, arr, side);
+                });
+                // T263：卖腿去抖段事件接线（单选 / 输入 / 填普通值 → 状态行按当前输入预检）
+                if (side === 'sell') {
+                    row.querySelectorAll('input[data-k="sdMode"]').forEach((r) => r.addEventListener('change', () => refreshSellDebounceStatus(row)));
+                    row.querySelectorAll('input[data-k^="sd"]').forEach((inp) => inp.addEventListener('input', () => refreshSellDebounceStatus(row)));
+                    const fill = row.querySelector('[data-act="sd-fill-ordinary"]');
+                    if (fill) fill.addEventListener('click', () => {
+                        const m = SD();
+                        if (!m) return;
+                        const set = (k, v) => { const el = row.querySelector(`[data-k="${k}"]`); if (el) el.value = String(v); };
+                        set('sdDebounceMs', m.ORDINARY.debounceMs); set('sdMinTicks', m.ORDINARY.minTicks); set('sdMaxWaitMs', m.ORDINARY.maxWaitMs);
+                        const win = row.querySelector('input[data-k="sdMode"][value="window"]');
+                        if (win) win.checked = true;
+                        refreshSellDebounceStatus(row);
+                    });
+                    refreshSellDebounceStatus(row);
+                }
+                box.appendChild(row);
+            });
+        }
+
+        /**
+         * 腿收集：以原始 JSON 为基底（保真 signalGate/任意机制字段），表单字段覆盖；
+         * 空值键删除。cycle/groups 剥离（2026-10-15 机制删除）。
+         */
+        function collectFormLegs(containerId, legs) {
+            return [...$(containerId).children].map((row, i) => {
+                const merged = { ...legs[i] };
+                delete merged.cycle;
+                delete merged.groups;
+                const get = (k) => row.querySelector(`[data-k="${k}"]`);
+
+                merged.condition = get('condition').value.trim();
+                const priority = parseInt(get('priority').value);
+                if (Number.isFinite(priority)) merged.priority = priority; else delete merged.priority;
+
+                const maxEx = get('maxExecutions').value.trim();
+                if (maxEx === '') delete merged.maxExecutions;
+                else merged.maxExecutions = parseInt(maxEx);
+
+                for (const k of ['cards']) {
+                    const v = get(k).value.trim();
+                    if (v === '') delete merged[k]; else merged[k] = v;
+                }
+                for (const k of ['cooldownSec']) {
+                    const v = get(k).value.trim();
+                    if (v === '') delete merged[k]; else merged[k] = parseFloat(v);
+                }
+
+                // T263：卖腿去抖=一等公民字段（确认窗三键 / 立即卖旁路，二选一；未选=两键都不带→保存预检点名）；
+                // 买腿无逐腿去抖——保留原旁路勾选框的字段保真行为
+                if (containerId === 'lib-sell-legs') {
+                    delete merged.bypassDebounce;
+                    delete merged.sellDebounce;
+                    let sdFields;
+                    try { sdFields = readSellDebounceInputs(row); }
+                    catch (e) { throw new Error(`卖腿 #${i + 1} ${e.message}`); }
+                    Object.assign(merged, sdFields);
+                } else {
+                    merged.bypassDebounce = get('bypassDebounce').checked;
+                    if (!merged.bypassDebounce) delete merged.bypassDebounce;
+                }
+
+                const bp = get('buyPhase');
+                if (bp) {
+                    if (bp.value === 'first' || bp.value === 'repeat') merged.buyPhase = bp.value;
+                    else delete merged.buyPhase;
+                }
+                const sgJson = get('signalGateJson');
+                if (sgJson) {
+                    const v = sgJson.value.trim();
+                    if (v === '') delete merged.signalGate;
+                    else {
+                        try { merged.signalGate = JSON.parse(v); }
+                        catch (e) { throw new Error(`卖腿 #${i + 1} signalGate JSON 解析失败: ${e.message}（signalGate 仅买腿可配——卖腿请留空）`); }
+                    }
+                }
+
+                for (const k of ['preBuyCheckCondition', 'repeatBuyCheckCondition', 'narrativeCallCondition', 'narrativeTriggerCondition', 'gmgnCheckCondition', 'cheatCheckCondition']) {
+                    const el = get(k);
+                    if (!el) continue;
+                    const v = el.value.trim();
+                    if (v === '') delete merged[k]; else merged[k] = v;
+                }
+                return merged;
+            });
+        }
+
+        async function saveItem() {
+            const msg = $('lib-form-msg');
+            msg.className = 'text-sm text-gray-500';
+            msg.textContent = '保存中…';
+            const id = $('lib-id').value;
+            let definition;
+            try {
+                definition = {
+                    buyLegs: collectFormLegs('lib-buy-legs', formBuyLegs),
+                    sellLegs: collectFormLegs('lib-sell-legs', formSellLegs),
+                    ...collectMechSections(),
+                    modules: collectModules(),
+                };
+                // T263 保存预检：每条卖腿必须显式配置去抖（引擎级缺省已退役）——一次点名全部不合规腿
+                if (SD()) {
+                    const bad = [];
+                    definition.sellLegs.forEach((l, i) => {
+                        const e = SD().error(l);
+                        if (e) bad.push(`卖腿 #${i + 1}${l && l.id ? `（${l.id}）` : ''}：${e}`);
+                    });
+                    if (bad.length > 0) {
+                        throw new Error(`卖腿去抖未合规（T263：卖腿去抖是卖出策略的一部分，每条卖腿必填）——\n  ${bad.join('\n  ')}`);
+                    }
+                }
+            } catch (e) {
+                msg.className = 'text-sm text-red-400';
+                msg.textContent = e.message;
+                return;
+            }
+            const payload = {
+                name: $('lib-name').value.trim(),
+                description: $('lib-description').value.trim(),
+                definition,
+            };
+            if (!payload.name) { msg.className = 'text-sm text-red-400'; msg.textContent = '名称必填'; return; }
+            try {
+                let res;
+                if (id) {
+                    res = await fetch(`/api/strategy-library/${id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...payload, expectedVersion: parseInt($('lib-expected-version').value) }),
+                    });
+                } else {
+                    res = await fetch('/api/strategy-library', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+                }
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || `HTTP ${res.status}`);
+                msg.className = 'text-sm text-green-400';
+                msg.textContent = `✅ 已保存（v${result.data.version}）——引用实验下次启动生效`;
+                $('lib-form-card').classList.add('hidden');
+                await loadList();
+            } catch (e) {
+                msg.className = 'text-sm text-red-400';
+                msg.textContent = `保存失败: ${e.message}`;
+            }
+        }
+
+        async function removeItem(item) {
+            const ok = confirm(`删除策略包「${item.name}」？\n\n「启动时取最新」语义：删除只影响下次启动的实验（运行中/已启动实验不受影响）；新实验将无法再引用。\n当前被 ${item.usageCount} 个实验引用。`);
+            if (!ok) return;
+            try {
+                const res = await fetch(`/api/strategy-library/${item.id}`, { method: 'DELETE' });
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || `HTTP ${res.status}`);
+                await loadList();
+            } catch (e) {
+                alert(`删除失败: ${e.message}`);
+            }
+        }
+
+        // ============ 从旧实验导入（迁移路径） ============
+        async function loadExperimentOptions() {
+            try {
+                const res = await fetch('/api/experiments?limit=200');
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                const select = $('import-experiment-select');
+                select.innerHTML = '<option value="">— 选择实验 —</option>';
+                for (const exp of result.data) {
+                    const opt = document.createElement('option');
+                    opt.value = exp.id;
+                    opt.textContent = `${exp.experimentName || exp.id}（${exp.tradingMode || '?'} / ${exp.status}）`;
+                    select.appendChild(opt);
+                }
+            } catch (e) {
+                $('import-experiment-select').innerHTML = `<option value="">加载实验列表失败: ${e.message}</option>`;
+            }
+        }
+
+        async function importExperimentAsPack() {
+            const expId = $('import-experiment-select').value;
+            if (!expId) { alert('请先选择实验'); return; }
+            try {
+                const res = await fetch(`/api/experiment/${expId}`);
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                const config = result.data.config || {};
+                if (config.strategyId) {
+                    throw new Error('该实验已是新形状（strategyId 引用）——直接编辑其引用的策略包即可');
+                }
+                const sc = config.strategiesConfig || {};
+                const buyLegs = (sc.buyStrategies || []).map(stripLegacy);
+                const sellLegs = (sc.sellStrategies || []).map(stripLegacy);
+                if (!buyLegs.length || !sellLegs.length) throw new Error(`该实验腿不全（买${buyLegs.length}/卖${sellLegs.length}）——策略包要求两侧非空`);
+                // T233：旧实验顶层 stallClose 激活（段在且 stallMs>0）→ 注入标准断流卖腿（旧 stallMs/足额门参数
+                // 不复刻——标准腿 55s/almost 域 90s，需要调整可在卖腿编辑器改条件；段未激活=原样不注入）
+                const scActive = config.stallClose && typeof config.stallClose.stallMs === 'number' && config.stallClose.stallMs > 0;
+                if (scActive && !sellLegs.some((l) => (l.condition || '').includes('idleSecSinceLastSubstantialTick'))) {
+                    sellLegs.unshift({
+                        id: 'stallClose', name: '流动性止损-无成交超时(55s，almost_launch域90s)', priority: 0,
+                        cards: 'all', bypassDebounce: true, stalledScanAfterSec: 45,
+                        condition: '(idleSecSinceLastSubstantialTick >= 90 AND currentVsLaunchPct <= 10) OR (idleSecSinceLastSubstantialTick >= 55 AND (currentVsLaunchPct > 10 OR currentVsLaunchPct IS NULL))',
+                    });
+                }
+                // 机制段直迁；门链旗 → modules（勾过=启用 v1）
+                const ws = config.fourmemeWs || config.flapWs || config.gangWs || {};
+                const modules = {};
+                if (ws.cheatCheck?.enabled === true) modules.cheatCheck = 'v1';
+                if (ws.cheatCheck?.actFrontGate?.enabled === true) modules.actFrontGate = 'v1';
+                if (ws.buyPointCheck?.enabled === true) modules.buyPointCheck = 'v1';
+                if (ws.buyPointCheck?.factorCheck?.enabled === true) modules.factorCheck = 'v1';
+                // 填表单
+                $('lib-id').value = '';
+                $('lib-expected-version').value = '';
+                const expName = $('import-experiment-select').selectedOptions[0]?.textContent?.split('（')[0] || expId.slice(0, 8);
+                $('lib-name').value = `${expName}-pack`;
+                $('lib-description').value = `从旧实验 ${expId} 迁移（买${buyLegs.length}/卖${sellLegs.length} 腿${scActive ? '，含注入标准断流卖腿' : ''}）`;
+                formBuyLegs = buyLegs;
+                formSellLegs = sellLegs;
+                renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
+                renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
+                renderModuleRows(modules);
+                fillMechForm({ burstCooldown: config.burstCooldown });
+                showForm(`从旧实验迁移（确认后保存成策略包）`);
+            } catch (e) {
+                alert(`组包失败: ${e.message}`);
+            }
+        }
+
+        function stripLegacy(l) {
+            const { cycle, groups, ...rest } = l || {};
+            return rest;
+        }
+
+        // ============ 工具 ============
+        function escapeHtml(s) {
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        function escapeAttr(s) {
+            return escapeHtml(s).replace(/"/g, '&quot;');
+        }
+
+        // ============ 事件绑定 + 启动 ============
+        $('btn-new').addEventListener('click', startNew);
+        $('btn-cancel-form').addEventListener('click', () => $('lib-form-card').classList.add('hidden'));
+        $('btn-add-buy-leg').addEventListener('click', () => addFormLeg('buy', {}));
+        $('btn-add-sell-leg').addEventListener('click', () => addFormLeg('sell', {}));
+        // T263：未配置 / 不合规卖腿一键填普通确认窗（已合规的腿不动；保存前可逐腿改）
+        $('btn-fill-sell-debounce')?.addEventListener('click', () => {
+            const m = SD();
+            if (!m) return;
+            let filled = 0;
+            formSellLegs = formSellLegs.map((l) => {
+                if (!m.error(l || {})) return l;
+                const next = { ...(l || {}) };
+                delete next.bypassDebounce;
+                next.sellDebounce = { ...m.ORDINARY };
+                filled++;
+                return next;
+            });
+            renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
+            $('lib-form-msg').className = 'text-sm text-gray-500';
+            $('lib-form-msg').textContent = filled
+                ? '⏱ 已给 ' + filled + ' 条卖腿填普通确认窗（冻结 ' + m.ORDINARY.debounceMs + 'ms / 证据 ' + m.ORDINARY.minTicks + ' tick / 上限 ' + (m.ORDINARY.maxWaitMs / 1000) + 's）——保存前可逐腿调整'
+                : '⏱ 所有卖腿均已配置去抖，无需填充';
+        });
+        $('btn-save').addEventListener('click', saveItem);
+        $('btn-toggle-import').addEventListener('click', () => {
+            const panel = $('import-panel');
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden') && $('import-experiment-select').options.length <= 1) {
+                loadExperimentOptions();
+            }
+        });
+        $('btn-load-experiment-legs').addEventListener('click', importExperimentAsPack);
+
+        loadModuleVersions();
+        loadList();
+    </script>
+</body>
+</html>

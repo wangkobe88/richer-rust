@@ -1,0 +1,82 @@
+{
+  "kind": "concept",
+  "version": 1,
+  "note": "BSC 链基础概念种子（人工维护进 git）。concept 条目经 keywords 在语料中触发（concept_keyword 级），也可被名字/地址/twitter 规则命中。",
+  "entries": [
+    {
+      "id": "concept:flap",
+      "kind": "concept",
+      "name": "Flap",
+      "symbol": "",
+      "aliases": ["flap.sh", "Flap平台"],
+      "address": null,
+      "twitter": "https://x.com/flapdotsh",
+      "narrative": "Flap（flap.sh）是 BSC 链上的 meme 币发射平台，与 four.meme 并列为 BSC 主要发币平台。代币先在 Flap Portal 内盘交易，达到毕业阈值后迁往 PancakeSwap 外盘；部分代币以非 BNB 代币计价。官方推特 @flapdotsh。",
+      "keywords": ["flap", "flap.sh", "flapdotsh"],
+      "corpusTrigger": true,
+      "source": "manual",
+      "rating": null,
+      "updatedAt": "2026-10-22T00:00:00Z"
+    },
+    {
+      "id": "concept:fourmeme",
+      "kind": "concept",
+      "name": "four.meme",
+      "symbol": "",
+      "aliases": ["fourmeme"],
+      "address": null,
+      "twitter": null,
+      "narrative": "four.meme 是 BSC 链流量最大的 meme 币发射平台：新代币在内盘 bonding curve 定价交易，达到毕业线（graduation）后自动迁移 PancakeSwap 外盘；毕业前后价格与流动性机制不同，毕业是代币生命周期关键节点。",
+      "keywords": ["four.meme", "fourmeme"],
+      "corpusTrigger": true,
+      "source": "manual",
+      "rating": null,
+      "updatedAt": "2026-10-22T00:00:00Z"
+    },
+    {
+      "id": "concept:stock-tokens",
+      "kind": "concept",
+      "name": "股票概念币",
+      "symbol": "",
+      "aliases": ["股票代币", "股票币"],
+      "address": null,
+      "twitter": null,
+      "narrative": "以真实上市公司股票/股价走势为叙事载体的 meme 币（特斯拉、英伟达等概念），蹭美股热点，在 BSC meme 平台周期性成簇出现；four.meme 2026-09 官方推出 4Stock 机制（meme 币与美股标的叙事配对，GPU/NVDAB/BNC4 等）后成正式叙事簇。绝大多数并无真实股票锚定，属蹭热点梗而非证券型代币。本概念的叙事域=真实上市公司/股价/美股市场：币名撞「股票/股币」但事件主体是圈外平台的游戏化玩法/站内活动（如体育社区上线的选手模拟股票竞猜，站内虚拟币与上市公司无关）→ 不是本概念叙事，属撞名蹭概念。",
+      "keywords": ["股票", "美股", "股价", "纳斯达克"],
+      "corpusTrigger": true,
+      "source": "manual",
+      "rating": null,
+      "updatedAt": "2026-10-26T00:00:00Z"
+    },
+    {
+      "id": "concept:gmgn",
+      "kind": "concept",
+      "name": "GMGN",
+      "symbol": "",
+      "aliases": ["gmgn.ai", "GGC"],
+      "address": null,
+      "twitter": null,
+      "narrative": "GMGN（gmgn.ai）是跨链 meme 币交易聚合终端（Solana/BSC/Base 等），BSC 上大量买家经 GMGN 聚合路由进场，榜单/趋势页是流量主入口；发倡议推常带 gmgn.ai 链接。GMGN 是圈内知名基础设施产品而非 meme/IP：代币直接以 GMGN 为名=借壳知名产品名，除非 GMGN 平台自身近期确有重大新闻事件（如 2026-10-16 起 GGC 全球交易大赛：11-17 伦敦总决赛、定制 Aston Martin 大奖），否则名字本身不构成可接纳叙事；有平台事件时按事件轴正常评估（营销活动亦须分量够格）。",
+      "keywords": ["gmgn", "ggc"],
+      "corpusTrigger": true,
+      "source": "manual",
+      "rating": null,
+      "updatedAt": "2026-10-28T00:00:00Z"
+    },
+    {
+      "id": "concept:biaoge-douyin-pet",
+      "kind": "concept",
+      "name": "彪哥",
+      "symbol": "",
+      "aliases": ["小彪哥"],
+      "address": null,
+      "twitter": null,
+      "narrative": "抖音知名宠物狗梗形象（C129 案背景）。「彪弟」=彪哥主人的新宠物——宣告推原文「彪哥的主人有了新的宠物 取名为彪弟」（@jiaodudashi232，flap 平台）；「彪」系名字映射的是抖音宠物梗系列的延续，非无名自造词",
+      "keywords": ["彪哥"],
+      "corpusTrigger": true,
+      "source": "manual",
+      "rating": null,
+      "updatedAt": "2026-10-22T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "runId": "loop-20261220-1130Z",
+  "mode": "propose",
+  "createdAt": "2026-12-20T11:31:00.785Z",
+  "updatedAt": "2026-12-20T13:54:09.517Z",
+  "anchor": "2026-12-20T01:30:00Z",
+  "windows": [
+    {
+      "key": "w0",
+      "start": "2026-12-18T01:30:00Z",
+      "end": "2026-12-20T01:30:00Z"
+    },
+    {
+      "key": "w1",
+      "start": "2026-12-16T01:30:00Z",
+      "end": "2026-12-18T01:30:00Z"
+    },
+    {
+      "key": "w2",
+      "start": "2026-12-14T01:30:00Z",
+      "end": "2026-12-16T01:30:00Z"
+    },
+    {
+      "key": "w3",
+      "start": "2026-12-12T01:30:00Z",
+      "end": "2026-12-14T01:30:00Z"
+    },
+    {
+      "key": "w4",
+      "start": "2026-12-10T01:30:00Z",
+      "end": "2026-12-12T01:30:00Z"
+    }
+  ],
+  "stages": [
+    {
+      "name": "preflight",
+      "status": "done",
+      "note": "HEAD=dd5c0f2f clean; 182 WT=/home/ubuntu/richer-js-loop-1130 HEAD=dd5c0f2f; versions PT282/FP141/SPT6 pack v175; template=d1c64cab; no running backtests",
+      "at": "2026-12-20T11:31:49.418Z"
+    },
+    {
+      "name": "baseline",
+      "status": "in_progress",
+      "note": "dispatched loop-backtest-runner: 5 clones+backtests on 182 WT loop-1130",
+      "at": "2026-12-20T11:31:49.482Z"
+    },
+    {
+      "name": "baseline",
+      "status": "done",
+      "note": "5/5 回测完成，完整性三条全0，对账全0；PT282/FP141/SPT6/v175；588票/40.14%/+21.8395B/ROI18.57%；weak=late_pit/early_confirm/HHR/regular；analysis.json pulled",
+      "at": "2026-12-20T11:42:25.194Z"
+    },
+    {
+      "name": "analysis",
+      "status": "done",
+      "note": "analyze-windows all 全因子扫描完成（factorCoverage/factorSummaries 全键覆盖）",
+      "at": "2026-12-20T11:42:25.246Z"
+    },
+    {
+      "name": "golden_dog",
+      "status": "in_progress",
+      "note": "dispatched loop-golden-dog-analyst: w0/w1 deep",
+      "at": "2026-12-20T11:43:27.709Z"
+    },
+    {
+      "name": "pointtype_analysis",
+      "status": "in_progress",
+      "note": "dispatched loop-pointtype-analyst: weak types late_pit/early_confirm/HHR/regular 全因子审计+完整改进思路",
+      "at": "2026-12-20T11:43:27.761Z"
+    },
+    {
+      "name": "pointtype_analysis",
+      "status": "done",
+      "note": "4 类型全因子审计完成（factorReview/improvementIdeas 全量；HHR 2 + regular 3 候选）",
+      "at": "2026-12-20T12:08:24.412Z"
+    },
+    {
+      "name": "sell_analysis",
+      "status": "done",
+      "note": "卖侧分析完成：sellFly126/sellMistake35/giveBack55；候选 SELL-1 bundlePumpExit famous_hold 豁免；发现 analyze-sell 4 处缺陷",
+      "at": "2026-12-20T12:08:24.460Z"
+    },
+    {
+      "name": "market_regime",
+      "status": "done",
+      "note": "宏观归因完成：w0 浅盘但 organic 仍强，弱类型赢单压缩",
+      "at": "2026-12-20T12:08:24.506Z"
+    },
+    {
+      "name": "golden_dog",
+      "status": "in_progress",
+      "note": "w0/w1 deep 与 block/shape 已完成落盘，agent 收尾中",
+      "at": "2026-12-20T12:08:24.552Z"
+    },
+    {
+      "name": "golden_dog",
+      "status": "done",
+      "note": "w0 58(A12/B31/D3 15/D4 0) w1 81(A19/B38/D3 24/D4 0)；33臂全keep；6形态全不立项；A桶31只均ROI+66.76%；美祥善/最牛逼重试成功；candidates=[]",
+      "at": "2026-12-20T12:08:59.463Z"
+    },
+    {
+      "name": "analysis",
+      "status": "done",
+      "note": "2A/2B/2C/2D 全部完成：regime/4×pointtype(全因子)/sell/golden-dog",
+      "at": "2026-12-20T12:11:11.649Z"
+    },
+    {
+      "name": "candidate_proposals",
+      "status": "done",
+      "note": "6 proposals created: P-20261220-1..5 pointtype, P-20261220-6 sell",
+      "at": "2026-12-20T12:11:11.695Z"
+    },
+    {
+      "name": "skeptic_pre_ab",
+      "status": "in_progress",
+      "note": "dispatched loop-onchain-skeptic for 6 proposals",
+      "at": "2026-12-20T12:11:11.738Z"
+    },
+    {
+      "name": "skeptic_pre_ab",
+      "status": "done",
+      "note": "按用户新哲学重审：P1/P2/P3/P4/P6 approve_for_ab；P5 revise（证据门漏洞）；skeptic JSON 含 factorMeaning/changeExplanation/reasoning",
+      "at": "2026-12-20T12:37:07.938Z"
+    },
+    {
+      "name": "report",
+      "status": "done",
+      "note": "大报告 report.md（逐提案因子/改法/理由+4类型备选表+宏观表）、improvement-points.md/json(113)、next-strategy.md、proposals/*.md；lead/status 置 proposed_complete",
+      "at": "2026-12-20T12:37:07.983Z"
+    },
+    {
+      "name": "ab",
+      "status": "done",
+      "note": "五轮单变量五窗 A/B 完成（P1~P5）：完整性全0；P1 +1.27pt 5/5, P2 +1.11pt 4/5 但误伤毕业QI, P3 +1.93pt 5/5, P4 +2.47pt 5/5, P5 +0.61pt reject",
+      "at": "2026-12-20T13:43:49.277Z"
+    },
+    {
+      "name": "landing",
+      "status": "done",
+      "note": "P1/P3/P4 落定 main（PT283/FP142）；P2 hold_for_user；P5 reject；主包v175零部署；实盘未重启",
+      "at": "2026-12-20T13:43:49.277Z"
+    },
+    {
+      "name": "user_override_land_p2_p5",
+      "status": "done",
+      "note": "用户裁定「凡是数据支持的都可以落」：P2/P5 也落定 → main PT284/FP142 五臂全激活（13bee8ac）",
+      "at": "2026-12-20T13:54:09.517Z"
+    },
+    {
+      "name": "live_switch",
+      "status": "done",
+      "note": "新建实盘 25f48868-4d97-4275-8b93-d81ce7c4c352（PT284/FP142，同钱包/6类/0.001x4/GMGN off）；旧 fd24a205 优雅停止（PID 3683233，持仓核对净0仅尘）；新实盘运行中 PID 3869811",
+      "at": "2026-12-20T13:54:09.517Z"
+    }
+  ],
+  "baseline": {
+    "commit": "dd5c0f2f24ecd29041939e8fc5ea28509b29bf85",
+    "worktree": "/home/ubuntu/richer-js-loop-1130",
+    "versions": {
+      "pointType": "PT282",
+      "factorPrebuy": "FP141",
+      "sellPointType": "SPT6",
+      "pack": "trading-standard-v1",
+      "packVersion": 175
+    },
+    "templateId": "d1c64cab-3139-465f-9b65-6a97204369ee",
+    "expIds": {
+      "w0": "a388c325-65c5-4768-9681-169f922089a7",
+      "w1": "fdf6fa82-4bea-4faf-9bb4-c4ccea6e7b58",
+      "w2": "f6ad75fd-14d5-4886-ae20-e8025c27b3e0",
+      "w3": "59e4b2fa-f240-4dde-8664-1ffcdb7ad999",
+      "w4": "c691b8bf-e58c-4111-8a8a-f5e9f4eff6bd"
+    },
+    "overall": {
+      "n": 588,
+      "wins": 236,
+      "winRatePct": 40.14,
+      "roiPct": 18.57,
+      "pnlBnb": 21.839482,
+      "costBnb": 117.6
+    },
+    "integrity": {
+      "errorCount": 0,
+      "writeFailCount": 0,
+      "gateExceptionCount": 0,
+      "buySignalUnmatched": 0,
+      "mismatchTokens": 0,
+      "officialErrors": 0
+    }
+  },
+  "analysis": {
+    "file": "strategy-loop-runs/loop-20261220-1130Z/analysis.json"
+  },
+  "proposals": [
+    {
+      "id": "P-20261220-1",
+      "targetType": "high_hold_retail",
+      "arm": "high_hold_sell_tick_heavy",
+      "source": "factor_filter"
+    },
+    {
+      "id": "P-20261220-2",
+      "targetType": "high_hold_retail",
+      "arm": "high_hold_act90_heavy",
+      "source": "factor_filter"
+    },
+    {
+      "id": "P-20261220-3",
+      "targetType": "market_maker_regular_pit",
+      "arm": "mm_reg_blk_net_buy_weak",
+      "source": "factor_filter"
+    },
+    {
+      "id": "P-20261220-4",
+      "targetType": "market_maker_regular_pit",
+      "arm": "mm_reg_act15s_overheated",
+      "source": "factor_filter"
+    },
+    {
+      "id": "P-20261220-5",
+      "targetType": "market_maker_regular_pit",
+      "arm": "mm_reg_post_gap_buy_thin",
+      "source": "factor_filter"
+    },
+    {
+      "id": "P-20261220-6",
+      "targetType": "all",
+      "arm": "bundle_pump_famous_exempt",
+      "source": "sell_side"
+    }
+  ],
+  "landing": {
+    "commit": "13bee8ac",
+    "pushed": true,
+    "deployed": false,
+    "packVersion": "v175 unchanged",
+    "liveRestartRequired": false,
+    "liveRestarted": true,
+    "liveExperimentId": "25f48868-4d97-4275-8b93-d81ce7c4c352",
+    "oldExperimentId": "fd24a205-e3ed-45ea-be47-c8c6a9c0a113",
+    "oldStopped": true,
+    "landedProposals": [
+      "P-20261220-1",
+      "P-20261220-2",
+      "P-20261220-3",
+      "P-20261220-4",
+      "P-20261220-5"
+    ],
+    "heldProposals": [],
+    "rejectedProposals": [],
+    "liveNote": "新实盘 PID 3869811 运行 PT284/FP142；旧实盘优雅停止；持仓净0仅余微量尘"
+  },
+  "log": [],
+  "status": "landed_and_live_switched",
+  "ab": {
+    "rounds": 5,
+    "controlCommit": "8b3e1573",
+    "results": {
+      "P-20261220-1": {
+        "decision": null,
+        "status": "landed",
+        "ab": "ab/ab-p1.json"
+      },
+      "P-20261220-2": {
+        "decision": "已落定（用户裁定数据支持即落）",
+        "status": "landed",
+        "ab": "ab/ab-p2.json"
+      },
+      "P-20261220-3": {
+        "decision": null,
+        "status": "landed",
+        "ab": "ab/ab-p3.json"
+      },
+      "P-20261220-4": {
+        "decision": null,
+        "status": "landed",
+        "ab": "ab/ab-p4.json"
+      },
+      "P-20261220-5": {
+        "decision": "已落定（用户裁定数据支持即落）",
+        "status": "landed",
+        "ab": "ab/ab-p5.json"
+      }
+    }
+  }
+}

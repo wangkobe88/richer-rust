@@ -1,0 +1,15 @@
+[package]
+name = "richer-strategy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+richer-core = { path = "../richer-core" }
+serde.workspace = true
+serde_json.workspace = true
+zmij.workspace = true
+
+[dev-dependencies]
+# Consumer-side T4i test uses richer_fa key constants only (Q6 forbids richer-fa -> richer-strategy).
+richer-fa = { path = "../richer-fa" }

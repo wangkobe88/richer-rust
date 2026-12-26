@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+config/.env
+
+# Logs
+logs/
+*.log
+
+# Data
+data/
+# case 回归工具的对拍结果存档进版本库（长期维护资产）
+!scripts/narrative/case-regression/data/
+!scripts/narrative/case-regression/data/**
+# 叙事抽样测试集本体（地址清单+涨幅快照）同属长期维护资产
+!scripts/narrative/case-regression/sample-sets/
+!scripts/narrative/case-regression/sample-sets/**
+# 作弊盘回归集对拍存档+jev_prompt 断代对拍证据（同上，长期维护资产）
+!scripts/cheat-detection/data/
+!scripts/cheat-detection/data/**
+# 买入点位分析 run 存档+prompts（同上=断代对拍证据）
+!scripts/buy-point/data/
+!scripts/buy-point/data/**
+# 买入点位测试集：per token ticks 大文件不进 git（set JSON 进、-ticks/ 不进）
+scripts/buy-point/sets/*-ticks/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Playwright MCP
+.playwright-mcp/
+
+# Data files & analysis output
+pump_dump_*.csv
+pump_dump_*.md
+analysis_*.md
+ccccqcrl6z-report.md
+output/
+*.png
+!src/web/static/*.png
+
+# Rust workspace build artifacts
+rust/target
+.rust-target/
+
+# local Claude settings
+.claude/settings.local.json

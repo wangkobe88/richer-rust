@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "agent": "loop-onchain-skeptic",
+  "runId": "loop-20261220-1130Z",
+  "stage": "pre_ab",
+  "proposalId": "P-20261220-5",
+  "verdict": "approve_for_ab",
+  "flags": [
+    "thin_sample",
+    "recent_thin_sample",
+    "multiple_testing",
+    "collinearity",
+    "other:big_winner_drop_1",
+    "other:windows_w2_w4_positive",
+    "other:t1_drop_positive",
+    "other:evidence_gate_fixed_legMaxGapSec_gt_0"
+  ],
+  "summary": "按用户 2026-12-20 修正后的流程与代码口径，requiredChanges 已落实：证据门改为 legMaxGapSec > 0（真实空档）并纳入本臂实现；机制可解释（断档后买盘薄=空心台阶），不因样本薄/recent n=9 否决，批准进入单变量五窗 A/B。",
+  "factorMeaning": "legPostGapBuyBnb = 当前上涨腿内「最大块间时间空档」之后累计买入额（BNB）；它是断档后买盘接力强弱的代理。注意 FA _legBlockFactors 仅在腿内块数 >=2 时进入计算：若最大空档为 0（相邻块同时间戳、无分界），legMaxGapSec/legGapRatioPct 会写 0（非 null）而 legPostGapBuyBnb 保持缺省 0；腿内块 <2 时三键分别为 null/null/0。因此证据在场必须用 legMaxGapSec > 0 判断，不能用 IS NOT NULL。",
+  "changeExplanation": "在 market_maker_regular_pit.policy.factorCheckArmActivate 末尾追加 mm_reg_post_gap_buy_thin：fire 帧若当前上涨腿存在真实空档（legMaxGapSec > 0，不再用 IS NOT NULL 误纳 maxGap=0 缺省）且断档后累计买入 legPostGapBuyBnb <= 0.594 BNB 则拒；无真实空档 fail-open 放行。代码实现已用 legMaxGapSec > 0（见 test/_test_t432_pointtype_gates.cjs）。",
+  "reasoning": "①因子含义与机制：legPostGapBuyBnb 是上涨腿最大时间空档之后的累计买入额；断档后买盘薄=台阶空心、无接力，机制可解释。②上轮 revise 的唯一硬伤是证据门 IS NOT NULL 会把 maxGap=0 缺省 0 误当空档在场；已在实现中改为 legMaxGapSec > 0 并补单测（maxGap=0 fail-open / 真实空档后 post=0 命中）。③其余风险（recent DROP 9 回合、w2~w4 反伤、bigWinnerDrop=1、T1 DROP 正、可能与 mm_tail_quiet 共线）按新哲学列为 A/B 观察项，不作为拒绝理由。④按用户裁定：提案=待验证设想、A/B 是必经之路、最终上线由 Boss 决策 → approve_for_ab，送单变量五窗 A/B。",
+  "requiredChanges": [],
+  "evidenceChecked": [
+    "plugins/strategy-loop/agents/loop-onchain-skeptic.md、docs/agent-playbooks/loop-onchain-skeptic.md、plugins/strategy-loop/skills/daily/references/agent-contracts.md、proposal-schema.md、docs/链上量化交易方法论.md（§2.2/§3.4/§4/§9）",
+    "strategy-loop-runs/loop-20261220-1130Z/proposals/P-20261220-5.json",
+    "findings/pointtype-market_maker_regular_pit.json（factorScanCoverage 349/296/53；factorReview legPostGapBuyBnb low@0.594 raw drop 57/24.56%/-2.56%/-0.2914B vs keep 50/40%/+23.98%/+2.3983B、Δ14.13、wNeg4/5、recent raw drop 20 -6.48% keep 19 +9.77%、bigWinnerDrop 1、ledger mentions 1/caution true；legGapRatioPct coverage 72.9% bestLow 20.62；legMaxGapSec coverage 72.9% bestLow 0.0 ledger caution true mentions 8；improvementIdeas 282 含 PF-reg-019；directionEligible 正侧全覆盖；notes/lessons）",
+    "analysis.json（market_maker_regular_pit 107 回合基线 34 胜 31.78% / ROI 9.85%；factorSummaries legPostGapBuyBnb 等；masksTested 31,716；candidatesTruncated=true）",
+    "src/services/FourMemeFactorAggregator.js:6990-7004（_trendCognitionFactors 缺省 legMaxGapSec/legGapRatioPct=null、legPostGapBuyBnb=0）、:7310-7350（_legBlockFactors：blkArr.length>=2 且 legDur>0 时写 legMaxGapSec/legGapRatioPct；gapIdx<1（maxGap=0）时 legPre/PostBuyBnb 保持缺省 0，仅 gapIdx>=1 才计算 post）、:3827-3839（_blockBuyAgg 写入在 _applyWalletAggregation 钱包段）",
+    "src/market-analysis/point-type-router.js（PT282；market_maker_regular_pit active:true、MM_REGULAR_PIT_CONDITION、policy.factorCheckArmActivate 21 臂含 mm_tail_quiet / mm_low_block_liquidity / mm_burst_then_dry / mm_holder_stall / mm_heavy_sell_pressure 等）与 src/market-analysis/factor-pre-buy-check.js（FP141；mm_tail_quiet 载体 tailBuyBnb6s）",
+    "docs/交易策略改进与Case台账.md（台账 9238 行旧「两波大买单夹空窗」legMaxGapSec>=2 ∧ legPreGapBuyBnb>=0.5 ∧ legPostGapBuyBnb>=0.5 不落；T358 mm_tail_quiet；T313 续二十七 mm_burst_then_dry；T403/T411/T428 全空间扫描无显著及置换 p）与 docs/strategy-loop-backlog.md（OBS-20261220-3 行：需证据门重算+与 mm_tail_quiet 共线/增量审计+大赢家复核）",
+    "baseline-run.json（PT282/FP141/SPT6/v175；recent w0+w1 199 票 ROI 8.09%）、findings/market-regime.json（CW-6 薄样本/右尾薄）",
+    "说明：本会话无法 ssh 43.153.196.182（Permission denied），未执行 182 只读重查；数据以 RUN_DIR 产物与本地源码核对为准"
+  ],
+  "priorVerdict": "revise",
+  "priorFlags": [
+    "thin_sample",
+    "recent_thin_sample",
+    "multiple_testing",
+    "collinearity",
+    "other:evidence_gate_zero_gap_hole",
+    "other:big_winner_drop_1",
+    "other:windows_w2_w4_positive",
+    "other:t1_drop_positive"
+  ],
+  "reviewPolicy": "lenient-2026-12-20",
+  "reviewedAt": "2026-12-20T13:00:03.925Z"
+}

@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Richer 交易系统 - 创建实验</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="/static/css/light-theme.css" rel="stylesheet">
+    <link href="/static/css/style.css" rel="stylesheet">
+    <link href="/static/css/main.css" rel="stylesheet">
+    <style>
+        .hidden { display: none; }
+        .error { border-color: #ef4444; }
+        .success { border-color: #10b981; }
+
+        /* 策略卡片样式 */
+        .strategy-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            padding: 0.625rem;
+            margin-bottom: 0.5rem;
+            background: #fafafa;
+            transition: all 0.2s;
+        }
+        .strategy-card:hover {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .strategy-card .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            padding-bottom: 0.375rem;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .strategy-card .strategy-name {
+            font-weight: 600;
+            color: #1f2937;
+        }
+        .strategy-card .btn-remove {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 0.25rem 0.75rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+            cursor: pointer;
+        }
+        .strategy-card .btn-remove:hover {
+            background: #dc2626;
+        }
+        .strategy-card .strategy-params {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 0.5rem;
+        }
+        .strategy-card .param-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .strategy-card .param-group label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #4b5563;
+            margin-bottom: 0.25rem;
+        }
+        .strategy-card .param-group input,
+        .strategy-card .param-group select {
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+        }
+        .strategy-card .param-group .hint {
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
+        /* 腿只读展示（2026-09-28 裁定：创建页=策略库选择器，不可编辑策略） */
+        .strategy-card .leg-condition {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.8125rem;
+            background: #1f2937;
+            color: #10b981;
+            padding: 0.5rem 0.625rem;
+            border-radius: 0.375rem;
+            word-break: break-all;
+        }
+        .strategy-card .leg-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+        }
+        /* 子条件块（2026-10-01：预检查/叙事直调等执行语义字段，与主条件同等视觉地位） */
+        .strategy-card .leg-subconds {
+            display: grid;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+        }
+        .strategy-card .leg-subconds:empty {
+            display: none;
+        }
+        .strategy-card .leg-subcond {
+            border-left: 3px solid #f59e0b;
+            background: #fffbeb;
+            border-radius: 0.375rem;
+            padding: 0.375rem 0.625rem;
+        }
+        .strategy-card .leg-subcond .sc-label {
+            font-size: 0.6875rem;
+            font-weight: 600;
+            color: #92400e;
+            letter-spacing: 0.02em;
+            margin-bottom: 0.125rem;
+        }
+        .strategy-card .leg-subcond .sc-expr {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.8125rem;
+            color: #78350f;
+            word-break: break-all;
+        }
+        .strategy-card .badge {
+            font-size: 0.75rem;
+            padding: 0.125rem 0.5rem;
+            border-radius: 0.25rem;
+            background: #eef2ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+            white-space: nowrap;
+        }
+        .strategy-card .leg-advanced {
+            margin-top: 0.5rem;
+        }
+        .strategy-card .leg-advanced .adv-line {
+            font-size: 0.75rem;
+            color: #6b7280;
+            word-break: break-all;
+        }
+        /* 条件帮助器样式 */
+        .condition-help {
+            background: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            padding: 0.625rem;
+            margin-top: 0.5rem;
+        }
+        .condition-help h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 0.75rem;
+        }
+        .condition-help .help-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+        }
+        .condition-help .help-table th,
+        .condition-help .help-table td {
+            border: 1px solid #e5e7eb;
+            padding: 0.5rem;
+            text-align: left;
+        }
+        .condition-help .help-table th {
+            background: #e5e7eb;
+            font-weight: 600;
+        }
+        .condition-help code {
+            background: #1f2937;
+            color: #10b981;
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            font-size: 0.875rem;
+        }
+        .condition-help ul {
+            margin: 0.5rem 0;
+            padding-left: 1.5rem;
+        }
+        .condition-help .preset-templates {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        /* 初始分配样式 */
+        .initial-allocation {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        /* 动态添加按钮 */
+        .btn-add {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+        .btn-add:hover {
+            background: #059669;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen py-4">
+    <div class="container mx-auto px-4 max-w-5xl">
+        <!-- 页头 -->
+        <div class="bg-white rounded-lg shadow-md p-4 mb-3">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">创建新实验</h1>
+                    <p class="text-gray-600 mt-1 text-sm">基于策略的代币交易实验</p>
+                </div>
+                <a href="/experiments" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-md">
+                    ← 返回列表
+                </a>
+            </div>
+        </div>
+
+        <!-- 创建表单 -->
+        <div class="bg-white rounded-lg shadow-md p-4">
+            <form id="experiment-form" class="space-y-4">
+                <!-- 基本信息 -->
+                <div class="border border-gray-200 rounded-lg p-3">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-3">基本信息</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                实验名称 <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text"
+                                   name="experiment_name"
+                                   required
+                                   placeholder="例如：Fourmeme 策略交易实验"
+                                   value="Fourmeme 策略交易实验"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                实验描述
+                            </label>
+                            <input type="text"
+                                   name="experiment_description"
+                                   placeholder="实验的简要描述"
+                                   value="基于策略的代币自动交易"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                交易模式 <span class="text-red-500">*</span>
+                            </label>
+                            <select name="trading_mode"
+                                    id="trading_mode"
+                                    required
+                                    onchange="handleTradingModeChange()"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="virtual" selected>虚拟交易</option>
+                                <option value="live">实盘交易</option>
+                                <option value="backtest">回测</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                区块链 <span class="text-red-500">*</span>
+                            </label>
+                            <select name="blockchain" id="blockchain_select"
+                                    required
+                                    onchange="handleBlockchainChange()"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="bsc" selected>BSC (Binance Smart Chain)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                平台 <span class="text-red-500">*</span>（可多选）
+                            </label>
+                            <div id="platform_checkboxes" class="flex flex-col gap-1.5"></div>
+                            <div id="platform_logo_display" class="mt-2 flex items-center gap-2 hidden">
+                                <span id="selected_platform_logos" class="flex items-center gap-1"></span>
+                                <img id="selected_blockchain_logo" src="" alt="" class="w-4 h-4 rounded-full opacity-70">
+                                <span id="selected_platform_name" class="text-xs text-gray-600"></span>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1">选择该区块链上的代币发行平台；勾选两个 = 双平台实验（同一套策略、同一资金池交易两平台代币，仅虚拟/回测）</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                初始余额 (<span id="native-currency">BNB</span>) <span class="text-red-500">*</span>
+                            </label>
+                            <input type="number"
+                                   name="initial_balance"
+                                   id="initial_balance"
+                                   required
+                                   step="any"
+                                   min="0.001"
+                                   value="100"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 代币收集说明（WSS 事件驱动，无轮询参数） -->
+                <div class="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-2">📡 代币收集</h2>
+                    <p class="text-sm text-gray-600">ankr WSS 事件驱动：TokenCreate/TokenTrade/LiquidityAdded 实时订阅（BSC four.meme 内盘），无轮询频率配置。采集参数（去抖/缓冲/断流守护）见 config/default.json 的 fourmemeWs 段。</p>
+                </div>
+
+                <!-- 回测配置（仅在选择回测模式时显示）——三数据来源（2026-11-20 加
+                     Case 集合通道）：时间范围（默认，窗口内 token_create 派生 token 集）
+                     / Case 集合（成员快照+集合专属 ticks 副本表，节约回测资源）；复制带
+                     sourceExperimentId 的存量 bt 实验经 hidden input 走旧通道保真透传
+                     （时间输入不生效）。复制带 caseCollectionId 的实验回填 Case 模式 -->
+                <div id="backtest-config" class="border border-gray-200 rounded-lg p-3" style="display:none;">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-3">📊 回测配置</h2>
+                    <!-- 复制链旧通道保真：hidden 透传源实验 id -->
+                    <input type="hidden" name="backtest_source_experiment_id" id="backtest_source_experiment_id">
+                    <div id="backtest_source_note" style="display:none;"
+                         class="mb-3 bg-blue-50 border border-blue-200 rounded-lg p-2 text-xs text-blue-700">
+                        沿用源实验 token 集（旧通道）：<span id="backtest_source_id_text" class="font-mono"></span>——时间范围输入不生效
+                    </div>
+                    <div class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">数据来源</label>
+                        <div class="flex items-center gap-4 flex-wrap">
+                            <label class="flex items-center gap-1.5 text-sm text-gray-700">
+                                <input type="radio" name="backtest_source_type" value="window" checked>
+                                时间范围（窗口 token_create 派生）
+                            </label>
+                            <label class="flex items-center gap-1.5 text-sm text-gray-700">
+                                <input type="radio" name="backtest_source_type" value="case">
+                                Case 集合（只回放集合代币）
+                            </label>
+                        </div>
+                    </div>
+                    <div id="backtest_case_section" style="display:none;" class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Case 集合 <span class="text-red-500">*</span>
+                        </label>
+                        <select id="backtest_case_collection_select"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm mb-1">
+                            <option value="">— 选择集合 —</option>
+                        </select>
+                        <span class="text-xs text-gray-500">
+                            回测 token 集=集合成员快照（ticks 读集合专属副本表，省装载资源）；集合在
+                            <a href="/case-collections" target="_blank" class="text-blue-600 hover:underline">Case 集合页</a> 维护，未同步成员会被服务端拒绝。
+                        </span>
+                    </div>
+                    <div id="backtest_time_fields" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                数据开始时间 <span id="backtest_start_required_star" class="text-red-500">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="backtest_start_time"
+                                   id="backtest_start_time"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                数据结束时间 <span id="backtest_end_required_star" class="text-red-500">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="backtest_end_time"
+                                   id="backtest_end_time"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="md:col-span-2" id="backtest_window_hint">
+                            <span class="text-xs text-gray-500">窗口内新创建的代币（token_create 事件）构成回测 token 集；默认值=创建时刻往前 24 小时。</span>
+                        </div>
+                        <div class="md:col-span-2" id="backtest_case_time_hint" style="display:none;">
+                            <span class="text-xs text-gray-500">Case 集合模式下时间可选：留空=回放集合全部数据；填写=仅回放该时间窗内的 ticks。</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实盘配置（仅在选择实盘模式时显示） -->
+                <div id="live-config" class="border border-gray-200 rounded-lg p-3" style="display:none;">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-3">🔐 实盘钱包配置</h2>
+                    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-3">
+                        <div class="flex items-start">
+                            <span class="text-2xl mr-2">⚠️</span>
+                            <div class="text-sm text-yellow-800">
+                                <p class="font-semibold mb-1">安全提示</p>
+                                <ul class="list-disc list-inside space-y-1">
+                                    <li>私钥将在提交后使用 AES-256 加密存储</li>
+                                    <li>请确保您拥有此钱包的完全控制权</li>
+                                    <li>建议使用专门用于交易的钱包，不要存放大量资产</li>
+                                    <li>私钥一旦提交，请妥善保管您的 ENCRYPTION_KEY</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                选择执行器（推荐）
+                            </label>
+                            <select id="wallet_executor"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">不使用（选择复用历史 / 手动输入私钥）</option>
+                            </select>
+                            <span id="wallet_executor_hint" class="text-xs text-gray-500">执行器 = 集中管理的交易钱包（<a href="/executors" target="_blank" class="text-blue-600 underline">执行器管理页</a> 创建）；选择后本实验只保存引用，私钥单一真相源在执行器表，地址自动填充</span>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                复用历史钱包（可选）
+                            </label>
+                            <select id="wallet_reuse"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">使用新钱包（下方输入私钥）</option>
+                            </select>
+                            <span id="wallet_reuse_hint" class="text-xs text-gray-500">选择后复用该实验已加密的钱包（私钥密文服务端拷贝，无需重新输入）；若 182 与本机 ENCRYPTION_KEY 不一致则无法复用</span>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                钱包地址 <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text"
+                                   name="wallet_address"
+                                   id="wallet_address"
+                                   placeholder="0x..."
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <span id="wallet_address_hint" class="text-xs text-gray-500">输入您的钱包地址（0x开头的40位十六进制）</span>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                私钥 <span class="text-red-500">*</span>
+                            </label>
+                            <input type="password"
+                                   name="private_key"
+                                   id="private_key"
+                                   placeholder="输入私钥（将使用 AES-256 加密存储）"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <span id="private_key_hint" class="text-xs text-gray-500">私钥将在提交后加密存储，请确保您的环境设置了 ENCRYPTION_KEY</span>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1" id="reserve_amount_label">
+                                保留金额 (<span class="reserve-currency">BNB</span>) <span class="text-gray-500">- 用于 GAS 费用</span>
+                            </label>
+                            <input type="number"
+                                   name="reserve_amount"
+                                   id="reserve_amount"
+                                   step="0.001"
+                                   min="0.01"
+                                   value="0.1"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <span id="reserve_amount_hint" class="text-xs text-gray-500">保留用于支付 GAS 费用（最小 0.01）</span>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                持仓代币数上限 <span class="text-gray-500">- 实盘安全阀</span>
+                            </label>
+                            <input type="number"
+                                   name="max_position_tokens"
+                                   id="max_position_tokens"
+                                   step="1"
+                                   min="0"
+                                   value="0"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <span class="text-xs text-gray-500">同时持仓代币数上限，0=不限；只拦新开仓不碰已有持仓。实盘建议设小值（如 5）控制风险敞口</span>
+                        </div>
+                    </div>
+                    <div class="mt-2 bg-blue-50 border border-blue-200 rounded-lg p-2">
+                        <div class="flex items-start">
+                            <span class="text-lg mr-2">💡</span>
+                            <div class="text-sm text-blue-800">
+                                <p class="font-semibold mb-1">资金说明</p>
+                                <ul class="list-disc list-inside space-y-1">
+                                    <li id="fund-desc-1">可动用资金 = 钱包余额 - 保留金额</li>
+                                    <li>保留金额将始终保留，不用于购买代币</li>
+                                    <li>引擎启动时会自动查询钱包余额</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 交易金额配置 -->
+                <div class="border border-gray-200 rounded-lg p-3">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-3">💰 交易金额</h2>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            单次买入金额 (BNB)
+                        </label>
+                        <input type="number" name="trade_amount" value="0.5" step="0.01" min="0.01"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <span class="text-xs text-gray-500">每次买入使用的固定金额（全量卖出）</span>
+                    </div>
+                    <div class="mt-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            🃏 每卡 BNB（卡牌仓位模式，可选）
+                        </label>
+                        <input type="number" name="per_card_bnb" step="0.001" min="0" placeholder="留空=关闭卡牌模式"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <span class="text-xs text-gray-500">
+                            填写后启用卡牌模式（迁自 rich-js）：买入金额 = 每卡 BNB × 本腿卡牌张数，卖腿配"卖出卡数"按卡数比例卖余仓。
+                            未启用时买入用上方固定金额、卡牌字段全部忽略；"冷却（秒）"不依赖卡牌模式，任何实验可用。
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 叙事分析配置 -->
+                <!-- [DECOUPLED] 叙事分析配置已隐藏 -->
+                <div class="border border-gray-200 rounded-lg p-3" style="display:none">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-semibold text-gray-800">📖 叙事分析</h2>
+                        <div class="flex items-center gap-4 flex-wrap">
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" name="narrative_analysis_enabled" id="na-enabled" class="w-4 h-4">
+                                <span class="text-sm font-medium text-gray-700">启用代币叙事分析</span>
+                            </label>
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" name="narrative_analysis_submit_immediately" id="na-submit-immediately" class="w-4 h-4">
+                                <span class="text-sm font-medium text-gray-700">发现新币立即提交</span>
+                            </label>
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" name="narrative_analysis_reanalyze" id="na-reanalyze" class="w-4 h-4">
+                                <span class="text-sm font-medium text-gray-700">重新分析（忽略缓存）</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 触发阈值配置 -->
+                    <div class="mb-3" id="na-threshold-group">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            触发阈值（第一阶段因子满足比例 %）
+                        </label>
+                        <div class="flex items-center gap-4">
+                            <input
+                                type="number"
+                                name="narrative_analysis_trigger_threshold"
+                                id="na-trigger-threshold"
+                                min="0"
+                                max="100"
+                                value="80"
+                                class="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                            <span class="text-xs text-gray-500" id="na-threshold-hint">
+                                当因子满足比例达到此值时，触发叙事分析任务（0-100）
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 等待时间配置 -->
+                    <div class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            最大等待时间（秒）
+                        </label>
+                        <div class="flex items-center gap-4">
+                            <input
+                                type="number"
+                                name="narrative_analysis_max_wait_seconds"
+                                id="na-max-wait-seconds"
+                                min="1"
+                                max="600"
+                                value="10"
+                                class="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                            <span class="text-xs text-gray-500">
+                                虚拟/实盘模式等待叙事分析完成的最长时间（秒）
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 轮询间隔配置 -->
+                    <div class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            轮询间隔（毫秒）
+                        </label>
+                        <div class="flex items-center gap-4">
+                            <input
+                                type="number"
+                                name="narrative_analysis_poll_interval_ms"
+                                id="na-poll-interval-ms"
+                                min="100"
+                                max="30000"
+                                step="100"
+                                value="2000"
+                                class="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                            <span class="text-xs text-gray-500">
+                                轮询叙事分析结果的间隔时间（毫秒）
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
+                        <div class="flex items-start">
+                            <span class="text-lg mr-2">💡</span>
+                            <div class="text-sm text-blue-800">
+                                <p class="font-semibold mb-1">说明</p>
+                                <ul class="list-disc list-inside space-y-1">
+                                    <li><strong>独立引擎异步执行：</strong>叙事分析由独立引擎处理，不阻塞实验引擎主循环</li>
+                                    <li><strong>分阶段输出：</strong>Stage 1 完成时 narrativeRating=8（中间值），Stage 2 完成时返回最终评级 1/2/3</li>
+                                    <li><strong>轮询等待机制：</strong>实验引擎会轮询等待分析结果（虚拟/实盘默认10秒，回测5分钟）</li>
+                                    <li><strong>使用建议：</strong>使用条件 <code>narrativeRating > 1</code> 确保只购买已评级的代币，或 <code>narrativeRating >= 2</code> 只要评分完成就购买</li>
+                                    <li><strong>优先级：</strong>因子满足比例越高，任务优先级越高，优先被分析</li>
+                                    <li><strong>立即提交：</strong>勾选"发现新币立即提交"后，新代币在第一轮数据采集时立即提交叙事分析任务，不再依赖因子满足比例触发</li>
+                                    <li><strong>缓存复用：</strong>同一代币只分析一次，结果跨实验共享</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+
+
+                <!-- 统计与通知配置 -->
+                <div class="border border-gray-200 rounded-lg p-3">
+                    <h2 class="text-lg font-semibold text-gray-800 mb-3">📊 统计与通知配置</h2>
+
+                    <!-- 统计配置 -->
+                    <div class="mb-3 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-base font-medium text-gray-900">定期统计</h3>
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" id="stats-enabled" class="w-4 h-4" checked>
+                                <span class="text-sm font-medium text-gray-900">启用定期统计</span>
+                            </label>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <label class="block text-sm font-medium text-gray-900 mb-1">
+                                统计间隔（分钟）
+                            </label>
+                            <input
+                                type="number"
+                                id="stats-interval"
+                                min="1"
+                                max="1440"
+                                value="30"
+                                class="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                            <span class="text-xs text-gray-700">
+                                每隔指定时间计算并保存实验统计数据（默认30分钟）
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 电报通知配置 -->
+                    <!-- [DECOUPLED] 电报通知配置已隐藏 -->
+                    <div class="p-3 bg-purple-50 rounded-lg" style="display:none">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-base font-medium text-purple-900">📱 电报通知</h3>
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" id="telegram-enabled" class="w-4 h-4">
+                                <span class="text-sm font-medium text-purple-900">启用电报通知</span>
+                            </label>
+                        </div>
+                        <div class="text-sm text-purple-800">
+                            <p class="mb-2">启用后将发送以下通知到电报群：</p>
+                            <ul class="list-disc list-inside space-y-1 text-purple-700">
+                                <li>交易信号通知（买入/卖出信号及执行状态）</li>
+                                <li>统计数据通知（定期统计报告）</li>
+                            </ul>
+                            <p class="mt-2 text-xs text-purple-600">
+                                注意：回测模式默认关闭通知，虚拟/实盘模式默认开启
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 事件记录配置 -->
+                    <div class="p-3 bg-blue-50 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-base font-medium text-blue-900">📋 事件记录策略</h3>
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" id="event-recording-enabled" class="w-4 h-4" checked>
+                                <span class="text-sm font-medium text-blue-900">保存事件</span>
+                            </label>
+                        </div>
+                        <div id="event-recording-config" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-blue-900 mb-1">买入信号序号</label>
+                                <input type="text" id="event-buy-indices" value="1/3"
+                                    placeholder="如 1/3 或 1/5/10"
+                                    class="w-full px-3 py-2 border border-blue-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="text-xs text-blue-600 mt-1">记录第几个买入信号，斜杠分隔（从1开始）</p>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-blue-900 mb-1">卖出信号</label>
+                                <select id="event-sell-signals" class="w-full px-3 py-2 border border-blue-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="all">全部记录</option>
+                                    <option value="none">不记录</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center">
+                                <label class="flex items-center gap-2">
+                                    <input type="checkbox" id="event-only-executed" class="w-4 h-4">
+                                    <span class="text-sm text-blue-900">仅记录已执行的信号</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 交易策略包（T202 策略库二期，2026-11-20）：实验只存策略 ID——
+                     策略包=买/卖腿（断流卖出=卖腿·T233）+冷盘卖出+四检测模块版本
+                     （因子过滤/cheat/AF1/BP），从策略库选择；卡牌张数在包腿上、
+                     每卡 BNB 额度=实验层（下方卡牌仓位输入）。调整包内容到策略库页 -->
+                <div class="border border-gray-200 rounded-lg p-3" id="strategy-pack-section">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800">📦 交易策略包</h2>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                策略唯一来源=策略库（实验只存策略 ID，引擎启动解析当前版本）。
+                                包含买/卖腿（断流卖出=卖腿）、冷盘卖出、检测模块版本；调整包内容请到
+                                <a href="/strategy-library" target="_blank" class="text-indigo-600 underline">策略库页</a>
+                            </p>
+                        </div>
+                    </div>
+                    <select id="strategy-pack-select"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm mb-2">
+                        <option value="">加载策略包列表…</option>
+                    </select>
+                    <div id="strategy-pack-info" class="text-sm text-gray-700"></div>
+                    <!-- T242 点位类型激活（2026-11-26 用户指令「将 pointType 的开关激活改为实验层面
+                         可配置项」「web 创建页加类型开关」）：实验级覆盖 config.pointTypes.active，
+                         逐类型覆盖代码注册表的 active 缺省。不勾的类型：不分类（信号回落后续
+                         类型/normal 兜底）+ 其专属触发腿不组装。全部保持缺省=不写段 -->
+                    <div id="point-types-section" class="mt-2 border border-indigo-200 rounded-md p-2 bg-indigo-50/40" hidden>
+                        <div class="flex items-start justify-between gap-2 mb-2">
+                            <div>
+                                <div class="text-sm font-medium text-gray-800">🧭 点位类型激活</div>
+                                <div class="text-xs text-gray-500 mt-0.5">
+                                    实验级覆盖：不勾的类型不分类（信号回落后续类型 / normal 兜底），其专属触发腿也不组装。
+                                    全部保持缺省时不写入配置。
+                                </div>
+                            </div>
+                            <button type="button" id="point-types-reset"
+                                class="shrink-0 text-xs text-indigo-600 underline hover:text-indigo-800">恢复注册表缺省</button>
+                        </div>
+                        <div id="point-types-list" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"></div>
+                        <div id="point-types-summary" class="text-xs text-gray-600 mt-2"></div>
+                    </div>
+                </div>
+
+                <!-- 数据预取门已随 dataPrefetch 机制退役删除（C84 2026-10-17）：分析提前到
+                     叙事发起条件触发时刻（策略腿 narrativeTriggerCondition），预取链路
+                     失去意义；复制携带的 dataPrefetch 段在提交侧无条件剥离 -->
+
+                <!-- 叙事重试（C70，2026-10-15 bunker 案 0x2ec1e08c…7777）：「叙事未通过
+                     →重取数→重析」实验级配置（仅账号型语料票生效）。默认开=引擎缺省行为
+                     （穿透 TTL 10s / 真跑上限 3 / 豁免窗 300s）；不勾=显式关。与已退役
+                     dataPrefetch 的「关=删段」刻意不同——本段引擎默认开，删段=静默重开，
+                     须显式 enabled:false 才关（物化语义）；C84 起本段同时供新模型腿的
+                     触发轮重试参数（intervalMs/maxAnalyses=引擎触发状态机）；回测提交时
+                     自动剥离该段 -->
+                <div class="border border-gray-200 rounded-lg p-3" id="narrative-retry-section">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800">🔁 叙事重试（账号型重取数重析）</h2>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                账号型语料票评级未过且缓存过期 → 失效推特账号缓存重取（bio 后补 CA /
+                                宣告推晚发场景）；C84 触发腿由同一组 TTL/上限参数驱动后台重试轮。
+                                默认开；回测不适用
+                            </p>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 mb-2">
+                        <input type="checkbox" id="nr-enabled" class="rounded" checked>
+                        启用叙事重试
+                    </label>
+                    <div class="flex items-center gap-2 text-sm text-gray-700 mb-2">
+                        <span class="whitespace-nowrap">穿透 TTL(ms)</span>
+                        <input type="text" id="nr-interval-ms" placeholder="10000"
+                               class="w-28 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                        <span class="whitespace-nowrap">真跑上限</span>
+                        <input type="text" id="nr-max-analyses" placeholder="3"
+                               class="w-16 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">
+                        空值=引擎默认（TTL 10000ms / 上限 3 次含首析）；真跑上限计包含首次分析在内的
+                        全部真实分析（缓存命中不计）。豁免窗 windowSec 无表单项（复制链路整段携带）
+                    </p>
+                </div>
+
+                <!-- 观察信号（2026-10-23 ₿DOG 案 0x85cd…7777）：叙事评级≥mid 或市值破
+                     阈值的未交易代币观察行（OBSERVE 信号，永不触发交易），辅助观察与
+                     手工交易。默认关（与上方叙事重试的 enabled:false 物化刻意不同——
+                     本机制「关=删段」，dataPrefetch 式：勾选才写段）；回测提交自动剥离 -->
+                <div class="border border-gray-200 rounded-lg p-3" id="observation-signals-section">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800">👁 观察信号（未交易代币留痕）</h2>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                叙事评级 == 2 或 3，或市值 > 阈值 → 每票最多 3 行观察信号（不触发交易），
+                                供观察与手工买入。仅虚拟/实盘；回测不适用
+                            </p>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 mb-2">
+                        <input type="checkbox" id="obs-enabled" class="rounded">
+                        启用观察信号
+                    </label>
+                    <div class="flex items-center gap-2 text-sm text-gray-700 mb-2 flex-wrap">
+                        <span class="whitespace-nowrap">补采间隔(ms)</span>
+                        <input type="text" id="obs-interval-ms" placeholder="60000"
+                               class="w-28 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                        <span class="whitespace-nowrap">每票上限</span>
+                        <input type="text" id="obs-max-per-token" placeholder="3"
+                               class="w-16 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                        <span class="whitespace-nowrap">市值阈值(USD)</span>
+                        <input type="text" id="obs-marketcap-threshold" placeholder="16"
+                               class="w-28 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">
+                        首次满足条件即记第 1 行，之后每隔补采间隔且条件仍满足再记，达到每票上限后停；
+                        空值=默认（间隔 60000ms / 上限 3 / 市值 16 BNB 严格大于（T84 量纲切换））。进程重启计数续接
+                    </p>
+                </div>
+
+                <!-- 作弊盘检测 ops（T202 策略库二期起 enabled 归策略包 modules.cheatCheck，
+                     实验层只承载等待上限等 ops 旋钮）；回测整段剥离 -->
+                <div class="border border-gray-200 rounded-lg p-3" id="cheat-check-section">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800">🚨 作弊盘检测（ops 旋钮）</h2>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                启停与版本已归<b>策略包 modules.cheatCheck</b>（T202 策略库二期）——
+                                包带该模块才走门，本区只配实验层旋钮。门条件在包买腿
+                                cheatCheckCondition 上：cheat → 拉黑+清仓；unhealthy → 拒买可重判
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 text-sm text-gray-700 mb-2 flex-wrap">
+                        <span class="whitespace-nowrap">买点等待上限(ms)</span>
+                        <input type="text" id="cd-await-ms" placeholder="15000"
+                               class="w-28 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">
+                        等待上限=买信号同步竞速 Jev 的 ms 数（默认 15000，超时本笔放行、迟到结果补
+                        拉黑/清仓下轮生效）。检测次数由「买信号发射节流」的每代币上限天然封顶
+                        （默认 5）。判定粘滞按题集版本：题集升级后旧判定允许重判一次。数值空=默认
+                    </p>
+                </div>
+
+                <!-- 买信号发射节流（T110）：全局机制，所有实验生效，回测同步 -->
+                <div class="border border-gray-200 rounded-lg p-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800">⏱️ 买信号发射节流（T110/T120）</h2>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                全局机制（所有实验生效，回测同步）：per-token 买信号冷却时间窗+发射次数帽。
+                                无论上次信号是否通过（门拒/执行失败均计），冷却窗内不再发新信号、超帽后不再发。
+                                发射帽同时是作弊检测的每代币检测次数上限。tick 增量门已默认退役（T120，
+                                0=关；显式填正值可重新启用）
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 text-sm text-gray-700 mb-2 flex-wrap">
+                        <span class="whitespace-nowrap">冷却窗(ms)</span>
+                        <input type="text" id="bs-cooldown-ms" placeholder="3000"
+                               class="w-24 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                        <span class="whitespace-nowrap">冷却ticks(0=关)</span>
+                        <input type="text" id="bs-cooldown-ticks" placeholder="0"
+                               class="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                        <span class="whitespace-nowrap">每代币发射上限</span>
+                        <input type="text" id="bs-max-per-token" placeholder="5"
+                               class="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono"
+                               spellcheck="false">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">
+                        冷却窗默认 3000ms（0=关）；发射上限默认 5（0=不限）。tick 增量门默认 0=已退役
+                        （T120：信号源阶梯腿自带 tradeCount 里程碑且触发即消耗，tick 门与之重叠、只剩
+                        延迟首发射的负作用）。计数为进程内存态，实验重启归零。数值空=默认
+                    </p>
+                </div>
+
+                <!-- 断流卖出已随 T233 腿化=策略包卖腿（condition 含 idleSecSinceLastSubstantialTick），
+                     冷盘卖出已随 T202 策略库二期归策略包 definition（burstCooldown 在所选包内配置，
+                     包信息卡可见启用状态）；实验层不再承载这两段 -->
+
+                <!-- 条件表达式帮助器 -->
+                <div class="border border-blue-200 bg-blue-50 rounded-lg p-3">
+                    <details>
+                        <summary class="text-base font-semibold text-blue-900 cursor-pointer">
+                            📖 条件表达式语法帮助（点击展开）
+                        </summary>
+                        <div class="condition-help">
+                            <h4>可用因子</h4>
+                            <table class="help-table">
+                                <tr>
+                                    <th>因子</th>
+                                    <th>类型</th>
+                                    <th>说明</th>
+                                    <th>示例</th>
+                                </tr>
+                                <tr>
+                                    <td><code>age</code></td>
+                                    <td>数字</td>
+                                    <td>代币年龄（分钟）</td>
+                                    <td><code>age < 1.33</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>earlyReturn</code></td>
+                                    <td>数字</td>
+                                    <td>早期收益率（%）</td>
+                                    <td><code>earlyReturn >= 80</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>currentPrice</code></td>
+                                    <td>数字</td>
+                                    <td>当前价格</td>
+                                    <td><code>currentPrice > 0</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>collectionPrice</code></td>
+                                    <td>数字</td>
+                                    <td>收集时的基准价格</td>
+                                    <td><code>currentPrice > collectionPrice</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>highestPrice</code></td>
+                                    <td>数字</td>
+                                    <td>历史最高价格</td>
+                                    <td><code>currentPrice > highestPrice * 0.9</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>drawdownFromHighest</code></td>
+                                    <td>数字</td>
+                                    <td>距最高价跌幅（%）</td>
+                                    <td><code>drawdownFromHighest <= -20</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>profitPercent</code></td>
+                                    <td>数字</td>
+                                    <td>盈利百分比（%）</td>
+                                    <td><code>profitPercent >= 30</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>holdDuration</code></td>
+                                    <td>数字</td>
+                                    <td>持仓时长（秒）</td>
+                                    <td><code>holdDuration > 60</code></td>
+                                </tr>
+                                <tr style="background-color: #e0f2fe;">
+                                    <td><code>txVolumeU24h</code></td>
+                                    <td>数字</td>
+                                    <td>24小时交易量（USD）</td>
+                                    <td><code>txVolumeU24h > 50000</code></td>
+                                </tr>
+                                <tr style="background-color: #e0f2fe;">
+                                    <td><code>holders</code></td>
+                                    <td>数字</td>
+                                    <td>持有者数量</td>
+                                    <td><code>holders >= 100</code></td>
+                                </tr>
+                                <tr style="background-color: #e0f2fe;">
+                                    <td><code>tvl</code></td>
+                                    <td>数字</td>
+                                    <td>总锁仓量（USD）</td>
+                                    <td><code>tvl > 10000</code></td>
+                                </tr>
+                                <tr style="background-color: #e0f2fe;">
+                                    <td><code>fdv</code></td>
+                                    <td>数字</td>
+                                    <td>完全稀释估值（USD）</td>
+                                    <td><code>fdv < 100000</code></td>
+                                </tr>
+                                <tr style="background-color: #e0f2fe;">
+                                    <td><code>marketCap</code></td>
+                                    <td>数字</td>
+                                    <td>市值（USD）</td>
+                                    <td><code>marketCap > 5000</code></td>
+                                </tr>
+                            </table>
+
+                            <h4>操作符</h4>
+                            <ul>
+                                <li><code>AND</code>: 且条件（两个条件都满足）</li>
+                                <li><code>OR</code>: 或条件（任一条件满足）</li>
+                                <li><code>> >= < <= == !=</code>: 比较运算符</li>
+                                <li>⚠️ 逻辑词只能写 <code>AND</code>/<code>OR</code>，不支持 <code>&&</code>/<code>||</code>/<code>===</code>：误写 <code>&&</code> 或 <code>||</code> 不会报错，但其后的条件会被静默忽略（条件被截断）</li>
+                            </ul>
+
+                        </div>
+                    </details>
+                </div>
+
+                <!-- 提交按钮 -->
+                <div class="flex justify-end space-x-4">
+                    <a href="/experiments" class="px-6 py-2 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-md font-medium">
+                        取消
+                    </a>
+                    <button type="submit" id="submit-btn"
+                            class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md font-medium">
+                        创建实验
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- 结果消息 -->
+        <div id="result-message" class="hidden mt-3">
+            <div id="result-content" class="rounded-lg p-4"></div>
+        </div>
+    </div>
+
+
+    <!-- T242 点位类型激活开关纯函数核（UMD：浏览器挂 window.PointTypesPicker，Node 下可单测） -->
+    <script src="/static/js/point_types_picker.js?v=1"></script>
+    <!-- T263 卖腿去抖口径（UMD：浏览器挂 window.SellDebounce，Node 下可单测）——腿 → 描述 / 留痕 → 文案；
+         规则是服务端 normalizeSellLegDebounce 的镜像（单测对锁）。改一次 bump 一次 ?v= -->
+    <script src="/static/js/sell_debounce.js?v=3"></script>
+    <script>
+        // 全局变量（T202 策略库二期）：交易策略=策略库策略包，实验只存 strategyId
+        let strategyPackList = [];       // GET /api/strategy-library 结果缓存
+        let selectedPack = null;         // 当前选中包完整行（含 definition）
+        // 复制链路暂存（旧形状源实验无 strategyId → 留空要求手选包）
+        window._copyStrategyId = null;
+        window._copyPermanentBlock = null;
+        // T242 点位类型激活开关状态
+        let pointTypeRegistry = null;    // GET /api/strategy-library/point-types → {version, types:[{id,label,active}]}
+        let pointTypesChecks = null;     // {类型 id: 布尔}——当前勾选表（null=尚未初始化）
+        let pointTypesTouched = false;   // 用户是否手动改过（换包时保留用户选择，不按缺省重置）
+        window._copyPointTypes = null;   // 复制携带的源实验 config.pointTypes.active（首渲染作初值）
+
+        // DOM 元素
+        const form = document.getElementById('experiment-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const resultMessage = document.getElementById('result-message');
+        const resultContent = document.getElementById('result-content');
+
+        // === 多链多平台配置（BSC-only：four.meme / flap 内盘） ===
+        // 区块链和平台映射配置（须声明在下方复制模式 IIFE 之前——loadCopiedExperimentData
+        // 同步段经 handleTradingModeChange → syncPlatformAvailability → updateLogoDisplay
+        // 触达本常量，后置声明会 TDZ ReferenceError 中断策略回填）
+        const BLOCKCHAIN_PLATFORMS = {
+            // gang 与 four.meme/flap 互斥（2026-10-27 接入裁定：单平台实验先行，
+            // change 监听结构性互斥 + 提交前校验双防线；'both' 语义恒为 fourmeme+flap）
+            bsc: [
+                { value: 'fourmeme', name: 'Four.meme', logo: '/static/fourmeme-logo.png' },
+                { value: 'flap', name: 'Flap', logo: '/static/flap-logo.png' },
+                { value: 'gang', name: 'Gang', logo: '/static/gang-logo.png' }
+            ]
+        };
+
+        // 区块链logo配置
+        const BLOCKCHAIN_LOGOS = {
+            bsc: '/static/bsc-logo.png'
+        };
+
+        // 区块链原生币映射
+        const BLOCKCHAIN_NATIVE_CURRENCY = {
+            bsc: 'BNB'
+        };
+
+        // 叙事分析：发现新币立即提交 - UI 联动
+        function updateNarrativeSubmitImmediatelyUI() {
+            const checked = document.getElementById('na-submit-immediately')?.checked;
+            const thresholdGroup = document.getElementById('na-threshold-group');
+            const thresholdInput = document.getElementById('na-trigger-threshold');
+            const thresholdHint = document.getElementById('na-threshold-hint');
+            if (checked) {
+                if (thresholdGroup) thresholdGroup.style.opacity = '0.4';
+                if (thresholdInput) thresholdInput.disabled = true;
+                if (thresholdHint) thresholdHint.textContent = '已启用"发现新币立即提交"，此配置不生效';
+            } else {
+                if (thresholdGroup) thresholdGroup.style.opacity = '1';
+                if (thresholdInput) thresholdInput.disabled = false;
+                if (thresholdHint) thresholdHint.textContent = '当因子满足比例达到此值时，触发叙事分析任务（0-100）';
+            }
+        }
+        document.getElementById('na-submit-immediately')?.addEventListener('change', updateNarrativeSubmitImmediatelyUI);
+
+        // 🔥 检查是否是复制模式
+        const urlParams = new URLSearchParams(window.location.search);
+        const isCopyMode = urlParams.get('copy') === 'true';
+
+        // 异步加载复制数据（需要等待加载完成才能使用表单）
+        (async () => {
+            if (isCopyMode) {
+                await loadCopiedExperimentData();
+            }
+        })();
+
+        // 加载复制的实验数据
+        async function loadCopiedExperimentData() {
+            console.log('🔧 开始加载复制数据...');
+            try {
+                const copyDataStr = sessionStorage.getItem('copyExperimentData');
+                if (!copyDataStr) {
+                    console.error('❌ 未找到复制的实验数据');
+                    showCopyModeNotice('❌ 未找到复制的实验数据');
+                    return;
+                }
+
+                const copyData = JSON.parse(copyDataStr);
+                console.log('📋 加载复制的实验数据:', copyData);
+                console.log('📋 策略配置:', {
+                    buyStrategies: copyData.buyStrategies,
+                    sellStrategies: copyData.sellStrategies,
+                    strategiesConfig: copyData.strategiesConfig,
+                    strategies: copyData.strategies
+                });
+
+                // 填充基本信息（带空值检查）
+                const setFieldValue = (fieldName, value) => {
+                    if (value === undefined || value === null) return;
+                    const field = form.querySelector(`[name="${fieldName}"]`);
+                    if (field) {
+                        field.value = value;
+                    } else {
+                        console.warn(`⚠️ 表单字段不存在: ${fieldName}`);
+                    }
+                };
+
+                setFieldValue('experiment_name', copyData.experiment_name);
+                setFieldValue('experiment_description', copyData.experiment_description);
+                setFieldValue('trading_mode', copyData.trading_mode);
+                setFieldValue('blockchain', copyData.blockchain);
+
+                // 保存平台值，等脚本末尾 handleBlockchainChange 重建平台列表后再恢复
+                if (copyData.platform) {
+                    window._pendingCopyPlatform = copyData.platform;
+                }
+
+                // 注意：handleBlockchainChange 由脚本末尾的初始化调用统一处理
+                //（BLOCKCHAIN_* 常量已上移至脚本前段，此处链路不再有 TDZ 风险）。
+
+                // 🔥 重要：设置 trading_mode 后需要手动调用 handleTradingModeChange
+                //（回测窗口默认值填充/配置区显隐联动）
+                await handleTradingModeChange();
+                // kline_type 字段在当前表单中不存在，跳过
+                // setFieldValue('kline_type', copyData.kline_type);
+
+                // 填充回测配置（在 handleTradingModeChange 之后——窗口默认值先填，
+                // 复制值随后覆盖）。双通道：复制带 sourceExperimentId 的存量 bt 实验
+                // =旧通道 hidden 保真透传（漏透传即复制件 token 集静默漂移成 now-24h
+                // 窗口——本次改造最危险静默回归点）；无源 id 回填窗口起止
+                //（ISO → 本地 datetime-local 格式，禁 toISOString——UTC 会偏移）。
+                if (copyData.backtest) {
+                    const bt = copyData.backtest;
+                    const sourceIdInput = document.getElementById('backtest_source_experiment_id');
+                    if (bt.sourceExperimentId && sourceIdInput) {
+                        sourceIdInput.value = bt.sourceExperimentId;
+                        const note = document.getElementById('backtest_source_note');
+                        const noteText = document.getElementById('backtest_source_id_text');
+                        if (note) note.style.display = 'block';
+                        if (noteText) noteText.textContent = bt.sourceExperimentId;
+                    } else if (bt.caseCollectionId) {
+                        // Case 集合通道复制保真（2026-11-20）：切 radio + 预选集合 +
+                        // 回填可选回放窗（漏 radio 即复制件静默漂移成 now-24h 窗口）
+                        const caseRadio = document.querySelector('input[name="backtest_source_type"][value="case"]');
+                        if (caseRadio) {
+                            caseRadio.checked = true;
+                            handleBacktestSourceChange();
+                            loadCaseCollections(bt.caseCollectionId);
+                        }
+                        if (bt.startTime && bt.endTime) {
+                            const startInput = document.getElementById('backtest_start_time');
+                            const endInput = document.getElementById('backtest_end_time');
+                            if (startInput) startInput.value = toLocalInputValue(new Date(bt.startTime));
+                            if (endInput) endInput.value = toLocalInputValue(new Date(bt.endTime));
+                        }
+                    } else if (bt.startTime && bt.endTime) {
+                        const startInput = document.getElementById('backtest_start_time');
+                        const endInput = document.getElementById('backtest_end_time');
+                        if (startInput) startInput.value = toLocalInputValue(new Date(bt.startTime));
+                        if (endInput) endInput.value = toLocalInputValue(new Date(bt.endTime));
+                    }
+                }
+
+                // 填充初始余额
+                const initialBalance = copyData.initial_balance ||
+                                     copyData.virtual?.initialBalance ||
+                                     copyData.virtual?.initial_balance ||
+                                     copyData.backtest?.initial_balance ||
+                                     100;
+                setFieldValue('initial_balance', initialBalance);
+
+                // 填充交易金额配置
+                if (copyData.tradeAmount !== undefined) {
+                    setFieldValue('trade_amount', copyData.tradeAmount);
+                }
+
+                // 卡牌仓位模式（迁自 rich-js）：回填每卡 BNB
+                if (copyData.positionManagement?.perCardBNB) {
+                    setFieldValue('per_card_bnb', copyData.positionManagement.perCardBNB);
+                }
+
+                // 引擎级高级段（2026-09-28 复制保真）：表单无对应输入 UI，暂存 window，
+                // collectFormData 提交时顶层透传（服务端形状校验后写入 config）。
+                // 不带则复制件行为大变——无止损双腿、OPB 不采集。（tokenCycle 段已随
+                // cycle 分桶路由机制删除，2026-10-15，复制链路不再携带；stallClose/
+                // burstCooldown 已随 T202 归策略包，不携带——断流卖出 2026-11-24 起是
+                // 包内 stall 卖腿（T233）；TPA 2026-11-29 起= tpaGate 门段配置）
+                window._copyAdvancedConfig = {
+                    ...(copyData.stopLoss ? { stopLoss: copyData.stopLoss } : {}),
+                    // TPA 持仓因子门（2026-11-29 重构：旧 tokenPositionAnalyzer 触发段已退役，
+                    // 新段 tpaGate=门线+画像参数，整包保真透传；无 UI 不可编辑）
+                    ...(copyData.tpaGate ? { tpaGate: copyData.tpaGate } : {}),
+                    ...(copyData.fourmemeWs ? { fourmemeWs: copyData.fourmemeWs } : {}),
+                    // flapWs（2026-10-15 数据预取门起）：flap 单平台实验的实验级 ws 段
+                    // （引擎 _wsConfigSectionName 分段读），与 fourmemeWs 同款整段保真
+                    ...(copyData.flapWs ? { flapWs: copyData.flapWs } : {}),
+                };
+
+                // T202 策略库二期：复制链携带策略包引用（源实验新形状=预选其包；
+                // 旧形状无 strategyId → 留空要求手选包并提示）。permanentBlockCondition
+                // 引擎读 strategiesConfig 顶层，复制直接携带（不再挂首买腿）
+                window._copyStrategyId = copyData.strategyId || null;
+                window._copyPermanentBlock = copyData.permanentBlockCondition || null;
+                // T242：源实验带点位类型激活覆盖 → 创建页开关以它为初值（与注册表缺省全等
+                // 时提交侧不写段）
+                window._copyPointTypes = copyData.pointTypes && copyData.pointTypes.active
+                    ? copyData.pointTypes.active : null;
+                if (!copyData.strategyId) {
+                    showCopyModeNotice('⚠️ 源实验为旧内嵌腿形状（T202 前创建）——交易策略需手动选择策略包');
+                }
+
+                // dataPrefetch 回填已随机制退役删除（C84 2026-10-17）：表单元素不
+                // 存在；复制携带的残留段在提交侧无条件 delete
+
+                // 叙事重试回填（C70，2026-10-15）：复制携带的 narrativeRetry 回填表单。
+                // 物化语义（与 dataPrefetch「关=删段」刻意不同）：引擎默认开——源段
+                // enabled===false 才显示为关（缺段=开）；数字键有值才回填，空=默认
+                {
+                    const nr = copyData.fourmemeWs?.narrativeRetry || copyData.flapWs?.narrativeRetry;
+                    if (nr) {
+                        const nrCb = document.getElementById('nr-enabled');
+                        const nrInterval = document.getElementById('nr-interval-ms');
+                        const nrMax = document.getElementById('nr-max-analyses');
+                        if (nrCb) nrCb.checked = !(nr && nr.enabled === false);
+                        if (nrInterval && Number.isInteger(nr.intervalMs)) nrInterval.value = nr.intervalMs;
+                        if (nrMax && Number.isInteger(nr.maxAnalyses)) nrMax.value = nr.maxAnalyses;
+                    }
+                }
+
+                // 观察信号回填（2026-10-23 ₿DOG 案）：复制携带的 observationSignals 回填
+                // 表单。物化语义（dataPrefetch 式「关=删段」）：引擎默认关——源段
+                // enabled===true 才显示为开（缺段=关）；数字键有值才回填，空=默认
+                {
+                    const obs = copyData.fourmemeWs?.observationSignals || copyData.flapWs?.observationSignals;
+                    if (obs) {
+                        const obsCb = document.getElementById('obs-enabled');
+                        const obsInterval = document.getElementById('obs-interval-ms');
+                        const obsMax = document.getElementById('obs-max-per-token');
+                        const obsMcap = document.getElementById('obs-marketcap-threshold');
+                        if (obsCb) obsCb.checked = obs.enabled === true;
+                        if (obsInterval && Number.isInteger(obs.intervalMs)) obsInterval.value = obs.intervalMs;
+                        if (obsMax && Number.isInteger(obs.maxPerToken)) obsMax.value = obs.maxPerToken;
+                        if (obsMcap && Number.isInteger(obs.marketCapThreshold)) obsMcap.value = obs.marketCapThreshold;
+                    }
+                }
+
+                // 作弊盘检测 ops 回填（T202 起 enabled 归策略包，实验层只回填 awaitMs）
+                {
+                    const cd = copyData.fourmemeWs?.cheatCheck || copyData.flapWs?.cheatCheck;
+                    if (cd) {
+                        const cdMs = document.getElementById('cd-await-ms');
+                        if (cdMs && Number.isInteger(cd.gate?.awaitMs)) cdMs.value = cd.gate.awaitMs;
+                    }
+                }
+
+                // 买信号发射节流回填（T110）：源段有值才回填（缺省 3000/10/5 不显式化）
+                {
+                    const bsCd = copyData.fourmemeWs?.buySignalCooldownMs ?? copyData.flapWs?.buySignalCooldownMs;
+                    const bsTicks = copyData.fourmemeWs?.buySignalCooldownTicks ?? copyData.flapWs?.buySignalCooldownTicks;
+                    const bsMax = copyData.fourmemeWs?.buySignalMaxPerToken ?? copyData.flapWs?.buySignalMaxPerToken;
+                    const elCd = document.getElementById('bs-cooldown-ms');
+                    const elTicks = document.getElementById('bs-cooldown-ticks');
+                    const elMax = document.getElementById('bs-max-per-token');
+                    if (elCd && Number.isInteger(bsCd)) elCd.value = bsCd;
+                    if (elTicks && Number.isInteger(bsTicks)) elTicks.value = bsTicks;
+                    if (elMax && Number.isInteger(bsMax)) elMax.value = bsMax;
+                }
+
+                // 断流/冷盘卖出回填已随 T202 策略库二期退役（burstCooldown 归策略包 definition，
+                // 断流卖出=包内 stall 卖腿〔T233〕；复制链不携带；包信息卡展示所选包的启用状态）
+
+                // 填充叙事分析配置
+                const naEnabled = document.getElementById('na-enabled');
+                const naSubmitImmediately = document.getElementById('na-submit-immediately');
+                const naReanalyze = document.getElementById('na-reanalyze');
+                const naTriggerThreshold = document.getElementById('na-trigger-threshold');
+                const naMaxWaitSeconds = document.getElementById('na-max-wait-seconds');
+                const naPollIntervalMs = document.getElementById('na-poll-interval-ms');
+
+                if (copyData.narrativeAnalysis?.enabled && naEnabled) {
+                    naEnabled.checked = true;
+                }
+                if (copyData.narrativeAnalysis?.submitImmediately && naSubmitImmediately) {
+                    naSubmitImmediately.checked = true;
+                    updateNarrativeSubmitImmediatelyUI();
+                }
+                if (copyData.narrativeAnalysis?.reanalyze && naReanalyze) {
+                    naReanalyze.checked = true;
+                }
+                if (copyData.narrativeAnalysis?.triggerThreshold !== undefined && naTriggerThreshold) {
+                    naTriggerThreshold.value = copyData.narrativeAnalysis.triggerThreshold;
+                }
+                if (copyData.narrativeAnalysis?.maxWaitSeconds !== undefined && naMaxWaitSeconds) {
+                    naMaxWaitSeconds.value = copyData.narrativeAnalysis.maxWaitSeconds;
+                }
+                if (copyData.narrativeAnalysis?.pollIntervalMs !== undefined && naPollIntervalMs) {
+                    naPollIntervalMs.value = copyData.narrativeAnalysis.pollIntervalMs;
+                }
+
+
+                // 填充统计配置
+                const statsEnabled = document.getElementById('stats-enabled');
+                const statsInterval = document.getElementById('stats-interval');
+                if (copyData.stats?.enabled !== undefined && statsEnabled) {
+                    statsEnabled.checked = copyData.stats.enabled;
+                }
+                if (copyData.stats?.interval !== undefined && statsInterval) {
+                    statsInterval.value = Math.round((copyData.stats.interval || 30 * 60 * 1000) / 60000);
+                }
+
+                // 填充电报通知配置
+                const telegramEnabled = document.getElementById('telegram-enabled');
+                if (copyData.telegramNotifications?.enabled !== undefined && telegramEnabled) {
+                    telegramEnabled.checked = copyData.telegramNotifications.enabled;
+                }
+
+                // 填充事件记录配置
+                if (copyData.eventRecording !== undefined) {
+                    const erEnabled = document.getElementById('event-recording-enabled');
+                    const erBuyIndices = document.getElementById('event-buy-indices');
+                    const erSellSignals = document.getElementById('event-sell-signals');
+                    const erOnlyExecuted = document.getElementById('event-only-executed');
+                    if (erEnabled) erEnabled.checked = copyData.eventRecording.enabled !== false;
+                    if (erBuyIndices) erBuyIndices.value = copyData.eventRecording.buySignalIndices || '1/3';
+                    if (erSellSignals) erSellSignals.value = copyData.eventRecording.sellSignals || 'all';
+                    if (erOnlyExecuted) erOnlyExecuted.checked = !!copyData.eventRecording.onlyExecuted;
+                }
+
+                // 填充实盘钱包地址（如果有）
+                if (copyData.wallet_address) {
+                    const walletAddressField = document.getElementById('wallet_address');
+                    if (walletAddressField) {
+                        walletAddressField.value = copyData.wallet_address;
+                    }
+                }
+                if (copyData.reserve_amount !== undefined) {
+                    const reserveAmountField = document.getElementById('reserve_amount');
+                    if (reserveAmountField) {
+                        reserveAmountField.value = copyData.reserve_amount;
+                    }
+                }
+
+                // T202 策略库二期：腿回填退役——复制链只预选源实验的策略包
+                //（window._copyStrategyId 在上方 _copyAdvancedConfig 段已捕获；
+                // loadStrategyPacks() 拉列表后据此预选。旧形状源实验无包 → 留空手选）
+                console.log('📋 复制链策略包引用:', window._copyStrategyId || '(旧形状，需手选)');
+
+                // 显示复制模式通知
+                showCopyModeNotice('✅ 已加载复制的实验配置，您可以修改后创建新实验');
+
+                // 清除sessionStorage
+                sessionStorage.removeItem('copyExperimentData');
+
+            } catch (error) {
+                console.error('❌ 加载复制数据失败:', error);
+                showCopyModeNotice('❌ 加载复制数据失败: ' + error.message);
+            }
+        }
+
+        // 显示复制模式通知
+        function showCopyModeNotice(message) {
+            const notice = document.createElement('div');
+            notice.className = 'fixed top-4 left-1/2 transform -translate-x-1/2 bg-indigo-600 text-white px-6 py-3 rounded-lg shadow-lg z-50 flex items-center space-x-2';
+            notice.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.remove()" class="text-indigo-200 hover:text-white">
+                    ✕
+                </button>
+            `;
+            document.body.appendChild(notice);
+
+            // 5秒后自动消失
+            setTimeout(() => {
+                notice.style.opacity = '0';
+                notice.style.transition = 'opacity 0.3s';
+                setTimeout(() => {
+                    if (notice.parentElement) {
+                        notice.parentElement.removeChild(notice);
+                    }
+                }, 300);
+            }, 5000);
+        }
+
+        // === 多链多平台配置：BLOCKCHAIN_PLATFORMS/BLOCKCHAIN_LOGOS/
+        // BLOCKCHAIN_NATIVE_CURRENCY 三常量已上移至脚本前段声明区（复制模式 IIFE 之前） ===
+
+        // 根据区块链类型更新钱包输入区域（BSC-only：恒 EVM 提示）
+        function updateWalletInputHints(blockchain) {
+            const walletAddressInput = document.getElementById('wallet_address');
+            const walletAddressHint = document.getElementById('wallet_address_hint');
+            const privateKeyHint = document.getElementById('private_key_hint');
+            const reserveAmountHint = document.getElementById('reserve_amount_hint');
+            const currency = 'BNB';
+
+            if (walletAddressInput) {
+                walletAddressInput.placeholder = '0x...';
+                walletAddressInput.pattern = '^0x[a-fA-F0-9]{40}$';
+            }
+            if (walletAddressHint) walletAddressHint.textContent = '输入您的钱包地址（0x开头的40位十六进制）；gang 实盘此处填 BAW 地址即可（无需私钥）';
+            if (privateKeyHint) privateKeyHint.textContent = 'EVM 私钥（0x开头的64位十六进制），将在提交后 AES-256 加密存储；gang 实盘走 BAW 半自动通道可留空';
+            if (reserveAmountHint) reserveAmountHint.textContent = `保留用于支付 GAS 费用的 ${currency} 数量（最小 0.01 ${currency}）`;
+        }
+
+        // 区块链变化处理
+        function handleBlockchainChange() {
+            const blockchainSelect = document.getElementById('blockchain_select');
+            const platformContainer = document.getElementById('platform_checkboxes');
+            const nativeCurrencySpan = document.getElementById('native-currency');
+
+            const selectedBlockchain = blockchainSelect.value;
+            const platforms = BLOCKCHAIN_PLATFORMS[selectedBlockchain] || [];
+
+            // 清空并重建平台 checkbox 组（多选：勾两个 = 双平台实验 platform='both'）
+            platformContainer.innerHTML = '';
+            platforms.forEach(platform => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50 transition-colors';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.name = 'platform';
+                cb.value = platform.value;
+                cb.id = `platform_cb_${platform.value}`;
+                cb.className = 'w-4 h-4 accent-blue-600';
+                cb.addEventListener('change', () => {
+                    // gang 单平台互斥（2026-10-27 gang 接入裁定：gang 刻意不进 both
+                    // 组合——下方提交点 length>=2→'both' 会把 gang+four.meme 静默折叠
+                    // 成 both=fourmeme+flap 双 collector 错误订阅。勾 gang 清其它，
+                    // 勾其它清 gang；结构性保证组合只可能是单平台或 fourmeme+flap）
+                    if (cb.checked) {
+                        if (cb.value === 'gang') {
+                            document.querySelectorAll('#platform_checkboxes input[name="platform"]:checked')
+                                .forEach(other => { if (other !== cb) other.checked = false; });
+                        } else {
+                            const gangCb = document.getElementById('platform_cb_gang');
+                            if (gangCb && gangCb !== cb) gangCb.checked = false;
+                        }
+                    }
+                    // 至少保留一个勾选（取消最后一个时直接拒绝）
+                    if (!document.querySelector('#platform_checkboxes input[name="platform"]:checked')) {
+                        cb.checked = true;
+                    }
+                    updateLogoDisplay();
+                });
+                const img = document.createElement('img');
+                img.src = platform.logo || '';
+                img.alt = platform.name || '';
+                img.className = 'w-5 h-5 rounded-full';
+                const span = document.createElement('span');
+                span.className = 'text-sm text-gray-700';
+                span.textContent = platform.name;
+                label.appendChild(cb);
+                label.appendChild(img);
+                label.appendChild(span);
+                platformContainer.appendChild(label);
+            });
+            // 默认勾选第一个平台（对齐旧 select 默认首项行为）
+            if (platformContainer.querySelector('input[name="platform"]')) {
+                platformContainer.querySelector('input[name="platform"]').checked = true;
+            }
+
+            // 更新原生币显示
+            if (nativeCurrencySpan) {
+                nativeCurrencySpan.textContent = BLOCKCHAIN_NATIVE_CURRENCY[selectedBlockchain] || 'BNB';
+            }
+
+            // 更新交易金额配置中的原生币引用
+            const tradeAmountLabel = document.querySelector('input[name="trade_amount"]');
+            if (tradeAmountLabel) {
+                const currency = BLOCKCHAIN_NATIVE_CURRENCY[selectedBlockchain] || 'BNB';
+                const label = tradeAmountLabel.closest('div')?.querySelector('label');
+                if (label) {
+                    label.innerHTML = `单次买入金额 (${currency})`;
+                }
+            }
+
+            // 更新保留金额标签中的货币名称
+            const reserveAmountLabel = document.getElementById('reserve_amount_label');
+            if (reserveAmountLabel) {
+                const currency = BLOCKCHAIN_NATIVE_CURRENCY[selectedBlockchain] || 'BNB';
+                reserveAmountLabel.innerHTML = `保留金额 (${currency}) <span class="text-gray-500">- 用于 GAS 费用</span>`;
+            }
+
+            // 根据区块链类型更新钱包输入区域的提示
+            updateWalletInputHints(selectedBlockchain);
+
+            // 更新logo显示
+            updateLogoDisplay();
+            syncPlatformAvailability();
+        }
+
+        // 更新logo显示（多选：渲染所有已勾选平台的 logo）
+        function updateLogoDisplay() {
+            const blockchainSelect = document.getElementById('blockchain_select');
+            const logoDisplay = document.getElementById('platform_logo_display');
+            const logosSpan = document.getElementById('selected_platform_logos');
+            const blockchainLogo = document.getElementById('selected_blockchain_logo');
+            const platformName = document.getElementById('selected_platform_name');
+
+            const selectedBlockchain = blockchainSelect.value;
+            const checked = [...document.querySelectorAll('#platform_checkboxes input[name="platform"]:checked')];
+            const platforms = BLOCKCHAIN_PLATFORMS[selectedBlockchain] || [];
+
+            if (checked.length === 0 || !logoDisplay) {
+                if (logoDisplay) logoDisplay.classList.add('hidden');
+                return;
+            }
+            logoDisplay.classList.remove('hidden');
+            logosSpan.innerHTML = '';
+            const names = [];
+            checked.forEach(cb => {
+                const pd = platforms.find(p => p.value === cb.value);
+                if (!pd) return;
+                names.push(pd.name);
+                const img = document.createElement('img');
+                img.src = pd.logo || '';
+                img.alt = pd.name || '';
+                img.className = 'w-5 h-5 rounded-full';
+                logosSpan.appendChild(img);
+            });
+            if (blockchainLogo) {
+                blockchainLogo.src = BLOCKCHAIN_LOGOS[selectedBlockchain] || '';
+                blockchainLogo.alt = selectedBlockchain.toUpperCase();
+            }
+            if (platformName) platformName.textContent = `${names.join(' + ')} @ ${selectedBlockchain.toUpperCase()}`;
+        }
+
+        // live 模式平台可用性联动：flap live 已支持（FlapPortalTrader）；双平台 live
+        // 2026-10-14 改造后同样支持（per-platform 双 trader 同一钱包）——无平台限制
+        function syncPlatformAvailability() {
+            updateLogoDisplay();
+        }
+
+        // ==== live 钱包复用（轻量版钱包管理，参考 rich-js）====
+        // 历史 live 实验钱包下拉：选择后地址自动填充+只读、私钥禁用；
+        // 提交时服务端从源实验拷贝加密私钥（私钥永不回传前端）
+        async function loadLiveWallets() {
+            const select = document.getElementById('wallet_reuse');
+            if (!select || select.dataset.loaded === 'true') return;
+            try {
+                const response = await fetch('/api/live-wallets');
+                const result = await response.json();
+                if (!result.success || !Array.isArray(result.data)) return;
+                result.data.forEach(w => {
+                    const option = document.createElement('option');
+                    option.value = w.experimentId;
+                    option.textContent = `${w.address}（${w.experimentName}${w.source === 'baw' ? ' · BAW' : ''}）`;
+                    option.dataset.address = w.address;
+                    select.appendChild(option);
+                });
+                select.dataset.loaded = 'true';
+            } catch (error) {
+                console.warn('⚠️ 加载历史钱包列表失败:', error.message);
+            }
+        }
+
+        // ==== 执行器下拉（实盘前置批 2026-10-13：集中管理交易钱包，推荐源）====
+        async function loadExecutors() {
+            const select = document.getElementById('wallet_executor');
+            if (!select || select.dataset.loaded === 'true') return;
+            try {
+                const response = await fetch('/api/executors');
+                const result = await response.json();
+                if (!result.success || !Array.isArray(result.data)) return;
+                result.data.forEach(e => {
+                    const option = document.createElement('option');
+                    option.value = e.id;
+                    option.textContent = `${e.name} — ${e.address}（reserve ${Number(e.reserve_native ?? 0)}）`;
+                    option.dataset.address = e.address;
+                    select.appendChild(option);
+                });
+                select.dataset.loaded = 'true';
+            } catch (error) {
+                console.warn('⚠️ 加载执行器列表失败:', error.message);
+            }
+        }
+
+        // 三态互斥：执行器 / 复用历史 / 手输明文——先选者锁定地址并禁用其余源
+        function applyWalletReuseState() {
+            const executorSelect = document.getElementById('wallet_executor');
+            const reuseSelect = document.getElementById('wallet_reuse');
+            const walletAddressInput = document.getElementById('wallet_address');
+            const privateKeyInput = document.getElementById('private_key');
+            if (!reuseSelect || !walletAddressInput || !privateKeyInput) return;
+
+            const execChosen = executorSelect ? executorSelect.selectedOptions[0] : null;
+            const usingExecutor = !!(execChosen && execChosen.value);
+            const chosen = reuseSelect.selectedOptions[0];
+            const reusing = !!(chosen && chosen.value);
+
+            if (usingExecutor) {
+                // 执行器优先：地址自动填+只读；复用下拉与私钥禁用
+                walletAddressInput.value = execChosen.dataset.address || '';
+                walletAddressInput.readOnly = true;
+                privateKeyInput.value = '';
+                privateKeyInput.disabled = true;
+                privateKeyInput.removeAttribute('required');
+                reuseSelect.disabled = true;
+                walletAddressInput.setAttribute('required', 'required');
+            } else {
+                reuseSelect.disabled = false;
+                if (reusing) {
+                    walletAddressInput.value = chosen.dataset.address || '';
+                    walletAddressInput.readOnly = true;
+                    privateKeyInput.value = '';
+                    privateKeyInput.disabled = true;
+                    privateKeyInput.removeAttribute('required');
+                    walletAddressInput.setAttribute('required', 'required');
+                    executorSelect.disabled = true;
+                } else {
+                    walletAddressInput.readOnly = false;
+                    privateKeyInput.disabled = false;
+                    if (executorSelect) executorSelect.disabled = false;
+                }
+            }
+        }
+        document.getElementById('wallet_reuse')?.addEventListener('change', applyWalletReuseState);
+        document.getElementById('wallet_executor')?.addEventListener('change', applyWalletReuseState);
+
+        // 交易模式切换处理
+        async function handleTradingModeChange() {
+            const tradingMode = document.getElementById('trading_mode').value;
+            const backtestConfig = document.getElementById('backtest-config');
+            const liveConfig = document.getElementById('live-config');
+            const initialBalanceContainer = document.getElementById('initial_balance')?.parentElement;
+            const initialBalanceInput = document.getElementById('initial_balance');
+            const walletAddressInput = document.getElementById('wallet_address');
+            const privateKeyInput = document.getElementById('private_key');
+
+            // 隐藏所有配置区域
+            backtestConfig.style.display = 'none';
+            liveConfig.style.display = 'none';
+
+            // 显示初始余额字段（默认）
+            if (initialBalanceContainer) {
+                initialBalanceContainer.style.display = 'block';
+            }
+
+            // 移除实盘字段的必填属性
+            if (walletAddressInput) walletAddressInput.removeAttribute('required');
+            if (privateKeyInput) privateKeyInput.removeAttribute('required');
+
+            // 检查条件在所有模式下都显示（回测也支持早期参与者检查）
+            const preBuyCheckGroups = document.querySelectorAll('.pre-buy-check-group');
+            preBuyCheckGroups.forEach(group => {
+                group.style.display = 'block';
+            });
+
+            if (tradingMode === 'backtest') {
+                backtestConfig.style.display = 'block';
+                // 回测模式可能需要不同的初始余额设置
+                if (initialBalanceInput.value === '100') {
+                    initialBalanceInput.value = '100';
+                }
+                // 窗口默认值（仅两输入均空时填——用户已改/复制回填不覆盖；复制链
+                // 回填在本函数之后，覆盖方向正确）
+                setDefaultBacktestWindow();
+            } else if (tradingMode === 'live') {
+                liveConfig.style.display = 'block';
+                // 必填属性按钱包来源动态定（复用历史钱包时私钥不必填——见 applyWalletReuseState）
+                applyWalletReuseState();
+                // 实盘模式隐藏初始余额字段（资金从钱包获取）
+                if (initialBalanceContainer) {
+                    initialBalanceContainer.style.display = 'none';
+                }
+                loadLiveWallets();
+                loadExecutors();
+            } else {
+                // 恢复默认初始余额
+                if (initialBalanceInput.value === '100') {
+                    initialBalanceInput.value = '100';
+                }
+            }
+
+            // 模式切换后联动平台可用性（live：禁用 flap 勾选框）
+            syncPlatformAvailability();
+        }
+
+        // === 回测时间范围通道（2026-11-15：窗口 token_create 派生 token 集，
+        // 不再绑定源虚拟实验——loadBacktestableExperiments 源实验下拉随双通道
+        // 改造删除）===
+        // Date → datetime-local 本地输入格式（手动拼——toISOString 是 UTC 会偏移）
+        function toLocalInputValue(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        // 窗口默认值=创建时刻往前 24h（幂等：仅两输入均空时填）。Case 集合模式
+        // 不填默认窗口（留空=回放集合全部数据；默认 24h 会静默截短回放窗）
+        function setDefaultBacktestWindow() {
+            if (getBacktestSourceType() === 'case') return;
+            const startInput = document.getElementById('backtest_start_time');
+            const endInput = document.getElementById('backtest_end_time');
+            if (!startInput || !endInput) return;
+            if (startInput.value && endInput.value) return;
+            const now = new Date();
+            startInput.value = toLocalInputValue(new Date(now.getTime() - 24 * 3600 * 1000));
+            endInput.value = toLocalInputValue(now);
+        }
+
+        // === 回测数据来源（2026-11-20 三来源：window 默认 / case 集合；source
+        // 实验=复制链 hidden 专属无 radio）===
+        function getBacktestSourceType() {
+            const checked = document.querySelector('input[name="backtest_source_type"]:checked');
+            return checked ? checked.value : 'window';
+        }
+
+        function handleBacktestSourceChange() {
+            const type = getBacktestSourceType();
+            const isCase = type === 'case';
+            document.getElementById('backtest_case_section').style.display = isCase ? 'block' : 'none';
+            document.getElementById('backtest_window_hint').style.display = isCase ? 'none' : 'block';
+            document.getElementById('backtest_case_time_hint').style.display = isCase ? 'block' : 'none';
+            document.getElementById('backtest_start_required_star').style.display = isCase ? 'none' : 'inline';
+            document.getElementById('backtest_end_required_star').style.display = isCase ? 'none' : 'inline';
+            if (isCase) {
+                // 清空窗口默认值（Case 模式留空=全量；不清=静默截短 24h）
+                const startInput = document.getElementById('backtest_start_time');
+                const endInput = document.getElementById('backtest_end_time');
+                if (startInput) startInput.value = '';
+                if (endInput) endInput.value = '';
+                loadCaseCollections();
+            } else {
+                setDefaultBacktestWindow();
+            }
+        }
+
+        // Case 集合下拉（preselectId=URL ?caseCollection= / 复制回填预选）
+        let _caseCollectionsLoaded = null;
+        function loadCaseCollections(preselectId) {
+            if (!_caseCollectionsLoaded) {
+                _caseCollectionsLoaded = fetch('/api/case-collections')
+                    .then(r => r.json())
+                    .then(j => {
+                        if (!j.success) throw new Error(j.error);
+                        const select = document.getElementById('backtest_case_collection_select');
+                        select.innerHTML = '<option value="">— 选择集合 —</option>';
+                        for (const col of j.data || []) {
+                            const notSynced = col.tokenCount - col.synced;
+                            const opt = document.createElement('option');
+                            opt.value = col.id;
+                            opt.textContent = `${col.name}（${col.tokenCount} 票 · ${col.tickTotal.toLocaleString()} ticks${notSynced > 0 ? ` · ${notSynced} 票未同步` : ''}）`;
+                            select.appendChild(opt);
+                        }
+                        return j.data || [];
+                    })
+                    .catch(err => {
+                        console.warn('Case 集合列表加载失败:', err.message);
+                        _caseCollectionsLoaded = null; // 失败可重试
+                        return [];
+                    });
+            }
+            return _caseCollectionsLoaded.then(list => {
+                if (preselectId) {
+                    const select = document.getElementById('backtest_case_collection_select');
+                    if (select && [...select.options].some(o => o.value === preselectId)) {
+                        select.value = preselectId;
+                    } else {
+                        console.warn('预选 Case 集合不在列表中:', preselectId);
+                    }
+                }
+                return list;
+            });
+        }
+
+        // radio 切换绑定 + URL ?caseCollection=<id> 预选（Case 集合页「从该集合创建
+        // 回测实验」入口直达；radio 状态先行，用户切到回测模式时 UI 已就位）
+        document.querySelectorAll('input[name="backtest_source_type"]').forEach(radio => {
+            radio.addEventListener('change', handleBacktestSourceChange);
+        });
+        (() => {
+            const qsId = new URLSearchParams(location.search).get('caseCollection');
+            if (!qsId) return;
+            const caseRadio = document.querySelector('input[name="backtest_source_type"][value="case"]');
+            if (caseRadio) {
+                caseRadio.checked = true;
+                handleBacktestSourceChange(); // 内部无参 loadCaseCollections() 已启动拉取
+                loadCaseCollections(qsId);    // 拉取完成后按 id 预选（then 分支兑现）
+            }
+        })();
+
+        // === T202 策略包选择器（2026-11-20 策略库二期）===
+        // 拉策略库包列表填充下拉；复制模式带 _copyStrategyId 时预选源实验的包。
+        // 包信息卡展示：版本/描述/买N卖M腿/四模块版本键/断流·冷盘启用状态
+        async function loadStrategyPacks() {
+            const sel = document.getElementById('strategy-pack-select');
+            const info = document.getElementById('strategy-pack-info');
+            try {
+                const res = await fetch('/api/strategy-library');
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                strategyPackList = result.data || [];
+                sel.innerHTML = '<option value="">— 选择交易策略包 —</option>';
+                for (const pack of strategyPackList) {
+                    const opt = document.createElement('option');
+                    opt.value = pack.id;
+                    opt.textContent = `${pack.name}（v${pack.version} · 买${pack.buyLegCount}/卖${pack.sellLegCount} · 被${pack.usageCount}实验引用）`;
+                    sel.appendChild(opt);
+                }
+                if (window._copyStrategyId && strategyPackList.some(x => x.id === window._copyStrategyId)) {
+                    sel.value = window._copyStrategyId;
+                    await onPackSelect();
+                } else if (!strategyPackList.length) {
+                    info.innerHTML = '<span class="text-red-500">策略库为空——请先到 <a href="/strategy-library" target="_blank" class="text-indigo-600 underline">策略库页</a> 创建或从实验导入策略包</span>';
+                }
+            } catch (e) {
+                info.innerHTML = `<span class="text-red-500">策略包列表加载失败: ${e.message}</span>`;
+            }
+        }
+
+        async function onPackSelect() {
+            const sel = document.getElementById('strategy-pack-select');
+            const info = document.getElementById('strategy-pack-info');
+            selectedPack = null;
+            const id = sel.value;
+            if (!id) {
+                info.innerHTML = '';
+                hidePointTypes();
+                return;
+            }
+            try {
+                const res = await fetch(`/api/strategy-library/${id}`);
+                const result = await res.json();
+                if (!result.success) throw new Error(result.error || '接口返回失败');
+                // 快速换包竞态：包下拉已指向别的包时丢弃迟到的旧响应（防 selectedPack 与下拉错位）
+                if (sel.value !== id) return;
+                selectedPack = result.data;
+                renderPackInfo(selectedPack);
+                await renderPointTypes(selectedPack);
+            } catch (e) {
+                info.innerHTML = `<span class="text-red-500">策略包详情加载失败: ${e.message}</span>`;
+                hidePointTypes();
+            }
+        }
+
+        /**
+         * T263 卖腿去抖（2026-11-29 用户裁定「每一个卖腿都要有自己的 debounce 策略跟冻结时间，都得配置，
+         * 全部作为卖出策略的一部分」+「debounce 信息需要在各个页面展示清楚」）：所选包每条卖腿的去抖一行一条
+         * （立即卖 / 确认窗 冻结时间·证据 tick·等待上限）。口径模块 /static/js/sell_debounce.js（UMD，规则=
+         * 服务端 normalizeSellLegDebounce 的镜像）。未按新口径配置的包=创建会被服务端拒绝，红字明示。
+         * T265 续二：腿带按类型覆盖（sellDebounce.byType）时汇总行带「按类型覆盖」、逐腿行下各类型一行
+         * （该类型下本腿实际生效的确认窗）。
+         */
+        function sellDebounceInfoHtml(def) {
+            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const legs = Array.isArray(def.sellLegs) ? def.sellLegs : [];
+            const SD = typeof SellDebounce !== 'undefined' ? SellDebounce : null;
+            if (!SD) return '<div class="text-xs text-amber-700 mt-1">⏱ 卖腿去抖：口径模块未加载（sell_debounce.js）——无法展示</div>';
+            const sm = SD.summarize(legs);
+            const groups = sm.groups.map((g) => `${esc(g.label)} ×${g.n}`).join(' ｜ ');
+            const btText = SD.byTypeSummaryText(sm);
+            const rows = legs.map((l, i) => {
+                const d = SD.describe(l);
+                const tone = d.state === 'invalid' ? 'text-amber-700 font-medium' : (d.state === 'bypass' ? 'text-gray-600' : 'text-indigo-800');
+                const name = l.name ? esc(l.name) : `卖出腿 #${i + 1}`;
+                const btLines = (d.byType || []).map((b) => `<div class="text-[11px] text-indigo-700 pl-12">↳ ${esc(b.label)}：${esc(SD.windowText(b.params))}</div>`).join('');
+                return `<div><div class="flex items-start gap-2 flex-wrap"><code class="text-gray-400 w-10 shrink-0">[${i}]</code><span class="flex-1 min-w-[180px]">${name}</span><span class="${tone}" title="${esc(d.title)}">${esc(d.text)}</span></div>${btLines}</div>`;
+            }).join('');
+            return `<div class="mt-1">
+                <div class="text-xs text-gray-700"><span class="font-medium">⏱ 卖腿去抖（卖出策略的一部分）：</span>立即卖 ×${sm.bypass}${groups ? ` ｜ 确认窗 ×${sm.window}（${groups}）` : ''}${btText ? ` ｜ 按类型覆盖 ${esc(btText)}` : ''}</div>
+                ${sm.invalid > 0 ? `<div class="text-xs text-red-700 mt-0.5">⚠ ${sm.invalid} 条卖腿未按新口径显式配置去抖——引用本包创建实验会被拒绝（请在策略库页逐腿配置）</div>` : ''}
+                <details class="mt-0.5"><summary class="text-xs text-gray-500 cursor-pointer">卖腿去抖逐腿一览（${legs.length} 腿）</summary>
+                    <div class="mt-1 space-y-0.5 text-xs">${rows}</div></details>
+            </div>`;
+        }
+
+        function renderPackInfo(pack) {
+            const info = document.getElementById('strategy-pack-info');
+            const def = pack.definition || {};
+            const mods = def.modules || {};
+            // 模块名按代次中性命名（T241 Jev 退役：cheatCheck/actFrontGate/buyPointCheck 的
+            // v2=因子代零 Jev、v1=Jev 代）；pointType（点位类型路由）一并亮出——它是下方
+            // 「点位类型激活」开关的前提
+            const modNames = { factorCheck: '因子门(FP)', cheatCheck: '作弊门', actFrontGate: '前置活跃度门', buyPointCheck: 'BP买点门', pointType: '点位类型(PT)' };
+            const genHint = (k, v) => (['cheatCheck', 'actFrontGate', 'buyPointCheck'].includes(k) && v === 'v2') ? '·因子代' : '';
+            const modBadges = Object.keys(modNames).map((k) => mods[k]
+                ? `<span class="inline-block px-1.5 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700 mr-1 mb-1">${modNames[k]}:${mods[k]}${genHint(k, mods[k])}</span>`
+                : `<span class="inline-block px-1.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-400 mr-1 mb-1">${modNames[k]}:关</span>`).join('');
+            const hasStallLeg = (def.sellLegs || []).some((l) => (l.condition || '').includes('idleSecSinceLastSubstantialTick'));
+            const mechBits = [];
+            mechBits.push(def.stallClose ? '断流卖出 旧段(已退役)' : (hasStallLeg ? '断流卖出 on（卖腿）' : '断流卖出 off'));
+            mechBits.push(def.burstCooldown != null ? '冷盘卖出 on' : '冷盘卖出 off');
+            info.innerHTML = `
+                <div class="border border-gray-200 rounded-md p-2 bg-gray-50">
+                    <div class="flex items-center gap-2 flex-wrap mb-1">
+                        <span class="font-medium">${pack.name} <span class="text-xs text-gray-500">v${pack.version}</span></span>
+                        <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-700">买${(def.buyLegs || []).length}腿</span>
+                        <span class="px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">卖${(def.sellLegs || []).length}腿</span>
+                    </div>
+                    ${pack.description ? `<div class="text-xs text-gray-500 mb-1">${pack.description}</div>` : ''}
+                    <div class="mb-1">${modBadges}</div>
+                    <div class="text-xs text-gray-600">${mechBits.join(' ｜ ')}</div>
+                    ${sellDebounceInfoHtml(def)}
+                    <details class="mt-1">
+                        <summary class="text-xs text-gray-500 cursor-pointer">包腿全文（只读）</summary>
+                        <pre class="text-xs text-gray-600 mt-1 max-h-64 overflow-auto whitespace-pre-wrap">${JSON.stringify(def, null, 1).replace(/</g, '&lt;')}</pre>
+                    </details>
+                </div>`;
+        }
+
+        document.getElementById('strategy-pack-select')?.addEventListener('change', onPackSelect);
+
+        // === T242 点位类型激活开关（实验级覆盖 config.pointTypes.active）===
+        // 纯函数在 /static/js/point_types_picker.js（初值 / 汇总 / 行模型 / 摘要，Node 可单测）；
+        // 这里只管取数、渲染与事件。所选包未启用 modules.pointType → 整块隐藏且提交不带该段
+        //（覆盖无消费点——服务端创建与引擎启动都会拒这种组合）。
+        const escapePt = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let pointTypesRenderSeq = 0;    // 渲染序号（快速换包 / 重置连点时丢弃迟到渲染）
+
+        function packHasPointType(pack) {
+            const mods = pack && pack.definition && pack.definition.modules;
+            return !!(mods && typeof mods === 'object' && !Array.isArray(mods) && mods.pointType != null);
+        }
+
+        function hidePointTypes() {
+            const sec = document.getElementById('point-types-section');
+            if (sec) sec.hidden = true;
+        }
+
+        async function loadPointTypes() {
+            if (pointTypeRegistry) return pointTypeRegistry;
+            const res = await fetch('/api/strategy-library/point-types');
+            const result = await res.json();
+            if (!result.success || !result.data || !Array.isArray(result.data.types)) {
+                throw new Error(result.error || '接口返回形状非法');
+            }
+            pointTypeRegistry = result.data;
+            return pointTypeRegistry;
+        }
+
+        function renderPointTypesSummary(pack) {
+            const el = document.getElementById('point-types-summary');
+            if (!el || !pointTypeRegistry || !pointTypesChecks) return;
+            const s = PointTypesPicker.summary(pointTypeRegistry.types, PointTypesPicker.boundLegsByType(pack.definition), pointTypesChecks);
+            const writes = PointTypesPicker.collectConfig(pointTypeRegistry.types, pointTypesChecks) !== null;
+            el.innerHTML = `激活 ${s.activeN} / 未激活 ${s.inactiveN}`
+                + (s.disabledLegs.length
+                    ? ` ｜ <span class="text-amber-700 font-medium">专属腿不组装：${s.disabledLegs.join('/')}</span>`
+                    : ' ｜ 专属腿全在')
+                + (writes ? ' ｜ 提交时写 config.pointTypes' : ' ｜ 与注册表缺省一致（不写配置）');
+        }
+
+        async function renderPointTypes(pack) {
+            const sec = document.getElementById('point-types-section');
+            if (!sec) return;
+            const seq = ++pointTypesRenderSeq;
+            if (!packHasPointType(pack)) {
+                sec.hidden = true;
+                // 复制件带覆盖但所选包不支持：如实提示会被丢弃（不静默）
+                if (window._copyPointTypes) {
+                    sec.hidden = false;
+                    document.getElementById('point-types-list').innerHTML =
+                        '<div class="text-xs text-amber-700 sm:col-span-2">⚠️ 源实验带「点位类型激活」覆盖，但所选策略包未启用 modules.pointType——本次创建不会携带该段（这种组合引擎会拒启）</div>';
+                    document.getElementById('point-types-summary').textContent = '';
+                }
+                return;
+            }
+            let registry;
+            try {
+                registry = await loadPointTypes();
+            } catch (e) {
+                if (seq !== pointTypesRenderSeq) return;
+                pointTypeRegistry = null;
+                sec.hidden = false;
+                document.getElementById('point-types-list').innerHTML =
+                    `<div class="text-xs text-red-500 sm:col-span-2">点位类型注册表加载失败：${escapePt(e.message)}（本次创建不带激活覆盖，实验按注册表缺省）</div>`;
+                document.getElementById('point-types-summary').textContent = '';
+                return;
+            }
+            if (seq !== pointTypesRenderSeq) return;
+            // 初值：首渲染（或未手改时换包）取「复制携带覆盖 → 注册表缺省」；用户手改过则
+            // 换包保留其选择（类型是注册表级的，与包无关；专属腿提示随包刷新）
+            if (!pointTypesChecks || !pointTypesTouched) {
+                pointTypesChecks = PointTypesPicker.initialChecks(registry.types, pointTypesChecks ? null : window._copyPointTypes);
+                window._copyPointTypes = null;
+            }
+            const bound = PointTypesPicker.boundLegsByType(pack.definition);
+            const rows = PointTypesPicker.rows(registry.types, bound, pointTypesChecks);
+            const list = document.getElementById('point-types-list');
+            list.innerHTML = rows.map((r) => {
+                const tips = [r.id, r.legs.length ? `专属腿 ${r.legs.join('/')}` : '', (!r.isNormal && !r.registryActive) ? '注册表缺省未激活' : ''].filter(Boolean).join(' · ');
+                return `<label class="flex items-start gap-2 text-sm text-gray-700 cursor-pointer${r.isNormal ? ' opacity-70' : ''}" title="${escapePt(tips)}">
+                    <input type="checkbox" class="mt-1 point-type-cb" data-pt-id="${escapePt(r.id)}"${r.checked ? ' checked' : ''}${r.isNormal ? ' disabled' : ''}>
+                    <span>${escapePt(r.label)}<br><span class="text-xs text-gray-400">${escapePt(tips)}</span></span>
+                </label>`;
+            }).join('');
+            list.querySelectorAll('input.point-type-cb').forEach((cb) => {
+                cb.addEventListener('change', () => {
+                    pointTypesChecks[cb.dataset.ptId] = cb.checked;
+                    pointTypesTouched = true;
+                    renderPointTypesSummary(pack);
+                });
+            });
+            sec.hidden = false;
+            renderPointTypesSummary(pack);
+        }
+
+        document.getElementById('point-types-reset')?.addEventListener('click', () => {
+            if (!pointTypeRegistry || !selectedPack) return;
+            pointTypesChecks = PointTypesPicker.initialChecks(pointTypeRegistry.types, null);
+            pointTypesTouched = false;
+            renderPointTypes(selectedPack);
+        });
+
+        /** 提交用：所选包启用 pointType 且勾选与注册表缺省不同 → {active}，否则 null（不写段） */
+        function collectPointTypes() {
+            if (!pointTypeRegistry || !pointTypesChecks || !packHasPointType(selectedPack)) return null;
+            return PointTypesPicker.collectConfig(pointTypeRegistry.types, pointTypesChecks);
+        }
+
+
+        // 收集表单数据
+        function collectFormData() {
+            const formData = new FormData(form);
+            const tradingMode = formData.get('trading_mode');
+
+            // T202 策略库二期：交易策略=所选策略包（strategyId）；腿不再进实验 config。
+            // 永久阻断条件从复制链暂存读取（引擎读 strategiesConfig 顶层）
+            const strategyId = selectedPack?.id || null;
+            const permanentBlockCondition = window._copyPermanentBlock || null;
+
+            // 构建配置数据
+            // 复制携带的引擎级高级段（stopLoss/tpaGate/fourmemeWs）：
+            // 表单无输入 UI，复制链路保真透传（服务端形状校验后写入 config 顶层）；
+            // 非复制模式 window._copyAdvancedConfig 为 undefined → 无段 → 与现状一致。
+            // 浅拷贝防污染：不得改写暂存对象（污染值仍经 spread 透传）
+            const adv = { ...(window._copyAdvancedConfig || {}) };
+            // dataPrefetch 机制已退役（C84 2026-10-17）：提交侧无条件剥离两 ws 段的
+            // dataPrefetch 键（复制链路保真透传会把旧实验的该段带进新实验=死配置）
+            for (const k of ['fourmemeWs', 'flapWs']) {
+                if (adv[k] && adv[k].dataPrefetch) {
+                    adv[k] = { ...(adv[k]) };
+                    delete adv[k].dataPrefetch;
+                }
+            }
+            // 叙事重试（C70，2026-10-15）：物化语义与 dataPrefetch 刻意不同——引擎
+            // 默认开，删段=静默重开，显式关才写 enabled:false。「显式关 或 任一数字已填」
+            // 才写段（浅合并保留复制携带的 windowSec）；按平台选段+删另一段同键
+            //（防双段并存）；回测模式整段剥离（引擎不消费+防前视配置漂移）
+            {
+                const nrCb = document.getElementById('nr-enabled');
+                const nrIntervalRaw = (document.getElementById('nr-interval-ms')?.value || '').trim();
+                const nrMaxRaw = (document.getElementById('nr-max-analyses')?.value || '').trim();
+                const nrInterval = /^\d+$/.test(nrIntervalRaw) ? parseInt(nrIntervalRaw, 10) : null;
+                const nrMax = /^\d+$/.test(nrMaxRaw) ? parseInt(nrMaxRaw, 10) : null;
+                const nrChecked = nrCb?.checked ?? true;
+                const hasNumeric = nrInterval !== null || nrMax !== null;
+                for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                    if (adv[k]) adv[k] = { ...(adv[k] || {}) };
+                }
+                if (tradingMode === 'backtest') {
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (adv[k]) delete adv[k].narrativeRetry;
+                    }
+                } else {
+                    const _plat = formData.getAll('platform').length >= 2 ? 'both' : formData.get('platform');
+                    const sec = (_plat === 'flap') ? 'flapWs' : (_plat === 'gang') ? 'gangWs' : 'fourmemeWs';
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (k !== sec && adv[k]) delete adv[k].narrativeRetry;
+                    }
+                    if (!nrChecked) {
+                        // 显式关：写 enabled:false（数字键即便填了也不写——引擎消费
+                        // enabled!==false 短路在先，写了是死配置）
+                        adv[sec] = { ...(adv[sec] || {}),
+                            narrativeRetry: { ...(adv[sec]?.narrativeRetry || {}), enabled: false } };
+                    } else if (hasNumeric) {
+                        adv[sec] = { ...(adv[sec] || {}),
+                            narrativeRetry: { ...(adv[sec]?.narrativeRetry || {}),
+                                ...(nrInterval !== null ? { intervalMs: nrInterval } : {}),
+                                ...(nrMax !== null ? { maxAnalyses: nrMax } : {}) } };
+                    }
+                    // 开且无数字输入：复制携带的段原样保留（可能带 windowSec）；无段=引擎默认
+                }
+            }
+            // 观察信号收集（2026-10-23 ₿DOG 案）：物化语义与 narrativeRetry 刻意相反
+            //——dataPrefetch 式「关=删段」（引擎默认关，勾选才写段；不勾也清掉复制
+            // 携带的 enabled:true 防静默开）；回测整段剥离
+            {
+                const obsCb = document.getElementById('obs-enabled');
+                const obsInterval = /^\d+$/.test((document.getElementById('obs-interval-ms')?.value || '').trim())
+                    ? parseInt(document.getElementById('obs-interval-ms').value.trim(), 10) : null;
+                const obsMax = /^\d+$/.test((document.getElementById('obs-max-per-token')?.value || '').trim())
+                    ? parseInt(document.getElementById('obs-max-per-token').value.trim(), 10) : null;
+                const obsMcap = /^\d+$/.test((document.getElementById('obs-marketcap-threshold')?.value || '').trim())
+                    ? parseInt(document.getElementById('obs-marketcap-threshold').value.trim(), 10) : null;
+                for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                    if (adv[k]) adv[k] = { ...(adv[k] || {}) };
+                }
+                if (tradingMode === 'backtest') {
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (adv[k]) delete adv[k].observationSignals;
+                    }
+                } else {
+                    const _plat = formData.getAll('platform').length >= 2 ? 'both' : formData.get('platform');
+                    const sec = (_plat === 'flap') ? 'flapWs' : (_plat === 'gang') ? 'gangWs' : 'fourmemeWs';
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (k !== sec && adv[k]) delete adv[k].observationSignals;
+                    }
+                    if (obsCb?.checked) {
+                        adv[sec] = { ...(adv[sec] || {}),
+                            observationSignals: { ...(adv[sec]?.observationSignals || {}), enabled: true,
+                                ...(obsInterval !== null ? { intervalMs: obsInterval } : {}),
+                                ...(obsMax !== null ? { maxPerToken: obsMax } : {}),
+                                ...(obsMcap !== null ? { marketCapThreshold: obsMcap } : {}) } };
+                    } else if (adv[sec]) {
+                        // 未勾=关：删段（含清掉复制携带的段）
+                        delete adv[sec].observationSignals;
+                    }
+                }
+            }
+            // 作弊盘检测 ops 收集（T202 起 enabled 归策略包——本段只承载 ops 旋钮）：
+            // awaitMs 有输入=写 gate.awaitMs；复制携带段保留其余 ops 键（alwaysRecheck/
+            // activityExemptLevels/memSource）但**剥离已归包的 enabled/actFrontGate 键**
+            //（服务端携带即 400，剥离防复制旧实验撞墙）；回测整段剥离（回测门零接线）。
+            // 同步剥离 buyPointCheck.enabled/.factorCheck.enabled 与顶层 stallClose/
+            // burstCooldown（T202 归包四防线的复制链侧）
+            {
+                const cdMs = /^\d+$/.test((document.getElementById('cd-await-ms')?.value || '').trim())
+                    ? parseInt(document.getElementById('cd-await-ms').value.trim(), 10) : null;
+                for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                    if (adv[k]) adv[k] = { ...(adv[k] || {}) };
+                    for (const kk of ['cheatCheck', 'buyPointCheck']) {
+                        // 存量 bug 修复（T242 真实 DOM 验证时发现，T202 7074af18 起）：该段
+                        // 此前写作 `adv[k][kk]`——adv 里缺任一 ws 段（新建模式 / 复制载荷
+                        // 只带源实验有的段，gangWs 从不进 _copyAdvancedConfig）即抛
+                        // TypeError，提交处理器卡死在「创建中...」。缺段=无键可剥，跳过
+                        if (adv[k] && adv[k][kk]) {
+                            adv[k][kk] = { ...(adv[k][kk]) };
+                            delete adv[k][kk].enabled;
+                            if (kk === 'cheatCheck') delete adv[k][kk].actFrontGate;
+                            if (kk === 'buyPointCheck' && adv[k][kk].factorCheck) {
+                                adv[k][kk].factorCheck = { ...(adv[k][kk].factorCheck) };
+                                delete adv[k][kk].factorCheck.enabled;
+                                if (Object.keys(adv[k][kk].factorCheck).length === 0) delete adv[k][kk].factorCheck;
+                            }
+                            if (Object.keys(adv[k][kk]).length === 0) delete adv[k][kk];
+                        }
+                    }
+                }
+                // 顶层 stallClose/burstCooldown 剥离（T202 归包；复制源旧形状携带防撞墙）
+                delete adv.stallClose;
+                delete adv.burstCooldown;
+                if (tradingMode === 'backtest') {
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (adv[k]) delete adv[k].cheatCheck;
+                    }
+                } else {
+                    const _plat = formData.getAll('platform').length >= 2 ? 'both' : formData.get('platform');
+                    const sec = (_plat === 'flap') ? 'flapWs' : (_plat === 'gang') ? 'gangWs' : 'fourmemeWs';
+                    for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                        if (k !== sec && adv[k]) delete adv[k].cheatCheck;
+                    }
+                    if (cdMs !== null) {
+                        const merged = { ...(adv[sec]?.cheatCheck || {}), gate: { ...(adv[sec]?.cheatCheck?.gate || {}), awaitMs: cdMs } };
+                        adv[sec] = { ...(adv[sec] || {}), cheatCheck: merged };
+                    }
+                }
+            }
+
+            // 买信号发射节流收集（T110 2026-11-03「全局买信号机制」）：三键非空才写
+            //（空=代码缺省 3000/10/5）；**回测不剥离**（全局机制回测同步生效）；数字
+            // 写入所选平台段（both→fourmemeWs；复制携带的非本平台段先剥防静默串台）
+            {
+                const _plat = formData.getAll('platform').length >= 2 ? 'both' : formData.get('platform');
+                const sec = (_plat === 'flap') ? 'flapWs' : (_plat === 'gang') ? 'gangWs' : 'fourmemeWs';
+                const bsCd = /^\d+$/.test((document.getElementById('bs-cooldown-ms')?.value || '').trim())
+                    ? parseInt(document.getElementById('bs-cooldown-ms').value.trim(), 10) : null;
+                const bsTicks = /^\d+$/.test((document.getElementById('bs-cooldown-ticks')?.value || '').trim())
+                    ? parseInt(document.getElementById('bs-cooldown-ticks').value.trim(), 10) : null;
+                const bsMax = /^\d+$/.test((document.getElementById('bs-max-per-token')?.value || '').trim())
+                    ? parseInt(document.getElementById('bs-max-per-token').value.trim(), 10) : null;
+                for (const k of ['fourmemeWs', 'flapWs', 'gangWs']) {
+                    if (k !== sec && adv[k]) {
+                        delete adv[k].buySignalCooldownMs;
+                        delete adv[k].buySignalCooldownTicks;
+                        delete adv[k].buySignalMaxPerToken;
+                    }
+                }
+                if (bsCd !== null || bsTicks !== null || bsMax !== null) {
+                    adv[sec] = { ...(adv[sec] || {}) };
+                    if (bsCd !== null) adv[sec].buySignalCooldownMs = bsCd;
+                    if (bsTicks !== null) adv[sec].buySignalCooldownTicks = bsTicks;
+                    if (bsMax !== null) adv[sec].buySignalMaxPerToken = bsMax;
+                } else if (adv[sec]) {
+                    // 三空=显式剥键（防复制携带旧值静默覆盖「空=默认」语义）
+                    delete adv[sec].buySignalCooldownMs;
+                    delete adv[sec].buySignalCooldownTicks;
+                    delete adv[sec].buySignalMaxPerToken;
+                }
+            }
+            // 断流/冷盘卖出收集已随 T202 策略库二期退役（两段归策略包 definition）
+
+            // T242 点位类型激活覆盖：所选包启用 pointType 且勾选偏离注册表缺省才带段
+            const pointTypesCfg = collectPointTypes();
+
+            const config = {
+                experiment_name: formData.get('experiment_name'),
+                experiment_description: formData.get('experiment_description'),
+                trading_mode: tradingMode,
+                blockchain: formData.get('blockchain'),
+                ...adv,
+                // 平台多选 checkbox：勾两个 → 'both'（双平台实验），单勾 → 该平台
+                //（change 监听结构性保证至少一勾：取消最后一个勾选会被拒绝；
+                //  gang 互斥保证 length>=2 只可能是 fourmeme+flap，不会折入 gang）
+                platform: formData.getAll('platform').length >= 2 ? 'both' : formData.get('platform'),
+                initial_balance: parseFloat(formData.get('initial_balance')),
+                // T242 点位类型激活覆盖（实验级，可选）：与注册表缺省一致时不带该段
+                ...(pointTypesCfg ? { pointTypes: pointTypesCfg } : {}),
+                // 策略配置
+                strategy: {
+                    // T202 策略库二期：交易策略=策略包引用（服务端校验存在+definition 形状）
+                    strategyId,
+                    // 永久阻断条件（复制链暂存；引擎读 strategiesConfig 顶层）
+                    permanentBlockCondition,
+                    // 交易金额配置
+                    tradeAmount: parseFloat(formData.get('trade_amount')) || 0.5,
+                    // 卡牌仓位机制（迁自 rich-js）：每卡 BNB 存在且 >0 才启用（服务端同校验）
+                    positionManagement: (() => {
+                        const v = parseFloat(formData.get('per_card_bnb'));
+                        return Number.isFinite(v) && v > 0 ? { perCardBNB: v } : null;
+                    })(),
+                    // 叙事分析配置
+                    narrativeAnalysis: {
+                        enabled: document.getElementById('na-enabled')?.checked || false,
+                        submitImmediately: document.getElementById('na-submit-immediately')?.checked || false,
+                        reanalyze: document.getElementById('na-reanalyze')?.checked || false,
+                        triggerThreshold: parseInt(document.getElementById('na-trigger-threshold')?.value) || 80,
+                        maxWaitSeconds: parseInt(document.getElementById('na-max-wait-seconds')?.value) || 10,
+                        pollIntervalMs: parseInt(document.getElementById('na-poll-interval-ms')?.value) || 2000
+                    },
+                    // 统计配置
+                    stats: {
+                        enabled: document.getElementById('stats-enabled')?.checked !== false,
+                        interval: (parseInt(document.getElementById('stats-interval')?.value) || 30) * 60 * 1000 // 转换为毫秒
+                    },
+                    // 电报通知配置
+                    telegramNotifications: {
+                        enabled: document.getElementById('telegram-enabled')?.checked || false
+                    },
+                    // 事件记录配置
+                    eventRecording: {
+                        enabled: document.getElementById('event-recording-enabled')?.checked !== false,
+                        buySignalIndices: document.getElementById('event-buy-indices')?.value || '1/3',
+                        sellSignals: document.getElementById('event-sell-signals')?.value || 'all',
+                        onlyExecuted: document.getElementById('event-only-executed')?.checked || false
+                    }
+                }
+            };
+
+            // 根据交易模式添加特定配置
+            if (tradingMode === 'virtual') {
+                config.virtual = {
+                    initialBalance: parseFloat(formData.get('initial_balance'))
+                };
+            } else if (tradingMode === 'backtest') {
+                // 三来源（2026-11-20）：hidden 源 id=旧通道透传（复制链保真）；
+                // radio=case → caseCollectionId（时间可选：有值才带）；否则时间范围
+                // 通道（datetime-local 本地值 → ISO，服务端再规范化+校验）
+                const backtestPayload = {
+                    initialBalance: parseFloat(formData.get('initial_balance'))
+                };
+                const copiedSourceId = document.getElementById('backtest_source_experiment_id')?.value;
+                if (copiedSourceId) {
+                    backtestPayload.sourceExperimentId = copiedSourceId;
+                } else if (getBacktestSourceType() === 'case') {
+                    backtestPayload.caseCollectionId = document.getElementById('backtest_case_collection_select')?.value || '';
+                    const startVal = document.getElementById('backtest_start_time')?.value;
+                    const endVal = document.getElementById('backtest_end_time')?.value;
+                    if (startVal) backtestPayload.startTime = new Date(startVal).toISOString();
+                    if (endVal) backtestPayload.endTime = new Date(endVal).toISOString();
+                } else {
+                    backtestPayload.startTime = new Date(formData.get('backtest_start_time')).toISOString();
+                    backtestPayload.endTime = new Date(formData.get('backtest_end_time')).toISOString();
+                }
+                config.backtest = backtestPayload;
+            } else if (tradingMode === 'live') {
+                const executorSelect = document.getElementById('wallet_executor');
+                const executorId = executorSelect?.value || null;
+                const reuseSelect = document.getElementById('wallet_reuse');
+                const reuseExperimentId = reuseSelect?.value || null;
+                // gang live 无私钥时=BAW address-only（第四源，服务端仅 gang 放行）
+                const isGangPlatform = [...document.querySelectorAll('#platform_checkboxes input[name="platform"]:checked')].some(cb => cb.value === 'gang');
+                const plainPrivateKey = formData.get('private_key') || '';
+                config.wallet = executorId
+                    ? { executorId, address: formData.get('wallet_address') } // 私钥单一真相源在执行器表
+                    : reuseExperimentId
+                    ? { address: formData.get('wallet_address'), reuseExperimentId } // 服务端拷贝源实验加密私钥
+                    : (isGangPlatform && !plainPrivateKey)
+                    ? { address: formData.get('wallet_address') } // BAW：官方 CLI+App 审批流签名，无私钥
+                    : {
+                        address: formData.get('wallet_address'),
+                        privateKey: plainPrivateKey  // 将在服务器端加密
+                    };
+                // 实盘交易：保留用于 GAS 的金额 + 持仓数上限（安全阀）
+                config.reserveNative = parseFloat(formData.get('reserve_amount')) || 0.1;
+                config.maxPositionTokens = parseInt(formData.get('max_position_tokens'), 10) || 0;
+            }
+
+            return config;
+        }
+
+        // 表单提交
+        form.addEventListener('submit', async (e) => {
+            console.log('📝 表单提交事件触发');
+            e.preventDefault();
+
+            // 验证（T202：腿校验已换策略包必选——见下方 collectFormData 后的校验段）
+            const tradingMode = document.getElementById('trading_mode').value;
+
+            // gang 单平台防线（第二道，change 监听互斥为第一道）：gang 与
+            // four.meme/flap 组合拒绝提交——'both' 语义恒为 fourmeme+flap，
+            // 服务端 VALID_PLATFORMS 同款校验兜底
+            const submittedPlatforms = [...document.querySelectorAll('#platform_checkboxes input[name="platform"]:checked')].map(cb => cb.value);
+            if (submittedPlatforms.includes('gang') && submittedPlatforms.length > 1) {
+                alert('Gang 为单平台实验，不能与 Four.meme/Flap 组合（请只勾选 Gang）');
+                return;
+            }
+
+            const _packId = selectedPack?.id || null;
+            console.log(`📝 策略验证: 策略包=${_packId || '(未选)'}`);
+
+            if (!_packId) {
+                console.error('❌ 验证失败: 未选择交易策略包');
+                alert('请选择交易策略包（T202：交易策略唯一来源=策略库；库为空请先到策略库页创建）');
+                return;
+            }
+
+            console.log('✅ 策略验证通过');
+
+            // 回测模式额外验证（三来源：复制携带源 id=旧通道跳过；Case 集合=必选
+            // 集合+时间可选（填了须 start<end）；窗口=起止必填 + start < end——
+            // 服务端同款校验双拦）
+            if (tradingMode === 'backtest') {
+                const copiedSourceId = document.getElementById('backtest_source_experiment_id')?.value;
+                if (!copiedSourceId) {
+                    const startVal = document.getElementById('backtest_start_time').value;
+                    const endVal = document.getElementById('backtest_end_time').value;
+                    if (getBacktestSourceType() === 'case') {
+                        const caseSel = document.getElementById('backtest_case_collection_select');
+                        if (!caseSel || !caseSel.value) {
+                            alert('请选择 Case 集合');
+                            return;
+                        }
+                        if (startVal && endVal && new Date(startVal).getTime() >= new Date(endVal).getTime()) {
+                            alert('回测数据开始时间必须早于结束时间');
+                            return;
+                        }
+                    } else {
+                        if (!startVal || !endVal) {
+                            alert('请填写回测数据起止时间');
+                            return;
+                        }
+                        if (new Date(startVal).getTime() >= new Date(endVal).getTime()) {
+                            alert('回测数据开始时间必须早于结束时间');
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 实盘模式额外验证
+            if (tradingMode === 'live') {
+                const walletAddress = document.getElementById('wallet_address').value;
+                const privateKey = document.getElementById('private_key').value;
+                const reuseSelect = document.getElementById('wallet_reuse');
+                const executorSelect = document.getElementById('wallet_executor');
+                const usingExecutor = !!(executorSelect && executorSelect.value);
+                const reusingWallet = !!(reuseSelect && reuseSelect.value);
+                const reserveAmount = parseFloat(document.getElementById('reserve_amount').value);
+                const blockchain = document.getElementById('blockchain_select').value;
+                const currency = BLOCKCHAIN_NATIVE_CURRENCY[blockchain] || 'BNB';
+
+                if (!walletAddress) {
+                    alert('请输入钱包地址');
+                    return;
+                }
+                // gang live = BAW address-only 通道（半自动：官方 gang CLI + Binance App
+                // 审批流），无私钥概念——服务端第四源仅 gang 放行（web-server BAW 分支）
+                const isGangLive = submittedPlatforms.includes('gang');
+                if (!usingExecutor && !reusingWallet && !privateKey && !isGangLive) {
+                    alert('请选择执行器，或输入私钥，或选择复用历史钱包');
+                    return;
+                }
+
+                // EVM 链: 0x 开头的十六进制
+                if (!/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
+                    alert('钱包地址格式不正确，应为0x开头的40位十六进制字符');
+                    return;
+                }
+                if (!usingExecutor && !reusingWallet && !isGangLive && !/^0x[a-fA-F0-9]{64}$/.test(privateKey)) {
+                    alert('私钥格式不正确，应为0x开头的64位十六进制字符');
+                    return;
+                }
+
+                // 验证保留金额
+                if (isNaN(reserveAmount) || reserveAmount < 0.01) {
+                    alert(`保留金额必须至少为 0.01 ${currency}`);
+                    return;
+                }
+            }
+
+            // 禁用提交按钮
+            submitBtn.disabled = true;
+            submitBtn.textContent = '创建中...';
+
+            try {
+                // 表单收集一并进 try（T242 真实 DOM 验证时修）：此前 collectFormData() 在
+                // try 之外，收集抛错=未处理异常，按钮永久卡在「创建中...」且无任何提示
+                const data = collectFormData();
+                const response = await fetch('/api/experiments', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    // 显示成功消息
+                    resultMessage.classList.remove('hidden');
+                    resultContent.className = 'bg-green-50 border border-green-200 text-green-800 rounded-lg p-4';
+                    resultContent.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="font-semibold">✅ 实验创建成功！</p>
+                                <p class="text-sm mt-1">实验ID: ${result.data.id}</p>
+                                <p class="text-sm mt-1">实验名称: ${result.data.experiment_name}</p>
+                            </div>
+                            <a href="/experiments" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm">
+                                返回列表
+                            </a>
+                        </div>
+                    `;
+
+                    // 3秒后自动跳转
+                    setTimeout(() => {
+                        window.location.href = '/experiments';
+                    }, 3000);
+                } else {
+                    // 显示错误消息
+                    resultMessage.classList.remove('hidden');
+                    resultContent.className = 'bg-red-50 border border-red-200 text-red-800 rounded-lg p-4';
+                    resultContent.innerHTML = `
+                        <p class="font-semibold">❌ 创建失败</p>
+                        <p class="text-sm mt-1">${result.error || '未知错误'}</p>
+                    `;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '创建实验';
+                }
+            } catch (error) {
+                // 显示网络错误
+                resultMessage.classList.remove('hidden');
+                resultContent.className = 'bg-red-50 border border-red-200 text-red-800 rounded-lg p-4';
+                resultContent.innerHTML = `
+                    <p class="font-semibold">❌ 网络错误</p>
+                    <p class="text-sm mt-1">${error.message}</p>
+                `;
+                submitBtn.disabled = false;
+                submitBtn.textContent = '创建实验';
+            }
+        });
+
+        // 初始化策略包选择器（T202：拉策略库列表；复制模式带 _copyStrategyId 预选）
+        loadStrategyPacks();
+
+        // 初始化区块链和平台（重建 checkbox 组 + 默认勾选第一个平台）
+        handleBlockchainChange();
+        // 初始化交易模式联动（非复制模式直接打开时 onchange 未触发过——回测窗口
+        // 默认值等联动不会跑；复制模式已在 loadCopiedExperimentData 调过，幂等无害）
+        handleTradingModeChange();
+
+        // 复制模式下，handleBlockchainChange 会重建平台 checkbox 组，之后恢复勾选状态
+        //（copyData.platform：'fourmeme'|'flap'|'gang'|'both' → 拆成对应勾选；
+        // gang 恒单值（互斥），'both' 恒拆 fourmeme+flap——不存在含 gang 的组合形状）
+        if (isCopyMode && window._pendingCopyPlatform) {
+            const wanted = window._pendingCopyPlatform === 'both'
+                ? ['fourmeme', 'flap']
+                : [window._pendingCopyPlatform];
+            document.querySelectorAll('#platform_checkboxes input[name="platform"]').forEach(cb => {
+                cb.checked = wanted.includes(cb.value);
+            });
+            syncPlatformAvailability();
+            window._pendingCopyPlatform = null;
+        }
+    </script>
+</body>
+</html>

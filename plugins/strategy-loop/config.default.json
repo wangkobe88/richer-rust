@@ -1,0 +1,756 @@
+{
+  "remote": {
+    "host": "ubuntu@43.153.196.182",
+    "keyFile": "/Users/nobody1/Downloads/clawbot.pem",
+    "repoPath": "/home/ubuntu/richer-js",
+    "worktreeBase": "/home/ubuntu",
+    "worktreePath": "/home/ubuntu/richer-js-loop",
+    "nodeBin": "/usr/local/bin/node",
+    "tickCachePath": "/home/ubuntu/richer-js-b1217/data/tick-cache"
+  },
+  "windows": {
+    "count": 5,
+    "hours": 48,
+    "anchorMode": "floorHour",
+    "anchor": "2026-12-20T01:30:00Z"
+  },
+  "baseline": {
+    "templateExperimentId": "d1c64cab-3139-465f-9b65-6a97204369ee",
+    "existingIds": null,
+    "pointTypes": null,
+    "expectedActivation": [
+      "normal",
+      "high_hold_retail",
+      "mm_early_confirm",
+      "market_maker_late_pit",
+      "market_maker_rhythm_pit",
+      "market_maker_regular_pit",
+      "mm_early_organic_momentum",
+      "high_momentum_cool_turnover"
+    ],
+    "initialBalance": 100,
+    "cards": 4,
+    "perCardBnb": 0.05,
+    "runner": {
+      "maxConcurrent": 2,
+      "timeoutSec": 43200,
+      "frozenMode": "auto"
+    }
+  },
+  "run": {
+    "entry": "both",
+    "stateDir": "strategy-loop-runs",
+    "maxCandidatesToTestPerRun": 1,
+    "maxProposalsPerRun": 2,
+    "analysis": {
+      "minTypeRounds": 12,
+      "minDropRounds": 6,
+      "minKeepRounds": 10,
+      "maxCandidatesPerType": 25,
+      "permutations": 300,
+      "permutationTopN": 10,
+      "seed": 1,
+      "thresholdMode": "full",
+      "maxThresholdsPerKey": 120
+    },
+    "weakPointType": {
+      "minRounds": 12,
+      "roiPctBelow": 15,
+      "winRateBelow": 30
+    },
+    "goldenDog": {
+      "enabled": true,
+      "scanWindows": [
+        "w0",
+        "w1"
+      ],
+      "minGain": 500,
+      "excludeCat": "wash,high_mcap_wash,pump_dump",
+      "requireCategory": true,
+      "excludeFastGraduation": true,
+      "fastGraduationBelowBlocks": 4,
+      "deep": true,
+      "definitionNote": "金狗 = 最高涨幅≥minGain ∧ category 在场且 ∉ wash/high_mcap_wash/pump_dump ∧ 非快出内盘（token_create 块→graduation 块跨度 <4；4~100 块算金狗）；缺 profile 先跑 build-token-profiles --experiment <近窗实验id> 补 max_change_percent/category"
+    },
+    "iterationArchive": {
+      "dir": "strategy-loop-runs",
+      "note": "每一次迭代的中间数据与最终报告落项目目录 strategy-loop-runs/<runId>/（进 git）；logs/ 仅用于远程临时输出"
+    },
+    "abRoundsPerRun": {
+      "min": 3,
+      "max": 5,
+      "note": "每次迭代选择 3-5 个最合理/潜在收益最大的提案做单变量五窗 A/B，避免流程过长；其余留 backlog / 下轮"
+    }
+  },
+  "autoDecision": {
+    "requireMechanism": true,
+    "allowedTypes": [
+      "gate_arm",
+      "policy_change",
+      "criterion_change",
+      "sell_leg_config"
+    ],
+    "allowNewPointType": false,
+    "allowNewFactorCode": false,
+    "minDeltaRoiPt": 1,
+    "minTreatmentRoiPct": 15,
+    "minWindowsImproved": 4,
+    "maxWindowRoiDropPt": 3,
+    "recentWindowKeys": [
+      "w0",
+      "w1"
+    ],
+    "minRecentWindowsImproved": 2,
+    "maxRecentWindowRoiDropPt": 1.5,
+    "minRecentDeltaRoiPt": 1,
+    "maxFarWindowRoiDropPt": 6,
+    "minFarWindowAvgDeltaRoiPt": -4,
+    "maxTop5Miss": 0,
+    "maxGraduationMiss": 0,
+    "requireIntegrityZeros": true,
+    "maxVolumeDropPct": 50,
+    "maxProposalsLandedPerRun": 1,
+    "autoPush": true,
+    "autoDeployStrategyPack": true,
+    "autoRestartLive": false
+  },
+  "team": {
+    "enabled": true,
+    "recentWindows": [
+      "w0",
+      "w1"
+    ],
+    "recentWindowPriority": true,
+    "coreAgents": [
+      "loop-backtest-runner",
+      "loop-ab-executor",
+      "loop-golden-dog-analyst",
+      "loop-pointtype-analyst",
+      "loop-pointtype-injury-analyst",
+      "loop-onchain-skeptic",
+      "loop-lead"
+    ],
+    "optionalAgents": {
+      "sellAnalyst": {
+        "enabled": true,
+        "trigger": "config_or_user"
+      },
+      "pointTypeDesigner": {
+        "enabled": true,
+        "trigger": "candidate_shape"
+      },
+      "marketRegimeAnalyst": {
+        "enabled": true,
+        "trigger": "anomalous_window"
+      },
+      "caseAnalyst": {
+        "enabled": true,
+        "trigger": "case_url_or_case_analysis_task",
+        "agent": "loop-case-analyst",
+        "script": "plugins/strategy-loop/scripts/case-inspect.cjs",
+        "flowDoc": "docs/agent-playbooks/flow-experiment-case-analysis.md"
+      },
+      "liveOps": {
+        "enabled": true,
+        "trigger": "on_demand"
+      },
+      "liveSupervisor": {
+        "enabled": true,
+        "agent": "loop-live-supervisor",
+        "trigger": "continuous",
+        "script": "plugins/strategy-loop/scripts/live-supervisor.cjs",
+        "flowDoc": "docs/agent-playbooks/flow-live-supervision.md",
+        "pollIntervalSec": 1200,
+        "lossMinBnb": 0,
+        "lossMinPct": 0,
+        "notifyTargets": [
+          "loop-case-analyst",
+          "loop-lead"
+        ]
+      }
+    },
+    "skeptic": {
+      "required": true,
+      "preAbRequired": true,
+      "postAbRequired": true
+    },
+    "codePackage": {
+      "branchPrefix": "loop",
+      "baseBranch": "main",
+      "notPushed": true
+    },
+    "liveOps": {
+      "logStaleSec": 600,
+      "recentErrorWarnCount": 3,
+      "tailBytes": 131072,
+      "tailLines": 25,
+      "autoExecute": false
+    },
+    "liveSupervisor": {
+      "enabled": true,
+      "agent": "loop-live-supervisor",
+      "script": "plugins/strategy-loop/scripts/live-supervisor.cjs",
+      "flowDoc": "docs/agent-playbooks/flow-live-supervision.md",
+      "pollIntervalSec": 1200,
+      "lossMinBnb": 0,
+      "lossMinPct": 0,
+      "notify": true,
+      "notifyMessageType": "loss_case_alert",
+      "notifyTargets": [
+        "loop-case-analyst",
+        "loop-lead"
+      ],
+      "dedupe": true,
+      "runDirPattern": "strategy-loop-runs/live-supervision-<expId8>",
+      "caseLifecycle": [
+        "detected",
+        "notified",
+        "analyzing",
+        "findings_ready",
+        "proposal_created",
+        "skeptic_review",
+        "ab_running",
+        "post_ab_done",
+        "boss_reported",
+        "closed"
+      ],
+      "caseClosedStatuses": [
+        "closed_landed",
+        "closed_rejected",
+        "closed_must_pay_cost"
+      ],
+      "requireFullLoop": true,
+      "note": "实盘监督员持续轮询当前运行中 live 实验的 trades：已平仓 FIFO 回合 pnl<0 即检出损失票，去重后落 supervisor/cases/<caseKey>.json 并以 loss_case_alert 立即通知 loop-case-analyst 与 loop-lead；Case 分析者必须完成端到端闭环，Lead 汇总后向 Boss 汇报待决策。只读，不写库/不改策略/不操作实盘。"
+    },
+    "playbooksDir": "docs/agent-playbooks",
+    "backlogFile": "docs/strategy-loop-backlog.md",
+    "lead": {
+      "enabled": true,
+      "role": "team_lead",
+      "reportsTo": "Boss",
+      "monitorProgress": true,
+      "wakeAgents": true,
+      "goals": {
+        "pointType": "每个 pointType 达到较高胜率/收益率，同时兼顾交易次数；pointType 改进任务 KPI 近窗尤其 w0 ROI ≥10% 达标、≥20% 理想",
+        "windowPriority": [
+          "w0",
+          "w1"
+        ],
+        "w0RoiTargetPct": 10,
+        "w0RoiIdealPct": 20,
+        "bottleneckRule": "w0 未达 10% 目标时迭代须继续直到到达瓶颈，并给出明确瓶颈证据（已排除方向/剩余可执行假设/需用户裁定项）",
+        "fundamentalCriteria": {
+          "businessUnderstandable": true,
+          "dataSupported": true,
+          "targetRoiPct": 15,
+          "recall": "较多",
+          "goldenDogLeakSevereLeansNewPointType": true,
+          "mustProfit": true
+        },
+        "mission": "优化交易策略直到达成目标，或者至少到达瓶颈，并制订下一个阶段的交易策略；同时承接并完成 Boss 提出的所有需求（理解/拆解/分工/协调/验收）",
+        "nextStageStrategy": {
+          "deliverable": "next-strategy.md + lead/status.json.nextStrategy",
+          "mechanism": "config.pointTypes.active + config.pointTypes.cardQuota（1=全额, 0.5=半额；不激活用 active:false）",
+          "rules": {
+            "allWindowsBad": "active:false（不激活）",
+            "earlyGoodRecentWeak": "cardQuota:0.5（只跑一半交易额）",
+            "recentGood": "cardQuota:1（全额）"
+          }
+        },
+        "kpi": {
+          "target": "pointType 改进任务 KPI = 近窗尤其 w0 收益率：w0 ROI ≥10% 达标、≥20% 理想",
+          "window": "w0",
+          "metric": "roiPct",
+          "passPct": 10,
+          "idealPct": 20,
+          "note": "w0/w1 近窗胜率与交易次数为伴随指标/约束；全窗与远窗（w2~w4）只作背景且允许为近窗效果一定程度折损（远窗“不要太差”护栏 maxFarWindowRoiDropPt=6 / minFarWindowAvgDeltaRoiPt=-4）；w0 ROI 未达 10% 不得宣称本轮优化达标，须继续迭代或给瓶颈证据",
+          "injuryRelaxPolicy": "误伤/放宽/拆门分析同样侧重近窗（w0 优先/w1）并关注近窗交易次数/交易量：必须报告近窗释放信号数/预计成交增量；接受近窗交易量更大、远窗略折损的放宽（近窗 ROI/胜率不恶化且远窗过“不要太差”护栏）；禁止用压近窗交易数换 ROI"
+        }
+      },
+      "activeOrchestrator": true,
+      "canSpawnAgents": true,
+      "messageBus": true,
+      "selfDriveAbLoop": true,
+      "statusFile": "lead/status.json",
+      "loopStateFile": "team/loop.json",
+      "plansBacktestDesign": true,
+      "continuousImprovement": {
+        "enabled": true,
+        "autoStartNextRound": true,
+        "trigger": "kpi_unmet_and_not_bottleneck",
+        "kpiMetric": "w0RoiPct < w0RoiTargetPct (10%)",
+        "stopWhen": [
+          "w0RoiPct >= w0RoiTargetPct",
+          "bottleneck.reached",
+          "needs_boss_or_blocker",
+          "maxIterationsReached"
+        ],
+        "mechanism": "team-loop.cjs new-round（清空上一轮 finalConclusion 并重置收敛；保留 rounds 历史）或按最新代码/策略基线开新 run",
+        "note": "pointType 改进任务可连续多轮：一轮改进结束（报告/落定）后 Lead 检查 KPI 与瓶颈；若 w0 ROI 未达 10% 且未达瓶颈/无阻塞且未达 maxIterationsPerRun，则 Lead 再次启动下一轮改进（重新分析/提案/skeptic/ab-plan/A-B/post_ab），无需等待 Boss 再次催促；仅 KPI 达标、记录瓶颈、需 Boss 裁定、阻塞或达到 maxIterations 时停下并 set-final。"
+      }
+    },
+    "bossRequests": {
+      "enabled": true,
+      "intakeOwner": "loop-lead",
+      "scope": "all_boss_requests",
+      "deliverables": [
+        "lead/boss-request.json",
+        "lead/boss-request.md",
+        "lead/boss-acceptance.md"
+      ],
+      "requiresAcceptanceCriteria": true,
+      "note": "Boss 提出的所有需求由 loop-lead 负责理解/拆解/分工/协调/验收（见 SKILL.md §0.3 与 agent-contracts.md）"
+    },
+    "taskTypes": {
+      "regularStrategyImprovement": {
+        "enabled": true,
+        "id": "regular_strategy_improvement",
+        "name": "常规策略改进闭环",
+        "ownerAgent": "loop-lead",
+        "tracks": [
+          "existing_pointtype_improvement",
+          "golden_dog_recall"
+        ],
+        "note": "Track A/B 常规分析（SKILL §0.1d）"
+      },
+      "bossRequest": {
+        "enabled": true,
+        "id": "boss_request",
+        "name": "Boss 需求承接",
+        "ownerAgent": "loop-lead",
+        "configRef": "team.bossRequests",
+        "note": "见 SKILL §0.3"
+      },
+      "experimentCaseAnalysis": {
+        "enabled": true,
+        "id": "experiment_case_analysis",
+        "name": "实验 Case 分析与解决",
+        "description": "分析实验中的具体 Case（实验+token / signals 页 URL）得到深入问题，区分必须支付的成本与普遍/显著问题，构建解决方案并经 skeptic + 全局五窗 A/B 验证后落地",
+        "ownerAgent": "loop-case-analyst",
+        "coordinatorAgent": "loop-lead",
+        "trigger": [
+          "user_case_url",
+          "user_case_token",
+          "lead_identified_case",
+          "experiment_review"
+        ],
+        "script": "plugins/strategy-loop/scripts/case-inspect.cjs",
+        "flowDoc": "docs/agent-playbooks/flow-experiment-case-analysis.md",
+        "outputs": [
+          "cases/case-<token>.inspect.json",
+          "findings/case-<token>.json",
+          "findings/case-analysis.json",
+          "findings/case-analysis.md"
+        ],
+        "proposalSource": "case_analysis",
+        "track": "experiment_case_analysis",
+        "subflow": "case_analysis",
+        "problemClasses": [
+          "liquidity_drain",
+          "front_heavy_liquidity_small_bundle",
+          "missed_reentry_point",
+          "gate_miss",
+          "trigger_gap",
+          "sell_leg_issue",
+          "execution_issue",
+          "config_policy_issue",
+          "must_pay_cost",
+          "other"
+        ],
+        "mustPayCostRule": "必须支付的成本（单票随机噪声/黑天鹅、正常止损、合理滑点/税、大盘同步下跌、正确拦截/止盈止损的正常样本等）不改，须写 noChangeReasons[] 与理由；只有普遍/显著（同类问题在近窗 w0/w1 优先及全池重复出现，给样本量/占比/影响面）+ 机制可解释 + 火帧可得 + 修补不误伤才立项",
+        "requiresSystemicPrevalence": true,
+        "factorCapabilityAssessment": {
+          "enabled": true,
+          "required": true,
+          "note": "分析 Case 时必须先判断当前因子体系是否有能力描述现象；能则复用现有 FA 键/臂（或现有键原子组合），语义不能表达才发起新因子创建",
+          "decisionEnum": [
+            "reuse_existing",
+            "atomic_gate_with_existing",
+            "new_factor_code"
+          ],
+          "probeCommand": "node -e \"const FA=require('./src/services/FourMemeFactorAggregator');const k=[...new FA({}).getFactorKeys()].sort();console.log(k.length);console.log(k.join('\\n'))\"",
+          "assessmentFields": [
+            "phenomenonKey",
+            "phenomenonDescription",
+            "observableQuantity",
+            "existingCoverage",
+            "decision",
+            "missingSemantics",
+            "rationale",
+            "fireFrameAvailable"
+          ],
+          "newFactorProposalType": "new_factor_code",
+          "newFactorDirection": "new_factor",
+          "newFactorSpecRequiredFields": [
+            "key",
+            "type",
+            "meaning",
+            "formula",
+            "writePoint",
+            "dataSource",
+            "stateRequirements",
+            "liveTwoStageFeeding",
+            "fireFrameAvailable",
+            "backtestParity",
+            "nullSemantics",
+            "existingFactorCoverage",
+            "performance",
+            "tests",
+            "whitelist",
+            "versionBumps",
+            "implementationFiles"
+          ],
+          "landingPolicy": "autoDecision.allowNewFactorCode=false 默认不自动落定：新因子经 skeptic pre_ab + executor 隔离分支实现/零 DB 单测/白名单 + 五窗 A/B + post_ab 后，是否激活/上线仍由 Boss 裁定",
+          "rules": [
+            "先穷尽现有 FA 键集（getFactorKeys）/火帧因子值/现有臂与判据；逐键列出查过但不匹配的键与差异",
+            "能复用或现有键原子组合解决不造新因子；禁止硬凑语义不匹配的旧键",
+            "新买腿因子一律先进 FA；遵守 CLAUDE.md 因子红线（无 Date.now / _buildFactorMap 普通键禁对象展开 / getFactorKeys 自动收键 / FactorBuilder 快照透传与 null 语义 / _test_fourmeme_fa_factors 白名单 / 零 DB 零网络单测）",
+            "新因子必须可事前计算、实盘两阶段喂食 fire 帧可得、回测同源；写清 null/fail 语义与性能",
+            "case-analyst 只发起（规格+候选+消息），代码实现由 loop-ab-executor 在隔离提案分支完成"
+          ]
+        },
+        "requiresSkepticPreAbPostAb": true,
+        "requiresEngineAb": true,
+        "inspectDefaults": {
+          "earlyTicks": 120,
+          "klineMaxBars1m": 360,
+          "klineMaxBars5m": 288,
+          "focusSec": 60,
+          "maxTicks": 200000,
+          "topWallets": 10
+        },
+        "note": "用户 2026-12-21 要求新增任务类型：实验 Case 分析与解决（见 SKILL §0.1f 与 flow-experiment-case-analysis.md）",
+        "requiredAnswers": {
+          "enabled": true,
+          "required": true,
+          "note": "每个 Case 都必须回答两项常见问题（不论用户原问题是什么），结论与证据写入 findings/case-<token>.json 与 case-analysis.md；缺失会被 Lead/skeptic 退回补答",
+          "questions": [
+            {
+              "id": "participationAssessment",
+              "question": "是否应该参与本代币的交易",
+              "tokenNatureEnum": [
+                "liquidity_provided",
+                "organic",
+                "hybrid",
+                "unclear"
+              ],
+              "providerProfileFields": [
+                "capitalStrength",
+                "pumpIntent",
+                "cheatingFlavor"
+              ],
+              "providerProfileEnum": [
+                "strong",
+                "moderate",
+                "weak",
+                "low",
+                "none",
+                "unclear"
+              ],
+              "heatEnum": [
+                "hot",
+                "warm",
+                "cold"
+              ],
+              "verdictEnum": [
+                "participate",
+                "avoid",
+                "conditional"
+              ],
+              "experimentJudgmentEnum": [
+                "right_buy",
+                "wrong_buy",
+                "missed_buy",
+                "right_skip"
+              ],
+              "preference": "倾向参与热门、强庄的代币（成交活跃、资金实力 + 进一步拉盘意向），避免砸盘、冷门的代币（尖刺砸盘/抽干/收割、低活跃低参与）",
+              "requiredFields": [
+                "verdict",
+                "tokenNature",
+                "providerProfile",
+                "heat",
+                "preferenceFit",
+                "experimentAction",
+                "evidence",
+                "counterEvidence",
+                "why"
+              ]
+            },
+            {
+              "id": "pricePointAssessment",
+              "question": "是否有更好的买入点位与卖出点位",
+              "applicableWhen": "participationAssessment.verdict != 'avoid'",
+              "betterEntryFields": [
+                "possible",
+                "current",
+                "observedBetter",
+                "rules",
+                "verdict"
+              ],
+              "betterExitFields": [
+                "possible",
+                "current",
+                "observedBetter",
+                "rules",
+                "verdict"
+              ],
+              "ruleFields": [
+                "ruleId",
+                "ruleStatement",
+                "observableCondition",
+                "fireFrameAvailable",
+                "existingFactorKeys",
+                "estimatedCheaperPct|estimatedHigherPct",
+                "verdict",
+                "rationale"
+              ],
+              "verdictEnum": [
+                "better_rule_found",
+                "no_rule",
+                "needs_more_evidence",
+                "must_pay_cost",
+                "not_applicable"
+              ],
+              "observedBetterRule": "observedBetter 是事后更优价位，只作衡量改善空间的参照，严禁写成规则/条件（不得用买后/卖后信息、不得用观察键）",
+              "rulesMustBeExAnte": true,
+              "newFactorPath": "factorCapabilityAssessments[] -> type:'new_factor_code'"
+            }
+          ]
+        }
+      },
+      "liveSupervision": {
+        "enabled": true,
+        "id": "live_supervision",
+        "name": "实盘监督与损失票闭环",
+        "description": "持续监督当前实盘实验交易数据；发现已平仓损失票立即通知 Case 分析 Agent 与 Team Lead；Case 分析 Agent 完成「找到问题→定性→候选→推动 skeptic/五窗 A/B→最终方案」端到端闭环（必须支付成本则写 noChangeReasons 不改），Lead 向 Boss 汇报最终方案与下一步决策",
+        "ownerAgent": "loop-live-supervisor",
+        "coordinatorAgent": "loop-lead",
+        "analysisAgent": "loop-case-analyst",
+        "script": "plugins/strategy-loop/scripts/live-supervisor.cjs",
+        "flowDoc": "docs/agent-playbooks/flow-live-supervision.md",
+        "trigger": [
+          "continuous",
+          "user_request",
+          "loss_case_alert"
+        ],
+        "outputs": [
+          "supervisor/state.json",
+          "supervisor/latest.json",
+          "supervisor/cases/<caseKey>.json",
+          "supervisor/events.jsonl"
+        ],
+        "lossCaseMessageType": "loss_case_alert",
+        "requiresFullLoop": true,
+        "mustPayCostRule": "必须支付成本（单票噪声/正常止损/滑点税/大盘同跌/正确拦截等）不改，写 noChangeReasons[]；仅普遍/显著+机制可解释+火帧可得+误伤反证齐备才立候选",
+        "bossDecisionRule": "最终上线实盘/落定由 Boss 决策；Lead 必须把最终方案（落定建议/不落/必须支付成本）汇报 Boss 并等待下一步决策",
+        "pollIntervalSec": 1200,
+        "configRef": "team.liveSupervisor"
+      }
+    },
+    "communication": {
+      "enabled": true,
+      "transports": [
+        "native_send_message",
+        "file_bus"
+      ],
+      "busScript": "plugins/strategy-loop/scripts/team-bus.cjs",
+      "dir": "team",
+      "messagesDir": "team/messages",
+      "acksDir": "team/acks",
+      "pollIntervalMs": 500,
+      "waitTimeoutSecDefault": 300,
+      "requireAuditTrail": true,
+      "messageTypes": [
+        "task_assign",
+        "status",
+        "proposal_ready",
+        "proposal_update",
+        "review_request",
+        "review_result",
+        "ab_request",
+        "ab_result",
+        "implement_request",
+        "implement_result",
+        "rework_request",
+        "question",
+        "answer",
+        "blocker",
+        "escalation",
+        "decision",
+        "final_conclusion",
+        "converge",
+        "note",
+        "loss_case_alert"
+      ],
+      "note": "Agent 间交互双通道：同一 Claude Code 会话优先用 ListAgents/SendMessage；跨会话/持久化用 team-bus.cjs 文件总线（所有关键交接同时落 team/messages 可审计）"
+    },
+    "autonomousLoop": {
+      "enabled": true,
+      "loopScript": "plugins/strategy-loop/scripts/team-loop.cjs",
+      "stateFile": "team/loop.json",
+      "leadDrivesAb": true,
+      "allowAgentAbExecution": true,
+      "autoApproveForAb": true,
+      "autoApproveForAbBasis": "user-2026-12-20：提案=待验证设想，A/B 是必经之路，可实现代码并验证；最终上线实盘与否由 Boss 决策",
+      "continueUntilConverged": true,
+      "maxIterationsPerRun": 10,
+      "abRoundsPerRound": {
+        "min": 3,
+        "max": 5
+      },
+      "stopConditions": [
+        "all_proposals_terminal",
+        "bottleneck_recorded",
+        "max_iterations_reached",
+        "final_conclusion_recorded"
+      ],
+      "leadWaitTimeoutSec": 300,
+      "requireFinalConclusion": true,
+      "retainPendingReplies": true
+    },
+    "abExecution": {
+      "ownerAgent": "loop-ab-executor",
+      "runnerAgent": "loop-backtest-runner",
+      "implementInIsolatedWorktree": true,
+      "branchPattern": "loop/<runId>/<proposalId>",
+      "candidateBranchPushForExperiment": true,
+      "mergeToMainBy": "main_session_or_boss",
+      "forbidMainPush": true,
+      "forbidDeployMainPack": true,
+      "forbidLiveOps": true,
+      "resultDir": "ab",
+      "resultMessageTypes": [
+        "implement_result",
+        "ab_result"
+      ],
+      "note": "仅 loop-ab-executor 可创建提案分支、在隔离 worktree 实现并推送提案分支供 182 跑 A/B；不得改 main/合并/部署主包/操作实盘；落定合并与实盘上线仍需 Boss 决策/主会话执行"
+    },
+    "abPlanning": {
+      "enabled": true,
+      "script": "plugins/strategy-loop/scripts/ab-plan.cjs",
+      "outputFile": "ab/plan.json",
+      "markdownFile": "ab/plan.md",
+      "mergeAcrossDisjointTargetTypes": true,
+      "mergeOnlySameChangeType": true,
+      "sameTargetTypeNeverMerge": true,
+      "sharedControl": true,
+      "requirePerPointTypeAttribution": true,
+      "defaultWindows": 5,
+      "redlineSameTypeConflict": "同一 pointType 的多个提案绝不合并到同一处理臂（无法归因）",
+      "note": "Lead 每轮 A/B 前必须用 ab-plan.cjs 规划：跨互斥 pointType 的同改法提案合并为一个组合臂+按 pointType 拆解；同类型提案独立；所有处理臂共享 1 套对照；输出 ab/plan.json 并随 implement_request/ab_request 传给 executor/runner"
+    },
+    "tracks": {
+      "enabled": true,
+      "mode": "parallel_two_tracks",
+      "note": "常规分析任务拆为 Track A 已有 pointType 改进 与 Track B 金狗召回改进；两轨并行，候选统一汇入全局数据改进环节（全信号静态→skeptic→ab-plan→全局五窗 A/B→post_ab→落定）",
+      "existingPointType": {
+        "enabled": true,
+        "name": "已有 pointType 改进",
+        "ownerAgent": "loop-lead",
+        "subflows": [
+          {
+            "id": "tighten",
+            "ownerAgent": "loop-pointtype-analyst",
+            "goal": "全因子过滤扫描：收紧哪些因子/新增哪些条件/收紧阈值/收紧判据可提升效果",
+            "inputs": [
+              "analysis.json",
+              "factorScan.perType",
+              "registry condition/policy"
+            ],
+            "outputs": [
+              "findings/pointtype-<type>.json"
+            ],
+            "candidateDirections": [
+              "add_gate_arm",
+              "tighten_threshold",
+              "criterion_tighten",
+              "new_arm"
+            ],
+            "flowDoc": "docs/agent-playbooks/flow-pointtype-improvement.md"
+          },
+          {
+            "id": "injury_relax",
+            "ownerAgent": "loop-pointtype-injury-analyst",
+            "goal": "逐门/逐因子误伤审计：放宽哪些因子阈值/拆掉哪些门/豁免哪些分支可提升全局效果",
+            "nearWindowPriority": "误伤/放宽/拆门分析同样以近窗为核心：优先释放 w0/w1 被误拦且有正期望的交易机会，必须报告近窗释放信号数/预计成交数增量、近窗 ROI/胜率变化与逐窗释放分布；近窗交易数太少会拖低实盘盈利。",
+            "acceptNearVolumeIncreaseFarSlightDrop": true,
+            "focusMetrics": [
+              "recentReleasedSignals",
+              "recentExpectedTrades",
+              "recentRoiPct",
+              "recentWinRatePct",
+              "recentTradeCountDelta"
+            ],
+            "tradeCountRule": "接受“近窗交易量更大、远窗略折损”的放宽（近窗 ROI/胜率不恶化且远窗过 autoDecision 远窗护栏）；禁止靠过窄门/极端收紧把近窗交易次数压得过低换 ROI；近窗交易次数骤降标 recent_trade_count_collapse",
+            "inputs": [
+              "audit/audit-*.jsonl(.gz)",
+              "registry policy.factorCheckArmActivate/condition",
+              "analysis.json"
+            ],
+            "outputs": [
+              "findings/gate-injury.json",
+              "findings/gate-injury.md",
+              "findings/pointtype-injury-<type>.json"
+            ],
+            "script": "plugins/strategy-loop/scripts/gate-injury-scan.cjs",
+            "candidateDirections": [
+              "loosen_threshold",
+              "remove_gate",
+              "exempt_branch",
+              "relax_criterion"
+            ],
+            "flowDoc": "docs/agent-playbooks/flow-pointtype-improvement.md"
+          }
+        ],
+        "dispatchPolicy": "weakPointTypes / 被点名 / 有候选类型同时派发两个子流程（tighten + injury_relax），缺一不可",
+        "globalValidationRequired": true
+      },
+      "goldenDogRecall": {
+        "enabled": true,
+        "name": "金狗召回改进",
+        "ownerAgent": "loop-golden-dog-analyst",
+        "purpose": [
+          "new_point_type",
+          "remove_or_relax_existing_gates"
+        ],
+        "inputs": [
+          "golden-dog-miss --deep w0/w1",
+          "audit/audit-*.jsonl(.gz)",
+          "golden-block-scan.cjs",
+          "golden-shape-scan.cjs"
+        ],
+        "outputs": [
+          "findings/golden-dog.json",
+          "findings/golden-dog-recall-proposals.json",
+          "review/golden-dog-recall-shapes.md",
+          "review/shape-viability-evidence.md"
+        ],
+        "proposalCategories": [
+          "new_point_type",
+          "existing_gate_remove_or_relax"
+        ],
+        "requiresGlobalValidation": true,
+        "globalValidationPolicy": "金狗只是发现入口；所有候选必须以全局全信号池胜率/收益率为目标进入全局五窗 A/B（含放行带整体/ex-top/逐窗/top5-big/loser 反证），不得只凭金狗子集放行",
+        "flowDoc": "docs/agent-playbooks/flow-golden-dog-recall.md"
+      }
+    },
+    "gateSimplicity": {
+      "enabled": true,
+      "maxConditionsPerArm": 2,
+      "maxIndependentClauses": 1,
+      "allowOrComposite": false,
+      "atomicArmsPreferred": true,
+      "evidenceGateAllowed": true,
+      "legacyCompositeArms": [],
+      "requiredForNewArms": true,
+      "note": "2026-12-21 用户裁定：门控条件必须简单可拆。P-7 mm_early_bad_entry_quality 6-OR 已于 2026-12-21 行为等价拆分为 6 条独立原子臂（mm_early_wave_crowd / mm_early_first_block_pump / mm_early_weak_momentum / mm_early_never_dipped_floor / mm_early_low_block_net_buy / mm_early_holders_crowded），legacyCompositeArms 清空；今后不得新增多条件 OR 复合门。",
+      "guidance": [
+        "one_arm_one_reason",
+        "prefer_atomic_gate_arm",
+        "no_multi_or_composite",
+        "evidence_gate_only_when_same_mechanism",
+        "each_arm_removable_independently"
+      ]
+    }
+  }
+}
