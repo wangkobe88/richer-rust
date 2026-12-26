@@ -179,16 +179,16 @@ fn registry_shapes_and_include_condition() {
     );
     assert_eq!(module_versions_json(), body_json(&r)["data"]);
 
-    // point-types default: 29 types, no condition keys.
+    // point-types default: 14 types, no condition keys.
     let r = b.app.handle(req("GET", "/api/strategy-library/point-types", None));
     let j = body_json(&r);
     assert_eq!(j["data"]["version"], "PT333");
     let types = j["data"]["types"].as_array().expect("types");
-    assert_eq!(types.len(), 29);
-    assert_eq!(types[0]["id"], "downtrend_recovery_reentry");
-    assert_eq!(types[0]["active"], false);
-    assert_eq!(types[28]["id"], "normal");
-    assert_eq!(types[28]["active"], true);
+    assert_eq!(types.len(), 14);
+    assert_eq!(types[0]["id"], "market_maker_rhythm_pit");
+    assert_eq!(types[0]["active"], true);
+    assert_eq!(types[13]["id"], "normal");
+    assert_eq!(types[13]["active"], true);
     for t in types {
         assert_eq!(
             t.as_object().expect("obj").keys().collect::<Vec<_>>(),
@@ -198,7 +198,7 @@ fn registry_shapes_and_include_condition() {
         assert!(t.get("condition").is_none());
     }
     assert!(body_text(&r).starts_with(
-        "{\"success\":true,\"data\":{\"version\":\"PT333\",\"types\":[{\"id\":\"downtrend_recovery_reentry\",\"label\":"
+        "{\"success\":true,\"data\":{\"version\":\"PT333\",\"types\":[{\"id\":\"market_maker_rhythm_pit\",\"label\":"
     ));
 
     // include parsing: condition / x,condition / repeated array / other / empty.
@@ -212,7 +212,7 @@ fn registry_shapes_and_include_condition() {
             "{qs}"
         );
         assert!(types[0]["condition"].is_string(), "{qs}");
-        assert_eq!(types[28]["condition"], Value::Null, "{qs}");
+        assert_eq!(types[13]["condition"], Value::Null, "{qs}");
     }
     for qs in ["include=foo", "include=", "include=Condition", "include=condition%20"] {
         let r = b.app.handle(req("GET", &format!("/api/strategy-library/point-types?{qs}"), None));

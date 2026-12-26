@@ -24,10 +24,10 @@
   },
   "encoding": {
     "codec": "scripts/rust-parity/core-fixture-codec.cjs",
-    "conventions": "NaN/±Infinity/-0→$jsNumber; undefined→$jsUndefined; Set→$jsSet; Map→$jsMap; Error→$jsThrow; 缺失键≠null（域内对象缺键即不出现）"
+    "conventions": "NaN/\u00b1Infinity/-0\u2192$jsNumber; undefined\u2192$jsUndefined; Set\u2192$jsSet; Map\u2192$jsMap; Error\u2192$jsThrow; \u7f3a\u5931\u952e\u2260null\uff08\u57df\u5185\u5bf9\u8c61\u7f3a\u952e\u5373\u4e0d\u51fa\u73b0\uff09"
   },
-  "description": "sellPointType activeById 停用回落/严格 === true/缺键回退/原型继承不生效；policyById star/own/整维覆盖/空；effectiveSellPointTypePolicy 结构与引用身份（jsOnly）；effective*Active 表；effectivePolicyObject B7 spread 全边界（字符串 UTF-16/数字/数组/布尔/带 defaults 键序）",
-  "jsOnlyNote": "effectiveSellPointTypePolicyRefIdentity 断言 JS 指针身份（=== type.policy），Rust 用结构相等与「无覆盖复用注册表 policy」语义实现；标 jsOnly 不参与逐位判分。",
+  "description": "sellPointType activeById \u505c\u7528\u56de\u843d/\u4e25\u683c === true/\u7f3a\u952e\u56de\u9000/\u539f\u578b\u7ee7\u627f\u4e0d\u751f\u6548\uff1bpolicyById star/own/\u6574\u7ef4\u8986\u76d6/\u7a7a\uff1beffectiveSellPointTypePolicy \u7ed3\u6784\u4e0e\u5f15\u7528\u8eab\u4efd\uff08jsOnly\uff09\uff1beffective*Active \u8868\uff1beffectivePolicyObject B7 spread \u5168\u8fb9\u754c\uff08\u5b57\u7b26\u4e32 UTF-16/\u6570\u5b57/\u6570\u7ec4/\u5e03\u5c14/\u5e26 defaults \u952e\u5e8f\uff09",
+  "jsOnlyNote": "effectiveSellPointTypePolicyRefIdentity \u65ad\u8a00 JS \u6307\u9488\u8eab\u4efd\uff08=== type.policy\uff09\uff0cRust \u7528\u7ed3\u6784\u76f8\u7b49\u4e0e\u300c\u65e0\u8986\u76d6\u590d\u7528\u6ce8\u518c\u8868 policy\u300d\u8bed\u4e49\u5b9e\u73b0\uff1b\u6807 jsOnly \u4e0d\u53c2\u4e0e\u9010\u4f4d\u5224\u5206\u3002",
   "expectIds": [
     "sell_override_ultra_false",
     "sell_override_high_false",
@@ -104,7 +104,6 @@
     "sell_effective_active_nonbool",
     "point_effective_active_null",
     "point_effective_active_empty",
-    "point_effective_active_partial",
     "epo_stall_mode_extend",
     "epo_stall_absent",
     "epo_stall_null",
@@ -349,7 +348,7 @@
       "factors": {
         "marketCap": 30
       },
-      "description": "activeById 原型键 ultra_cap:false 不算 own → 回落注册表默认 active → ultra_cap（hasOwnProperty 语义，非 divergence）",
+      "description": "activeById \u539f\u578b\u952e ultra_cap:false \u4e0d\u7b97 own \u2192 \u56de\u843d\u6ce8\u518c\u8868\u9ed8\u8ba4 active \u2192 ultra_cap\uff08hasOwnProperty \u8bed\u4e49\uff0c\u975e divergence\uff09",
       "expectId": "sell_override_proto_inherited_not_own"
     },
     {
@@ -865,15 +864,6 @@
       "expectId": "point_effective_active_empty"
     },
     {
-      "op": "effectivePointTypeActive",
-      "override": {
-        "market_maker_rhythm_pit": false,
-        "famous_holder_cold_pit": true,
-        "normal": 1
-      },
-      "expectId": "point_effective_active_partial"
-    },
-    {
       "op": "effectivePolicyObject",
       "policy": {
         "stallQuietHold": {
@@ -1090,7 +1080,7 @@
     {
       "op": "effectivePolicyObject",
       "policy": {
-        "activityHold": "😀"
+        "activityHold": "\ud83d\ude00"
       },
       "dim": "activityHold",
       "expectId": "epo_emoji_utf16",
@@ -1134,17 +1124,17 @@
   "expect": {
     "sell_override_ultra_false": {
       "type": "high_cap",
-      "label": "高市值（已经大涨）",
+      "label": "\u9ad8\u5e02\u503c\uff08\u5df2\u7ecf\u5927\u6da8\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "13.4 ~ 27 BNB ≈ $10K ~ $20.1K"
+      "note": "13.4 ~ 27 BNB \u2248 $10K ~ $20.1K"
     },
     "sell_override_high_false": {
       "type": "mid_cap",
-      "label": "中等市值（小涨幅）",
+      "label": "\u4e2d\u7b49\u5e02\u503c\uff08\u5c0f\u6da8\u5e45\uff09",
       "policy": {
         "smartHold": "skip",
         "machineHold": "skip"
@@ -1153,11 +1143,11 @@
       "snapshot": {
         "marketCap": 15
       },
-      "note": "8.1 ~ 13.4 BNB ≈ $6K ~ $10K"
+      "note": "8.1 ~ 13.4 BNB \u2248 $6K ~ $10K"
     },
     "sell_override_mid_false": {
       "type": "low_cap",
-      "label": "低市值（尚未脱离地面）",
+      "label": "\u4f4e\u5e02\u503c\uff08\u5c1a\u672a\u8131\u79bb\u5730\u9762\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1167,11 +1157,11 @@
       "snapshot": {
         "marketCap": 9
       },
-      "note": "6 ~ 8.1 BNB ≈ $4.5K ~ $6K"
+      "note": "6 ~ 8.1 BNB \u2248 $4.5K ~ $6K"
     },
     "sell_override_low_false": {
       "type": "normal",
-      "label": "地板市值（接近发行价）",
+      "label": "\u5730\u677f\u5e02\u503c\uff08\u63a5\u8fd1\u53d1\u884c\u4ef7\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1179,103 +1169,103 @@
       },
       "version": "SPT8",
       "snapshot": {},
-      "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
+      "note": "< 6 BNB \u2248 $4.5K \u4ee5\u4e0b\uff08\u6216\u5e02\u503c\u4e0d\u53ef\u5f97\uff09"
     },
     "sell_override_mega_false": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 50
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_loss_false": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_normal_false": null,
     "sell_override_all_false_null": null,
     "sell_override_empty_object_default": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_null_active": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_no_opts_one_arg": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_opts_undefined": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_opts_empty": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_strict_number_1": {
       "type": "high_cap",
-      "label": "高市值（已经大涨）",
+      "label": "\u9ad8\u5e02\u503c\uff08\u5df2\u7ecf\u5927\u6da8\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "13.4 ~ 27 BNB ≈ $10K ~ $20.1K"
+      "note": "13.4 ~ 27 BNB \u2248 $10K ~ $20.1K"
     },
     "sell_override_strict_string_true": {
       "type": "high_cap",
-      "label": "高市值（已经大涨）",
+      "label": "\u9ad8\u5e02\u503c\uff08\u5df2\u7ecf\u5927\u6da8\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "13.4 ~ 27 BNB ≈ $10K ~ $20.1K"
+      "note": "13.4 ~ 27 BNB \u2248 $10K ~ $20.1K"
     },
     "sell_override_strict_low_zero": {
       "type": "normal",
-      "label": "地板市值（接近发行价）",
+      "label": "\u5730\u677f\u5e02\u503c\uff08\u63a5\u8fd1\u53d1\u884c\u4ef7\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1283,12 +1273,12 @@
       },
       "version": "SPT8",
       "snapshot": {},
-      "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
+      "note": "< 6 BNB \u2248 $4.5K \u4ee5\u4e0b\uff08\u6216\u5e02\u503c\u4e0d\u53ef\u5f97\uff09"
     },
     "sell_override_strict_normal_number_1": null,
     "sell_override_strict_normal_true": {
       "type": "normal",
-      "label": "地板市值（接近发行价）",
+      "label": "\u5730\u677f\u5e02\u503c\uff08\u63a5\u8fd1\u53d1\u884c\u4ef7\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1296,21 +1286,21 @@
       },
       "version": "SPT8",
       "snapshot": {},
-      "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
+      "note": "< 6 BNB \u2248 $4.5K \u4ee5\u4e0b\uff08\u6216\u5e02\u503c\u4e0d\u53ef\u5f97\uff09"
     },
     "sell_override_missing_key_fallback_strong_true": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_override_missing_normal_key_fallback_true": {
       "type": "normal",
-      "label": "地板市值（接近发行价）",
+      "label": "\u5730\u677f\u5e02\u503c\uff08\u63a5\u8fd1\u53d1\u884c\u4ef7\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1318,21 +1308,21 @@
       },
       "version": "SPT8",
       "snapshot": {},
-      "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
+      "note": "< 6 BNB \u2248 $4.5K \u4ee5\u4e0b\uff08\u6216\u5e02\u503c\u4e0d\u53ef\u5f97\uff09"
     },
     "sell_override_proto_inherited_not_own": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_star_only": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {
         "famousHold": "skip"
       },
@@ -1340,21 +1330,21 @@
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_own_unrelated": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_star_plus_own": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {
         "famousHold": "skip",
         "machineHold": "skip"
@@ -1363,11 +1353,11 @@
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_mid_own_override": {
       "type": "mid_cap",
-      "label": "中等市值（小涨幅）",
+      "label": "\u4e2d\u7b49\u5e02\u503c\uff08\u5c0f\u6da8\u5e45\uff09",
       "policy": {
         "smartHold": "skip",
         "machineHold": "active",
@@ -1377,11 +1367,11 @@
       "snapshot": {
         "marketCap": 9
       },
-      "note": "8.1 ~ 13.4 BNB ≈ $6K ~ $10K"
+      "note": "8.1 ~ 13.4 BNB \u2248 $6K ~ $10K"
     },
     "sell_policy_mid_object_own": {
       "type": "mid_cap",
-      "label": "中等市值（小涨幅）",
+      "label": "\u4e2d\u7b49\u5e02\u503c\uff08\u5c0f\u6da8\u5e45\uff09",
       "policy": {
         "smartHold": "skip",
         "machineHold": "skip",
@@ -1393,11 +1383,11 @@
       "snapshot": {
         "marketCap": 9
       },
-      "note": "8.1 ~ 13.4 BNB ≈ $6K ~ $10K"
+      "note": "8.1 ~ 13.4 BNB \u2248 $6K ~ $10K"
     },
     "sell_policy_object_whole_override_own": {
       "type": "mid_cap",
-      "label": "中等市值（小涨幅）",
+      "label": "\u4e2d\u7b49\u5e02\u503c\uff08\u5c0f\u6da8\u5e45\uff09",
       "policy": {
         "smartHold": "skip",
         "machineHold": "skip",
@@ -1409,11 +1399,11 @@
       "snapshot": {
         "marketCap": 9
       },
-      "note": "8.1 ~ 13.4 BNB ≈ $6K ~ $10K"
+      "note": "8.1 ~ 13.4 BNB \u2248 $6K ~ $10K"
     },
     "sell_policy_star_object_then_own_scalar": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {
         "stallQuietHold": {
           "mode": "extend"
@@ -1424,31 +1414,31 @@
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_star_null": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_own_null_ultra": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_own_null_with_star": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {
         "famousHold": "skip"
       },
@@ -1456,21 +1446,21 @@
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_policyById_null": {
       "type": "ultra_cap",
-      "label": "超高市值（基本确认金狗）",
+      "label": "\u8d85\u9ad8\u5e02\u503c\uff08\u57fa\u672c\u786e\u8ba4\u91d1\u72d7\uff09",
       "policy": {},
       "version": "SPT8",
       "snapshot": {
         "marketCap": 30
       },
-      "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
+      "note": "27 ~ 40 BNB \u2248 $20.1K ~ $29.8K"
     },
     "sell_policy_low_cap_mid_cap_disable_policy_check": {
       "type": "low_cap",
-      "label": "低市值（尚未脱离地面）",
+      "label": "\u4f4e\u5e02\u503c\uff08\u5c1a\u672a\u8131\u79bb\u5730\u9762\uff09",
       "policy": {
         "famousHold": "skip",
         "smartHold": "skip",
@@ -1483,7 +1473,7 @@
       "snapshot": {
         "marketCap": 7
       },
-      "note": "6 ~ 8.1 BNB ≈ $4.5K ~ $6K"
+      "note": "6 ~ 8.1 BNB \u2248 $4.5K ~ $6K"
     },
     "sell_eff_policy_none_market_maker_loss": {
       "famousHold": "skip",
@@ -1641,97 +1631,36 @@
       "normal": true
     },
     "point_effective_active_null": {
-      "downtrend_recovery_reentry": false,
-      "stall_recovery_reentry": false,
-      "famous_holder_cold_pit": false,
-      "strongbacker_solo_dance": false,
-      "suspected_weak_zhuang": false,
-      "smart_money_trend_climb": false,
-      "steady_trend_climb": false,
       "market_maker_rhythm_pit": true,
-      "market_maker_low_pit": false,
       "mm_early_organic_momentum": true,
       "high_momentum_cool_turnover": true,
       "mm_early_organic_absorption": false,
       "market_maker_regular_pit": true,
-      "mm_early_sellpoint_block": false,
-      "mm_early_sellpoint_famous": false,
-      "mm_early_sellpoint_peakcap": false,
-      "mm_early_sellpoint_effective_buy": false,
       "mm_early_absorption_rebound": false,
       "mm_early_sellpoint": true,
       "mm_early_confirm": true,
-      "late_pit_shakeout_reclaim": false,
       "market_maker_late_pit": true,
-      "unfired_low_activity": false,
       "quiet_hold_low_turnover": true,
       "high_hold_retail": false,
       "epr_absorption": true,
       "early_pullback_hold_refined": true,
-      "early_sell_absorption_rebound": false,
       "normal": true
     },
     "point_effective_active_empty": {
-      "downtrend_recovery_reentry": false,
-      "stall_recovery_reentry": false,
-      "famous_holder_cold_pit": false,
-      "strongbacker_solo_dance": false,
-      "suspected_weak_zhuang": false,
-      "smart_money_trend_climb": false,
-      "steady_trend_climb": false,
       "market_maker_rhythm_pit": true,
-      "market_maker_low_pit": false,
       "mm_early_organic_momentum": true,
       "high_momentum_cool_turnover": true,
       "mm_early_organic_absorption": false,
       "market_maker_regular_pit": true,
-      "mm_early_sellpoint_block": false,
-      "mm_early_sellpoint_famous": false,
-      "mm_early_sellpoint_peakcap": false,
-      "mm_early_sellpoint_effective_buy": false,
       "mm_early_absorption_rebound": false,
       "mm_early_sellpoint": true,
       "mm_early_confirm": true,
-      "late_pit_shakeout_reclaim": false,
       "market_maker_late_pit": true,
-      "unfired_low_activity": false,
       "quiet_hold_low_turnover": true,
       "high_hold_retail": false,
       "epr_absorption": true,
       "early_pullback_hold_refined": true,
-      "early_sell_absorption_rebound": false,
       "normal": true
-    },
-    "point_effective_active_partial": {
-      "downtrend_recovery_reentry": false,
-      "stall_recovery_reentry": false,
-      "famous_holder_cold_pit": true,
-      "strongbacker_solo_dance": false,
-      "suspected_weak_zhuang": false,
-      "smart_money_trend_climb": false,
-      "steady_trend_climb": false,
-      "market_maker_rhythm_pit": false,
-      "market_maker_low_pit": false,
-      "mm_early_organic_momentum": true,
-      "high_momentum_cool_turnover": true,
-      "mm_early_organic_absorption": false,
-      "market_maker_regular_pit": true,
-      "mm_early_sellpoint_block": false,
-      "mm_early_sellpoint_famous": false,
-      "mm_early_sellpoint_peakcap": false,
-      "mm_early_sellpoint_effective_buy": false,
-      "mm_early_absorption_rebound": false,
-      "mm_early_sellpoint": true,
-      "mm_early_confirm": true,
-      "late_pit_shakeout_reclaim": false,
-      "market_maker_late_pit": true,
-      "unfired_low_activity": false,
-      "quiet_hold_low_turnover": true,
-      "high_hold_retail": false,
-      "epr_absorption": true,
-      "early_pullback_hold_refined": true,
-      "early_sell_absorption_rebound": false,
-      "normal": false
     },
     "epo_stall_mode_extend": {
       "lowActBnb30s": 0.49,

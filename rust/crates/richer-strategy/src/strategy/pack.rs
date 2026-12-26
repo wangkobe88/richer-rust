@@ -464,7 +464,7 @@ impl ResolvedStrategyPack {
                             return true;
                         }
                         let key = pt.js_to_string();
-                        !matches!(active.get(&key), Some(JsVal::Bool(false)))
+                        !matches!(active_lookup(active, &key), Some(false))
                     })
                     .collect();
                 JsVal::array(filtered)

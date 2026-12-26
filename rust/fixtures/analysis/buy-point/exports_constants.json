@@ -724,9 +724,9 @@
             "entry_shape": null
           },
           "registryBuyPointPolicyDistribution": {
-            "stuffingOnly": 25,
-            "full": 3,
-            "skip": 1
+            "full": 1,
+            "skip": 1,
+            "stuffingOnly": 12
           }
         }
       }

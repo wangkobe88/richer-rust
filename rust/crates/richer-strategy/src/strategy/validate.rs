@@ -229,7 +229,11 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
                 ));
             } else {
                 let ids = non_normal_point_type_ids();
-                let ok = matches!(&pt, JsVal::String(s) if ids.iter().any(|x| x == s));
+                // 退役 15 个旧 pointType 后：旧包残留绑定按停用腿兼容（与
+                // assert_leg_point_type_bindings 同语义），不再判非法。
+                let ok = matches!(&pt, JsVal::String(s)
+                    if ids.iter().any(|x| x == s)
+                        || super::point_type::is_retired_point_type(s));
                 if !ok {
                     errors.push(format!(
                         "腿[{}] pointType 绑定非法 {}（T242：须为注册表内非 normal 类型 id——{}）",

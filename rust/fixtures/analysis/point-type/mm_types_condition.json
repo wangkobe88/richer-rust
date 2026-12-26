@@ -33,11 +33,7 @@
     "mm_is_type_high_momentum_cool_turnover",
     "mm_is_type_market_maker_regular_pit",
     "mm_is_type_mm_early_confirm",
-    "mm_is_type_mm_early_sellpoint_block",
     "mm_is_type_market_maker_late_pit",
-    "mm_is_type_mm_early_sellpoint_famous",
-    "mm_is_type_mm_early_sellpoint_peakcap",
-    "mm_is_type_mm_early_sellpoint_effective_buy",
     "mm_is_type_mm_early_absorption_rebound",
     "mm_is_type_mm_early_sellpoint",
     "mm_is_type_mm_early_organic_absorption",
@@ -85,28 +81,8 @@
     },
     {
       "op": "isMarketMakerBuyType",
-      "value": "mm_early_sellpoint_block",
-      "expectId": "mm_is_type_mm_early_sellpoint_block"
-    },
-    {
-      "op": "isMarketMakerBuyType",
       "value": "market_maker_late_pit",
       "expectId": "mm_is_type_market_maker_late_pit"
-    },
-    {
-      "op": "isMarketMakerBuyType",
-      "value": "mm_early_sellpoint_famous",
-      "expectId": "mm_is_type_mm_early_sellpoint_famous"
-    },
-    {
-      "op": "isMarketMakerBuyType",
-      "value": "mm_early_sellpoint_peakcap",
-      "expectId": "mm_is_type_mm_early_sellpoint_peakcap"
-    },
-    {
-      "op": "isMarketMakerBuyType",
-      "value": "mm_early_sellpoint_effective_buy",
-      "expectId": "mm_is_type_mm_early_sellpoint_effective_buy"
     },
     {
       "op": "isMarketMakerBuyType",
@@ -231,11 +207,7 @@
     "mm_is_type_high_momentum_cool_turnover": true,
     "mm_is_type_market_maker_regular_pit": true,
     "mm_is_type_mm_early_confirm": true,
-    "mm_is_type_mm_early_sellpoint_block": true,
     "mm_is_type_market_maker_late_pit": true,
-    "mm_is_type_mm_early_sellpoint_famous": true,
-    "mm_is_type_mm_early_sellpoint_peakcap": true,
-    "mm_is_type_mm_early_sellpoint_effective_buy": true,
     "mm_is_type_mm_early_absorption_rebound": true,
     "mm_is_type_mm_early_sellpoint": true,
     "mm_is_type_mm_early_organic_absorption": true,

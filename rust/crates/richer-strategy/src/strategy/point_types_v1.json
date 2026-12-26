@@ -1,164 +1,5 @@
 [
   {
-    "id": "downtrend_recovery_reentry",
-    "active": false,
-    "label": "做市币下跌止损后·涨势恢复回补：做市币被下跌止损清仓后重新走出确认上涨腿",
-    "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND lastExitKind == 'downtrend' AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND riseLegAmplPct >= 5 AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND secSinceLastExit <= 300 AND currentVsLaunchPct <= 100",
-    "policy": {
-      "factorCheckArms": "skip",
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "stall_recovery_reentry",
-    "active": false,
-    "label": "做市币断流后·交易流恢复回补：做市币被断流止损清仓后交易流恢复且恢复是上涨",
-    "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND lastExitKind == 'stall' AND (lastExitWeakZhuang != 1 OR lastExitWeakZhuang IS NULL) AND anchorTickIsBuy == 1 AND anchor15sMaxBuyBnb >= 0.05 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND riseLegAmplPct >= 5 AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND secSinceLastExit <= 300",
-    "policy": {
-      "factorCheckArms": "skip",
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "famous_holder_cold_pit",
-    "active": false,
-    "label": "Famous入场-大户在场-长时间冷寂-有买入的低价坑-二波潜力币",
-    "condition": "tokenAgeSec >= 160 AND buyVolumeBnb >= 4 AND buyVolumeBnb <= 15 AND (currentVsLaunchPct <= 28.5 OR earlyReturn < 15) AND currentVsLaunchPct <= 33.5 AND athVsLaunchPct >= 40 AND athVsLaunchPct <= 100 AND mcapFromPeakPct <= 50 AND bigBuyersCount >= 3 AND bigBuyersHeldDust >= 3 AND famousCopyWalletCircPct >= 5 AND famousParticipantWallets >= 2 AND actTotalBnb15s <= 0.4 AND actTotalBnb30s <= 0.4 AND actTotalBnb60s <= 0.5 AND actTotalBnb90s <= 1.0 AND actTotalBnb60Ex15Buy <= 0.15 AND actTotalBnb90Ex60Buy <= 0.12 AND famousFollowSlotMaxWallets <= 8 AND notoriousWalletCircPct <= 30 AND maxTickGapSec >= 300 AND (anchorTickIsBuy == 1 OR anchor15sMaxBuyBnb >= 0.03)",
-    "policy": {
-      "factorCheckArmExempt": [
-        "act_low",
-        "holder_trend_loss",
-        "arb_bot_holdings"
-      ],
-      "factorCheckArmActivate": [
-        "prior_buyers_gone"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "g23NoSlowGrind",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "strongbacker_solo_dance",
-    "active": false,
-    "label": "一个钱包的独舞：独自持大仓不全卖出的强庄爆拉币",
-    "condition": "quietSpanMs >= 60000 AND quietSurgeBuyBnb >= 0.4 AND quietSurgeSec <= 30 AND quietExitVsLaunchPct >= 0 AND quietExitVsLaunchPct <= 28.5 AND currentVsLaunchPct > 0 AND currentVsLaunchPct <= 28.5 AND quietExitBigBuyers == 1 AND quietExitLatchHoldPct > 0 AND quietExitEndWithSell == 1 AND actTotalBnb60Ex15 <= 0.05 AND quietExitOthersBuyBnb <= 0.3 AND quietSurgeSellBnb <= 0.05 AND actTotalBnb >= 0.1 AND tokenAgeSec >= 15 AND launchBundleClusterSize < 10 AND launchSellBundleClusterSize < 10 AND (launchBuyBundleWaves < 2 OR launchBuyBundleDominancePct < 30) AND cheatCrewBuyBnb == 0",
-    "policy": {
-      "actFront": "pass",
-      "cheatCheck": "g23NoE",
-      "factorCheckArmExempt": [
-        "fam_holding_thin",
-        "oversell_residual"
-      ]
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "suspected_weak_zhuang",
-    "active": false,
-    "label": "疑似弱庄币",
-    "condition": "tokenAgeSec >= 60 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 60 AND priceMa60SlopePct >= 5 AND priceMa60SlopePct <= 60 AND actTotalBnb30s <= 1.9 AND athVsFloorPct < 150 AND actTotalBnb >= 0.1 AND tokenAgeSec >= 15 AND chg10Pct >= 0 AND chg30Pct >= 0 AND anchorTickIsBuy == 1 AND (mcapFromPeakPct <= 30 OR launchMinVsFloorPct < 0) AND (lifetimeBuyVolumeBnb <= 12 OR launchMinVsFloorPct < 0) AND (sinceLastFamousBigBuySec > 60 OR sinceLastFamousBigBuySec IS NULL) AND (quietSpanMs >= 120000 OR actTotalBnb300s >= 0.5) AND (tokenAgeSec <= 1200 OR quietSpanMs < 300000 OR maxBlockBuyCircPct < 20) AND (tradesRouterPct < 90 OR chg10Pct >= 3 OR chg30Pct >= 3) AND freshWalletHoldPct < 80 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND (famousFollowSlotMaxWallets <= 8 OR launchMinVsFloorPct < -10) AND (gmgnRouterBuySharePct < 100 OR gmgnRouterBuySharePct IS NULL) AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND launchPullbackN == 0 AND lifetimeBuyVolumeBnb < 1.49 AND (tradedBlkConcPct < 30 OR tradedBlkConcPct IS NULL)",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [
-        "wash_wallet_cluster",
-        "fam_holding_thin",
-        "fam_holding_dumping",
-        "holder_trend_loss",
-        "split_buy_mid",
-        "gap_split_shape",
-        "late_reheat",
-        "crowd_buy_in",
-        "rise_leg_too_short",
-        "rise_leg_start_high",
-        "tiny_buy_crowd",
-        "dust_padded_crowd",
-        "launch_bundle_dom",
-        "dev_unwound",
-        "mm_holder_stall"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "smart_money_trend_climb",
-    "active": false,
-    "label": "聪明钱已买入-趋势成形-中低速持续拉盘-低位域入场-持续上涨币",
-    "condition": "tokenAgeSec >= 60 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 60 AND priceMa60SlopePct >= 5 AND priceMa60SlopePct <= 60 AND actTotalBnb30s <= 1.9 AND athVsFloorPct < 150 AND actTotalBnb >= 0.1 AND tokenAgeSec >= 15 AND chg10Pct >= 0 AND chg30Pct >= 0 AND anchorTickIsBuy == 1 AND (mcapFromPeakPct <= 30 OR launchMinVsFloorPct < 0) AND (lifetimeBuyVolumeBnb <= 12 OR launchMinVsFloorPct < 0) AND (sinceLastFamousBigBuySec > 60 OR sinceLastFamousBigBuySec IS NULL) AND (quietSpanMs >= 120000 OR actTotalBnb300s >= 0.5) AND (tokenAgeSec <= 1200 OR quietSpanMs < 300000 OR maxBlockBuyCircPct < 20) AND (tradesRouterPct < 90 OR chg10Pct >= 3 OR chg30Pct >= 3) AND freshWalletHoldPct < 80 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND (famousFollowSlotMaxWallets <= 8 OR launchMinVsFloorPct < -10) AND (gmgnRouterBuySharePct < 100 OR gmgnRouterBuySharePct IS NULL) AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND smartLifetimeBuyN >= 1",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [
-        "wash_wallet_cluster",
-        "fam_holding_thin",
-        "fam_holding_dumping",
-        "holder_trend_loss",
-        "split_buy_mid",
-        "gap_split_shape",
-        "late_reheat",
-        "crowd_buy_in",
-        "rise_leg_too_short",
-        "rise_leg_start_high",
-        "tiny_buy_crowd",
-        "dust_padded_crowd",
-        "launch_bundle_dom",
-        "dev_unwound",
-        "mm_holder_stall"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
-    "id": "steady_trend_climb",
-    "active": false,
-    "label": "趋势成形-中低速持续拉盘-低位域入场-持续上涨币",
-    "condition": "tokenAgeSec >= 60 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 60 AND priceMa60SlopePct >= 5 AND priceMa60SlopePct <= 60 AND actTotalBnb30s <= 1.9 AND athVsFloorPct < 150 AND actTotalBnb >= 0.1 AND tokenAgeSec >= 15 AND chg10Pct >= 0 AND chg30Pct >= 0 AND anchorTickIsBuy == 1 AND (mcapFromPeakPct <= 30 OR launchMinVsFloorPct < 0) AND (lifetimeBuyVolumeBnb <= 12 OR launchMinVsFloorPct < 0) AND (sinceLastFamousBigBuySec > 60 OR sinceLastFamousBigBuySec IS NULL) AND (quietSpanMs >= 120000 OR actTotalBnb300s >= 0.5) AND (tokenAgeSec <= 1200 OR quietSpanMs < 300000 OR maxBlockBuyCircPct < 20) AND (tradesRouterPct < 90 OR chg10Pct >= 3 OR chg30Pct >= 3) AND freshWalletHoldPct < 80 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND (famousFollowSlotMaxWallets <= 8 OR launchMinVsFloorPct < -10) AND (gmgnRouterBuySharePct < 100 OR gmgnRouterBuySharePct IS NULL) AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL)",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [
-        "wash_wallet_cluster",
-        "fam_holding_thin",
-        "fam_holding_dumping",
-        "holder_trend_loss",
-        "split_buy_mid",
-        "gap_split_shape",
-        "late_reheat",
-        "crowd_buy_in",
-        "rise_leg_too_short",
-        "rise_leg_start_high",
-        "tiny_buy_crowd",
-        "dust_padded_crowd",
-        "launch_bundle_dom",
-        "dev_unwound",
-        "mm_holder_stall",
-        "market_newborn_hot"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
     "id": "market_maker_rhythm_pit",
     "active": true,
     "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
@@ -179,28 +20,6 @@
     },
     "premise": null,
     "conditionV2": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))"
-  },
-  {
-    "id": "market_maker_low_pit",
-    "active": false,
-    "label": "低位做市币-每块有交易-多块捆绑-庄偏弱-性价比",
-    "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 8 AND minMaxBlockSpan >= 8 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 100 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [
-        "mm_micro_bundle_streak",
-        "mm_first_block_small_bundle",
-        "mm_uniform_buy_amount",
-        "mm_dev_partial_sell",
-        "mm_thin_main_blocks",
-        "mm_small_bundle_share_high"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
   },
   {
     "id": "mm_early_organic_momentum",
@@ -336,86 +155,6 @@
     "conditionV2": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
   },
   {
-    "id": "mm_early_sellpoint_block",
-    "active": false,
-    "label": "做市币-早买·健康卖点回踩：早买底形 + 略大下跌卖块完成后入场（买在卖点而非买点）",
-    "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": {
-      "confirmType": "market_maker_regular_pit",
-      "timeoutSec": 3,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "conditionV2": null
-  },
-  {
-    "id": "mm_early_sellpoint_famous",
-    "active": false,
-    "label": "做市币-早买·健康卖点回踩（混合卖主块）+ famous近期派发过滤（recentFamousSellBnb<=0.795）",
-    "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND recentFamousSellBnb <= 0.795",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": {
-      "confirmType": "market_maker_regular_pit",
-      "timeoutSec": 3,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "conditionV2": null
-  },
-  {
-    "id": "mm_early_sellpoint_peakcap",
-    "active": false,
-    "label": "做市币-早买·健康卖点回踩（混合卖主块）+ 异常最高市值上限（peakMcapBnb<=50）",
-    "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": {
-      "confirmType": "market_maker_regular_pit",
-      "timeoutSec": 3,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "conditionV2": null
-  },
-  {
-    "id": "mm_early_sellpoint_effective_buy",
-    "active": false,
-    "label": "做市币-早买·健康卖点回踩（混合卖主块）+ 有效买入下限（curBlockBuyBnb>=0.05）",
-    "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND curBlockBuyBnb >= 0.05",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": {
-      "confirmType": "market_maker_regular_pit",
-      "timeoutSec": 3,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "conditionV2": null
-  },
-  {
     "id": "mm_early_absorption_rebound",
     "active": false,
     "label": "做市币-早买·持续卖出后承接反弹再买入（早形14子句+承接6子句；做市早期延伸）",
@@ -515,28 +254,6 @@
     "conditionV2": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
   },
   {
-    "id": "late_pit_shakeout_reclaim",
-    "active": false,
-    "label": "做市币-后段做市-波段坑位反弹：做市结构核心 + 急跌坑底反弹确认",
-    "condition": "tokenAgeSec >= 90 AND tokenAgeSec < 420 AND sinceFirstTradeSec >= 120 AND lifetimeTradeVolumeBnb >= 8 AND sinceLaunchTrades >= 80 AND actTotalBnb >= 1.4 AND actTotalBnb60s >= 4 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND athVsLaunchPct <= 500 AND currentVsLaunchPct <= 300 AND dipActive == 1 AND dipTriggerDropPct >= -15 AND dipTriggerDropPct <= -12 AND dipReboundPct >= 5",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [
-        "mm_exact_roundtrip",
-        "mm_micro_bundle_streak",
-        "mm_uniform_buy_amount",
-        "mm_dev_partial_sell",
-        "mm_recent_block_rise",
-        "mm_top2_bundle_hold_low"
-      ],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
-  },
-  {
     "id": "market_maker_late_pit",
     "active": true,
     "label": "做市币-后段做市-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
@@ -561,24 +278,6 @@
     },
     "premise": null,
     "conditionV2": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
-  },
-  {
-    "id": "unfired_low_activity",
-    "active": false,
-    "label": "尚未过火的低活跃度票：成交稀疏、发行以来从未大涨（也非 burst 涌入）",
-    "condition": "(actTotalBnb30s < 0.49 OR actTraders < 2) AND (burstStallMs < 30000 OR burstStallMs IS NULL OR burstWaveSec > 30 OR burstWaveSec IS NULL OR burstWaveBuyBnb < 0.29 OR burstWaveBuyBnb IS NULL OR burstWaveBuyN < 3 OR burstWaveBuyN IS NULL OR burstWaveSellBnb >= 0.049 OR burstWaveSellBnb IS NULL) AND athVsLaunchPct < 80 AND tradeCount <= 35",
-    "policy": {
-      "factorCheckArmExempt": [
-        "act_low"
-      ],
-      "factorCheckArmActivate": [
-        "crowd_buy_in",
-        "rise_leg_absent",
-        "spike_end_entry"
-      ]
-    },
-    "premise": null,
-    "conditionV2": null
   },
   {
     "id": "quiet_hold_low_turnover",
@@ -673,21 +372,6 @@
     },
     "premise": null,
     "conditionV2": "tokenType == \"pullback_hold\" AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
-  },
-  {
-    "id": "early_sell_absorption_rebound",
-    "active": false,
-    "label": "持续卖出后承接反弹再买入：连续卖主块后回弹买主块（早期非做市）",
-    "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND firstBlockBuySupplyPct < 25 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5",
-    "policy": {
-      "factorCheckArms": "skip",
-      "factorCheckArmActivate": [],
-      "actFront": "pass",
-      "cheatCheck": "skip",
-      "buyPoint": "stuffingOnly"
-    },
-    "premise": null,
-    "conditionV2": null
   },
   {
     "id": "normal",

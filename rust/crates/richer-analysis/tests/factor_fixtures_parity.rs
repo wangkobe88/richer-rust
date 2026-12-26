@@ -158,7 +158,7 @@ fn m3_factor_checks_fixtures_parity() {
         ("responders.json", 226, 0),
         ("gate_layer.json", 244, 0),
         ("module_registry.json", 45, 0),
-        ("policy_activation_table.json", 90, 0),
+        ("policy_activation_table.json", 45, 0),
         ("js_num_and_strings.json", 60, 1),
     ];
     let mut total_run = 0;
@@ -184,9 +184,10 @@ fn m3_factor_checks_fixtures_parity() {
         "M3 FACTOR-CHECKS FIXTURES TOTAL: run={} passed={} failed={} skipped_jsOnly={} ids={:?}",
         total_run, total_passed, total_failed, total_skipped, skipped_ids
     );
-    assert_eq!(total_run, 1946, "expected 1946 non-jsOnly ops");
+    assert_eq!(total_run, 1901, "expected 1901 non-jsOnly ops");
     assert_eq!(total_skipped, 1, "expected exactly 1 jsOnly op (declared)");
     assert_eq!(skipped_ids, vec!["bad_row_big_buyer_dumping_string_lastSellSec".to_string()]);
-    assert_eq!(total_passed, 1946);
+    assert_eq!(total_passed, 1901);
     assert_eq!(total_failed, 0, "fixture parity failures: {}", total_failed);
 }
+

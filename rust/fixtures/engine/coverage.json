@@ -1,19 +1,10 @@
 {
   "pointTypes": {
-    "downtrend_recovery_reentry": [
-      "eng-pt-downtrend_recovery_reentry-001"
-    ],
     "early_pullback_hold_refined": [
       "eng-pt-early_pullback_hold_refined-001"
     ],
-    "early_sell_absorption_rebound": [
-      "eng-pt-early_sell_absorption_rebound-001"
-    ],
     "epr_absorption": [
       "eng-pt-epr_absorption-001"
-    ],
-    "famous_holder_cold_pit": [
-      "eng-pt-famous_holder_cold_pit-001"
     ],
     "high_hold_retail": [
       "eng-pt-high_hold_retail-001"
@@ -21,14 +12,8 @@
     "high_momentum_cool_turnover": [
       "eng-pt-high_momentum_cool_turnover-001"
     ],
-    "late_pit_shakeout_reclaim": [
-      "eng-pt-late_pit_shakeout_reclaim-001"
-    ],
     "market_maker_late_pit": [
       "eng-pt-market_maker_late_pit-001"
-    ],
-    "market_maker_low_pit": [
-      "eng-pt-market_maker_low_pit-001"
     ],
     "market_maker_regular_pit": [
       "eng-pt-market_maker_regular_pit-001"
@@ -51,41 +36,11 @@
     "mm_early_sellpoint": [
       "eng-pt-mm_early_sellpoint-001"
     ],
-    "mm_early_sellpoint_block": [
-      "eng-pt-mm_early_sellpoint_block-001"
-    ],
-    "mm_early_sellpoint_effective_buy": [
-      "eng-pt-mm_early_sellpoint_effective_buy-001"
-    ],
-    "mm_early_sellpoint_famous": [
-      "eng-pt-mm_early_sellpoint_famous-001"
-    ],
-    "mm_early_sellpoint_peakcap": [
-      "eng-pt-mm_early_sellpoint_peakcap-001"
-    ],
     "normal": [
       "eng-pt-normal-001"
     ],
     "quiet_hold_low_turnover": [
       "eng-pt-quiet_hold_low_turnover-001"
-    ],
-    "smart_money_trend_climb": [
-      "eng-pt-smart_money_trend_climb-001"
-    ],
-    "stall_recovery_reentry": [
-      "eng-pt-stall_recovery_reentry-001"
-    ],
-    "steady_trend_climb": [
-      "eng-pt-steady_trend_climb-001"
-    ],
-    "strongbacker_solo_dance": [
-      "eng-pt-strongbacker_solo_dance-001"
-    ],
-    "suspected_weak_zhuang": [
-      "eng-pt-suspected_weak_zhuang-001"
-    ],
-    "unfired_low_activity": [
-      "eng-pt-unfired_low_activity-001"
     ]
   },
   "sellPointTypes": {

@@ -187,7 +187,7 @@ fn m2_t9_index_schema_and_parent_registration() {
     let idx: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("index.json")).unwrap()).unwrap();
     assert_eq!(idx["slice"], "M2-T9");
     let entries = idx["fixtures"].as_array().unwrap();
-    assert_eq!(entries.len(), 165, "expected 165 M2-T9 fixtures (7 T9 base + 158 independent coverage)");
+    assert_eq!(entries.len(), 150, "expected 150 M2-T9 fixtures (165 − 15 退役 pointType 夹具)");
     let mut seen = HashSet::new();
     for e in entries {
         let id = e["id"].as_str().unwrap();
@@ -249,7 +249,7 @@ fn m2_t9_coverage_report_is_consistent_and_honest() {
         .join("../../../docs/rust-migration/gates/m2-coverage-report.json");
     let report: Value = serde_json::from_str(&fs_read(&p)).unwrap();
     assert_eq!(report["generator"], "scripts/rust-parity/check-m2-coverage.cjs");
-    assert_eq!(report["expectedCounts"]["pointTypes"], 29);
+    assert_eq!(report["expectedCounts"]["pointTypes"], 14);
     assert_eq!(report["expectedCounts"]["sellPointTypes"], 7);
     assert_eq!(report["expectedCounts"]["gateArms"], 119);
     assert_eq!(report["expectedCounts"]["factorKeys"], 490);
@@ -257,8 +257,8 @@ fn m2_t9_coverage_report_is_consistent_and_honest() {
     // Parent backtest fixture-index grew from 172 to 187 rows (T5/T6/T7 row
     // fixtures + TPA active oracle); the regenerated report records 187 total
     // with the same 165 M2-T9 independent fixtures.
-    assert_eq!(mc["count"], 187);
-    assert_eq!(mc["m2T9Count"], 165);
+    assert_eq!(mc["count"], 172);
+    assert_eq!(mc["m2T9Count"], 150);
     let bc = &report["backtestCoverage"];
     for key in ["m2T9Independent", "m2BacktestAll", "indirectM1M3M5", "union"] {
         assert!(bc.get(key).is_some(), "missing coverage block {key}");
@@ -286,11 +286,11 @@ fn m2_t9_coverage_report_is_consistent_and_honest() {
         // Independent coverage must actually be 0 missing on all four dimensions.
         assert_eq!(bc["m2T9Independent"]["missingTotal"], 0);
         let indep = &bc["m2T9Independent"];
-        assert_eq!(indep["coveredCounts"]["pointTypes"], 29);
+        assert_eq!(indep["coveredCounts"]["pointTypes"], 14);
         assert_eq!(indep["coveredCounts"]["sellPointTypes"], 7);
         assert_eq!(indep["coveredCounts"]["gateArms"], 119);
         assert_eq!(indep["coveredCounts"]["factorKeys"], 490);
-        assert_eq!(indep["kindBreakdown"]["pointTypeFixtures"], 29);
+        assert_eq!(indep["kindBreakdown"]["pointTypeFixtures"], 14);
         assert_eq!(indep["kindBreakdown"]["sellPointTypeFixtures"], 8);
         assert_eq!(indep["kindBreakdown"]["gateArmFixtures"], 119);
         assert_eq!(indep["kindBreakdown"]["factorKeyFixtures"], 2);
@@ -1450,7 +1450,7 @@ fn ordered_map_to_js(m: &OrderedMap) -> JsVal {
 #[test]
 fn m2_t9_independent_point_types_replay() {
     let files = fixture_file_names("bt-pt-");
-    assert_eq!(files.len(), 29, "expected 29 bt-pt fixtures, got {:?}", files);
+    assert_eq!(files.len(), 14, "expected 14 bt-pt fixtures, got {:?}", files);
     let mut covered = HashSet::new();
     for f in &files {
         let fx = load_fixture(f);
@@ -1499,7 +1499,7 @@ fn m2_t9_independent_point_types_replay() {
         assert!(saw_miss, "{id}: no negative case");
         covered.insert(expected_type.to_string());
     }
-    assert_eq!(covered.len(), 29, "all 29 point types must be covered");
+    assert_eq!(covered.len(), 14, "all 14 current point types must be covered");
 }
 
 // ── gate layer arm seam ──

@@ -177,7 +177,31 @@ fn parse_registry() -> Vec<PointTypeEntry> {
     }
 }
 
-/// Embedded PT333 registry (29 entries, registry order, `normal` last).
+/// 2026-12-25 退役的旧 pointType：已从现行注册表删除；旧策略包/旧配置残留这些 id 时
+/// 一律按「停用/不分类」处理（不阻断旧包加载、不组装对应专属腿、不出现在选择器/API）。
+pub const RETIRED_POINT_TYPE_IDS: &[&str] = &[
+    "downtrend_recovery_reentry",
+    "stall_recovery_reentry",
+    "strongbacker_solo_dance",
+    "suspected_weak_zhuang",
+    "smart_money_trend_climb",
+    "steady_trend_climb",
+    "famous_holder_cold_pit",
+    "unfired_low_activity",
+    "market_maker_low_pit",
+    "late_pit_shakeout_reclaim",
+    "mm_early_sellpoint_block",
+    "mm_early_sellpoint_famous",
+    "mm_early_sellpoint_peakcap",
+    "mm_early_sellpoint_effective_buy",
+    "early_sell_absorption_rebound",
+];
+
+pub fn is_retired_point_type(id: &str) -> bool {
+    RETIRED_POINT_TYPE_IDS.contains(&id)
+}
+
+/// Embedded PT333 registry (14 entries, registry order, `normal` last).
 pub fn point_types() -> &'static [PointTypeEntry] {
     static REGISTRY: OnceLock<Vec<PointTypeEntry>> = OnceLock::new();
     REGISTRY.get_or_init(parse_registry).as_slice()
@@ -192,7 +216,7 @@ pub fn point_type_ids_for(registry: &[PointTypeEntry]) -> Vec<String> {
     registry.iter().map(|t| t.id.clone()).collect()
 }
 
-/// `POINT_TYPES.filter(t => t.id !== 'normal').map(t => t.id)` — 28 ids (validateLegs message).
+/// `POINT_TYPES.filter(t => t.id !== 'normal').map(t => t.id)` — 13 ids (validateLegs message).
 pub fn non_normal_point_type_ids() -> Vec<String> {
     point_types()
         .iter()
@@ -383,6 +407,10 @@ pub fn resolve_point_type_card_quota_for(
     }
     let mut out = OrderedMap::new();
     for id in ids {
+        // 退役类型残留键直接忽略（旧实验配置兼容）
+        if is_retired_point_type(&id) {
+            continue;
+        }
         if !known.iter().any(|k| k == &id) {
             return Err(format!(
                 "[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"{}\"（可用：{}）",
@@ -448,6 +476,10 @@ pub fn resolve_point_type_override_for(
         );
     }
     for id in &ids {
+        // 退役类型残留键直接忽略（旧实验配置兼容）
+        if is_retired_point_type(id) {
+            continue;
+        }
         if !known.iter().any(|k| k == id) {
             return Err(format!(
                 "[pointType] 实验 config.pointTypes.active 未知类型 \"{}\"（可用：{}）",
@@ -474,6 +506,9 @@ pub fn resolve_point_type_override_for(
     resolve_point_type_card_quota_for(cfg_point_types, known)?;
     let mut out = OrderedMap::new();
     for id in ids {
+        if is_retired_point_type(&id) {
+            continue;
+        }
         let v = active.prop(&id);
         out.insert(id, v);
     }
@@ -502,6 +537,9 @@ pub fn effective_point_type_active_for(
 }
 
 pub fn active_lookup(active_by_id: &OrderedMap, id: &str) -> Option<bool> {
+    if is_retired_point_type(id) {
+        return Some(false);
+    }
     active_by_id.get(id).map(|v| matches!(v, JsVal::Bool(true)))
 }
 
@@ -544,7 +582,12 @@ pub fn assert_leg_point_type_bindings_for(
             continue;
         }
         let id_ok = match &id_val {
-            JsVal::String(s) if s != "normal" && known.iter().any(|k| k == s) => true,
+            JsVal::String(s)
+                if s != "normal"
+                    && (known.iter().any(|k| k == s) || is_retired_point_type(s)) =>
+            {
+                true
+            }
             _ => false,
         };
         if !id_ok {
@@ -783,6 +826,9 @@ pub fn resolve_premise_leg_ids(
             None => return false,
         };
         let key = pt.js_to_string();
+        if is_retired_point_type(&key) {
+            return true;
+        }
         if !active.contains_key(&key) {
             return false;
         }

@@ -60,7 +60,7 @@ fn m5_t9_engine_coverage_diff_zero_and_registry_consistent() {
         .iter()
         .filter_map(|x| x.as_str().map(|s| s.to_string()))
         .collect();
-    assert_eq!(pts.len(), 29, "pointTypes universe");
+    assert_eq!(pts.len(), 14, "pointTypes universe");
     assert_eq!(spts.len(), 7, "sellPointTypes universe");
     assert_eq!(arms.len(), 119, "gateArms universe");
     assert_eq!(keys.len(), 490, "factorKeys universe");
@@ -144,7 +144,7 @@ fn m5_t9_engine_coverage_diff_zero_and_registry_consistent() {
         );
     }
     // Fixture family counts: 29 pt + 7 spt + 119 arms + 1 key fixture (+ gate0/module/scenarios).
-    assert_eq!(kinds.get("point_type_classify").copied().unwrap_or(0), 29);
+    assert_eq!(kinds.get("point_type_classify").copied().unwrap_or(0), 14);
     assert_eq!(kinds.get("sell_point_type_classify").copied().unwrap_or(0), 7);
     assert_eq!(kinds.get("arm_evaluate").copied().unwrap_or(0), 119);
     assert_eq!(kinds.get("gate0").copied().unwrap_or(0), 17, "gate0 fixtures present (2 original + 5 M2 + 10 E2/E2b/E5-E11)");
@@ -345,11 +345,11 @@ fn m5_t9_recorder_and_coverage_scripts_contract() {
     // Report exists and records the three version families PTS/SPT/FP plus arms/keys.
     let report = read_json("docs/rust-migration/gates/m5-coverage-report.json");
     assert_eq!(report["pass"], true);
-    assert_eq!(report["expectedCounts"]["pointTypes"], 29);
+    assert_eq!(report["expectedCounts"]["pointTypes"], 14);
     assert_eq!(report["expectedCounts"]["sellPointTypes"], 7);
     assert_eq!(report["expectedCounts"]["gateArms"], 119);
     assert_eq!(report["expectedCounts"]["factorKeys"], 490);
-    assert_eq!(report["engineFixtures"]["indexCount"], 207);
+    assert_eq!(report["engineFixtures"]["indexCount"], 192);
     assert_eq!(report["registryCrossCheck"]["versions"]["POINT_TYPE_VERSION"]["registry"], "PT333");
     assert_eq!(report["registryCrossCheck"]["versions"]["SELL_POINT_TYPE_VERSION"]["registry"], "SPT8");
     assert_eq!(report["registryCrossCheck"]["versions"]["FACTOR_PREBUY_VERSION"]["registry"], "FP183");

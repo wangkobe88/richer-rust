@@ -3026,7 +3026,7 @@ fn fixture_index_hashes_schema_and_coverage_are_consistent() {
                 assert!(universe.contains(&item), "coverage.{sec} unknown item {item}");
             }
         }
-        assert_eq!(pts.len(), 29);
+        assert_eq!(pts.len(), 14);
         assert_eq!(spts.len(), 7);
         assert_eq!(arms.len(), 119);
         assert_eq!(keys.len(), 490);

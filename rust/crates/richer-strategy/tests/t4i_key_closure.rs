@@ -248,7 +248,7 @@ fn t4i_condition_key_closure_149_and_pack_85_53() {
         .all(|k| fast.contains(*k) && all_keys.contains(*k)));
 
     let conds = baseline_conditions();
-    assert_eq!(conds.len(), 122, "baseline condition count");
+    assert_eq!(conds.len(), 96, "baseline condition count");
     let mut union: BTreeSet<String> = BTreeSet::new();
     for c in &conds {
         let ks = collect_keys(c);
@@ -259,10 +259,10 @@ fn t4i_condition_key_closure_149_and_pack_85_53() {
     let missing: Vec<&String> = union.iter().filter(|k| !all_keys.contains(*k)).collect();
     assert!(
         missing.is_empty(),
-        "149-closure missing keys from 490: {:?}",
+        "112-closure missing keys from 490: {:?}",
         missing
     );
-    assert_eq!(union.len(), 149, "unique condition-referenced keys");
+    assert_eq!(union.len(), 112, "unique condition-referenced keys");
 
     // Main pack trigger keys: 85 ∪; ∩ cheap = 53; all ⊆ fast.
     let pack = read_json("rust/fixtures/strategy/engine/pack-v185-load.json");

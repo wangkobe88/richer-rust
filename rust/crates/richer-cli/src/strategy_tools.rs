@@ -690,6 +690,47 @@ pub fn deploy_pack(args: &[String], env: &mut StrategyToolEnv) -> i32 {
     }
 }
 
+/// 过滤绑定退役 pointType 的买腿（旧包清理：退役绑定按停用腿处理，新部署包不再携带）。
+fn filter_retired_buy_legs(definition: &JsVal) -> (JsVal, Vec<String>) {
+    let mut removed: Vec<String> = Vec::new();
+    let JsVal::Object(entries) = definition else {
+        return (definition.clone(), removed);
+    };
+    let mut out_entries: Vec<(String, JsVal)> = Vec::with_capacity(entries.len());
+    for (k, v) in entries.iter() {
+        if k != "buyLegs" {
+            out_entries.push((k.clone(), v.clone()));
+            continue;
+        }
+        let JsVal::Array(legs) = v else {
+            out_entries.push((k.clone(), v.clone()));
+            continue;
+        };
+        let mut kept: Vec<JsVal> = Vec::with_capacity(legs.len());
+        for l in legs.iter() {
+            let pt = prop(l, "pointType");
+            let pt_s = match &pt {
+                JsVal::String(s) => s.clone(),
+                _ => String::new(),
+            };
+            if !pt_s.is_empty()
+                && richer_strategy::strategy::point_type::is_retired_point_type(&pt_s)
+            {
+                let prio = prop(l, "priority");
+                removed.push(format!(
+                    "P{}→{}",
+                    if prio.is_nullish() { "-".to_string() } else { prio.js_to_string() },
+                    pt_s
+                ));
+                continue;
+            }
+            kept.push(l.clone());
+        }
+        out_entries.push((k.clone(), JsVal::array(kept)));
+    }
+    (JsVal::Object(std::sync::Arc::new(out_entries)), removed)
+}
+
 fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, String> {
     let pack_file = match arg_of(args, "--pack-file") {
         Some(p) if !p.is_empty() => {
@@ -720,6 +761,7 @@ fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, 
     }
     let name = name_v.js_to_string();
     let desc = desc_v.js_to_string();
+    let (definition, retired_removed) = filter_retired_buy_legs(&definition);
     let check = validate_pack(&definition, &FactorKeySets::baseline());
     if !check.valid {
         env.stderr.push(format!(
@@ -747,6 +789,13 @@ fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, 
     };
     let mods = fmt_mods(&prop(&definition, "modules"));
     env.logs.push(format!("条目: {}", name));
+    if !retired_removed.is_empty() {
+        env.logs.push(format!(
+            "退役 pointType 绑定买腿已过滤: {} 条（{}）",
+            retired_removed.len(),
+            retired_removed.join("/")
+        ));
+    }
     env.logs.push(format!(
         "内容: 买 {} 腿 / 卖 {} 腿 | 断流卖出=stall 卖腿（{}） | burstCooldown={} | modules={}",
         buy_n,

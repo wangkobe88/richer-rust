@@ -80,7 +80,7 @@ pub use point_type::{
     parse_point_types_registry, point_condition_state, point_type_active_default,
     point_type_condition_text, point_type_ids,
     point_type_refs, ConditionState,
-    point_type_runtime, point_types, quiet_hold_low_turnover_condition, resolve_engine_premise,
+    point_type_runtime, point_types, is_retired_point_type, RETIRED_POINT_TYPE_IDS, quiet_hold_low_turnover_condition, resolve_engine_premise,
     resolve_point_type_card_quota, resolve_point_type_override, resolve_premise_leg_ids,
     steady_only_arm_activate_js, steady_trend_climb_condition, steady_trend_climb_policy,
     ACTIVITY_LINES, BURST_LINES, STEADY_ONLY_ARM_ACTIVATE, ActivityLines, BurstLine,

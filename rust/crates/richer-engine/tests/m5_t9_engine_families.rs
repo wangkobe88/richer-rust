@@ -458,5 +458,5 @@ fn m5_t9_classify_and_arm_fixtures_match_rust_registries() {
             _ => {}
         }
     }
-    assert_eq!(pt_checked, 29, "all 29 pointType fixtures checked");
+    assert_eq!(pt_checked, 14, "all 14 current pointType fixtures checked");
 }

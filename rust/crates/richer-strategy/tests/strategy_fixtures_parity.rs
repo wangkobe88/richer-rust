@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use richer_core::compare::{compare_json, CompareOptions};
 use richer_strategy::js_value::{FactorKeySet, FactorResults};
 use richer_strategy::strategy::*;
 use richer_strategy::{ConditionInput, KnownKeys};
@@ -552,7 +553,15 @@ fn run_pack_resolve(cid: &str, input: &JsVal, expect: &JsVal) {
                     JsVal::Bool(memory_replaced),
                 ),
             ]);
-            assert_eq!(&actual, expect, "{cid}: pack resolve mismatch");
+            if &actual != expect {
+                let diffs = compare_json(&expect.to_fixture_json(), &actual.to_fixture_json(), &CompareOptions::default());
+                let shown: Vec<String> = diffs
+                    .iter()
+                    .take(12)
+                    .map(|d| format!("{} {:?} expected={:?} actual={:?}", d.path, d.reason, d.js, d.rust))
+                    .collect();
+                panic!("{cid}: pack resolve mismatch ({}) {shown:?}", diffs.len());
+            }
         }
     }
 }

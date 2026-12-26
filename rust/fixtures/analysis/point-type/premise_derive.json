@@ -37,10 +37,6 @@
     "premise_derive_missing_second_frag",
     "premise_derive_equals_exported_constant",
     "premise_derive_registry_condition_not_derived",
-    "premise_normalize_mm_early_sellpoint_block",
-    "premise_normalize_mm_early_sellpoint_famous",
-    "premise_normalize_mm_early_sellpoint_peakcap",
-    "premise_normalize_mm_early_sellpoint_effective_buy",
     "premise_normalize_mm_early_absorption_rebound",
     "premise_normalize_mm_early_sellpoint",
     "premise_normalize_mm_early_confirm",
@@ -93,26 +89,6 @@
       "op": "deriveEarlyConfirmCondition",
       "regularCondition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5",
       "expectId": "premise_derive_registry_condition_not_derived"
-    },
-    {
-      "op": "premiseNormalize",
-      "id": "mm_early_sellpoint_block",
-      "expectId": "premise_normalize_mm_early_sellpoint_block"
-    },
-    {
-      "op": "premiseNormalize",
-      "id": "mm_early_sellpoint_famous",
-      "expectId": "premise_normalize_mm_early_sellpoint_famous"
-    },
-    {
-      "op": "premiseNormalize",
-      "id": "mm_early_sellpoint_peakcap",
-      "expectId": "premise_normalize_mm_early_sellpoint_peakcap"
-    },
-    {
-      "op": "premiseNormalize",
-      "id": "mm_early_sellpoint_effective_buy",
-      "expectId": "premise_normalize_mm_early_sellpoint_effective_buy"
     },
     {
       "op": "premiseNormalize",
@@ -180,45 +156,21 @@
         "message": "[pointType] 早买确认判据派生：片段「tradedBlkCount >= 8 AND 」在普通做市币判据中应恰出现一次，实际 0"
       }
     },
-    "premise_normalize_mm_early_sellpoint_block": {
-      "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "premise_normalize_mm_early_sellpoint_famous": {
-      "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "premise_normalize_mm_early_sellpoint_peakcap": {
-      "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
-    "premise_normalize_mm_early_sellpoint_effective_buy": {
-      "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
-      "confirmGate": false,
-      "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
-    },
     "premise_normalize_mm_early_absorption_rebound": {
       "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
+      "timeoutMs": 3000.0,
       "confirmGate": false,
       "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
     },
     "premise_normalize_mm_early_sellpoint": {
       "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
+      "timeoutMs": 3000.0,
       "confirmGate": false,
       "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
     },
     "premise_normalize_mm_early_confirm": {
       "confirmTypeId": "market_maker_regular_pit",
-      "timeoutMs": 3000,
+      "timeoutMs": 3000.0,
       "confirmGate": false,
       "confirmCondition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70"
     },

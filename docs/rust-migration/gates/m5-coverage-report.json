@@ -5,7 +5,7 @@
   "matrix": "docs/rust-migration/pointtype-arm-matrix.json",
   "matrixBaselineCommit": "093732b360a3301b47c136114567afcf3b8284df",
   "expectedCounts": {
-    "pointTypes": 29,
+    "pointTypes": 14,
     "sellPointTypes": 7,
     "gateArms": 119,
     "factorKeys": 490
@@ -15,9 +15,9 @@
     "sections": {
       "pointTypes": {
         "ok": true,
-        "matrixCount": 29,
-        "registryCount": 29,
-        "expected": 29,
+        "matrixCount": 14,
+        "registryCount": 14,
+        "expected": 14,
         "missingFromRegistry": [],
         "extraInRegistry": []
       },
@@ -123,24 +123,15 @@
     "index": "rust/fixtures/engine/index.json",
     "coverage": {
       "pointTypes": {
-        "universe": 29,
-        "covered": 29,
+        "universe": 14,
+        "covered": 14,
         "missing": [],
         "byFixture": {
-          "downtrend_recovery_reentry": [
-            "eng-pt-downtrend_recovery_reentry-001"
-          ],
           "early_pullback_hold_refined": [
             "eng-pt-early_pullback_hold_refined-001"
           ],
-          "early_sell_absorption_rebound": [
-            "eng-pt-early_sell_absorption_rebound-001"
-          ],
           "epr_absorption": [
             "eng-pt-epr_absorption-001"
-          ],
-          "famous_holder_cold_pit": [
-            "eng-pt-famous_holder_cold_pit-001"
           ],
           "high_hold_retail": [
             "eng-pt-high_hold_retail-001"
@@ -148,14 +139,8 @@
           "high_momentum_cool_turnover": [
             "eng-pt-high_momentum_cool_turnover-001"
           ],
-          "late_pit_shakeout_reclaim": [
-            "eng-pt-late_pit_shakeout_reclaim-001"
-          ],
           "market_maker_late_pit": [
             "eng-pt-market_maker_late_pit-001"
-          ],
-          "market_maker_low_pit": [
-            "eng-pt-market_maker_low_pit-001"
           ],
           "market_maker_regular_pit": [
             "eng-pt-market_maker_regular_pit-001"
@@ -178,41 +163,11 @@
           "mm_early_sellpoint": [
             "eng-pt-mm_early_sellpoint-001"
           ],
-          "mm_early_sellpoint_block": [
-            "eng-pt-mm_early_sellpoint_block-001"
-          ],
-          "mm_early_sellpoint_effective_buy": [
-            "eng-pt-mm_early_sellpoint_effective_buy-001"
-          ],
-          "mm_early_sellpoint_famous": [
-            "eng-pt-mm_early_sellpoint_famous-001"
-          ],
-          "mm_early_sellpoint_peakcap": [
-            "eng-pt-mm_early_sellpoint_peakcap-001"
-          ],
           "normal": [
             "eng-pt-normal-001"
           ],
           "quiet_hold_low_turnover": [
             "eng-pt-quiet_hold_low_turnover-001"
-          ],
-          "smart_money_trend_climb": [
-            "eng-pt-smart_money_trend_climb-001"
-          ],
-          "stall_recovery_reentry": [
-            "eng-pt-stall_recovery_reentry-001"
-          ],
-          "steady_trend_climb": [
-            "eng-pt-steady_trend_climb-001"
-          ],
-          "strongbacker_solo_dance": [
-            "eng-pt-strongbacker_solo_dance-001"
-          ],
-          "suspected_weak_zhuang": [
-            "eng-pt-suspected_weak_zhuang-001"
-          ],
-          "unfired_low_activity": [
-            "eng-pt-unfired_low_activity-001"
           ]
         }
       },
@@ -2086,7 +2041,7 @@
         }
       }
     },
-    "indexCount": 207,
+    "indexCount": 192,
     "consistency": {
       "pass": true,
       "errors": []
@@ -2096,8 +2051,8 @@
     "note": "Supplementary real M1/M3 fixtures (recorded from JS) — engine fixtures alone already cover 29/7/119/490; these provide independent cross-reference.",
     "coverage": {
       "pointTypes": {
-        "universe": 29,
-        "covered": 29,
+        "universe": 14,
+        "covered": 14,
         "missing": [],
         "sources": [
           "rust/fixtures/analysis/point-type/classify_point_truth.json"
@@ -2169,8 +2124,8 @@
   },
   "unionCoverage": {
     "pointTypes": {
-      "universe": 29,
-      "covered": 29,
+      "universe": 14,
+      "covered": 14,
       "missing": []
     },
     "sellPointTypes": {
@@ -2196,5 +2151,5 @@
     "factorKeys": []
   },
   "pass": true,
-  "summary": "PASS: coverage diff=0 (pointTypes 29/29, sellPointTypes 7/7, gateArms 119/119, factorKeys 490/490); registry/consistency OK"
+  "summary": "PASS: coverage diff=0 (pointTypes 14/14, sellPointTypes 7/7, gateArms 119/119, factorKeys 490/490); registry/consistency OK"
 }

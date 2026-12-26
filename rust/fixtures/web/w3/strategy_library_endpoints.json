@@ -4056,14 +4056,14 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2111"
+          "content-length": "1740"
         },
         "json": {
           "success": false,
-          "error": "腿[0] pointType 绑定非法 \"normal\"（T242：须为注册表内非 normal 类型 id——downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound）; 腿[0] condition 语法错误: 期望右操作数; 腿[1] condition 未知因子: zzzUnknown; 腿[1] preBuyCheckCondition 语法错误: 期望右操作数; 腿[1] gmgnCheckCondition 未知因子: gmgnNope; 腿[0] 卖腿必须配置 cards（'all'=全清 或 ≥1 的整数张数；sellPercentage 已退役）; 腿[0] 卖腿未配置去抖（T263：卖腿去抖是卖出策略的一部分，无引擎级缺省）——二选一：bypassDebounce:true（立即卖）或 sellDebounce:{debounceMs,minTicks,maxWaitMs}（确认窗）（T109/T263 卖腿去抖）; 腿[1] 携带已退役字段 sellPercentage（2026-10-24：卡牌 cards 是唯一卖出 sizing）; 腿[1] 携带已退役字段 factorSellFilter（T157b 全腿化：卖出过滤=实验级 fourmemeWs.factorSellFilter 配置全腿生效，不逐腿标记）; 腿[1] 非买腿携带 cheatCheckCondition（CD158 买信号驱动作弊门：该字段仅买腿可配）; 腿[1] 非买腿携带 pointType（T242 腿↔点位类型绑定：该字段仅买腿可配）; 腿[1] 非买腿携带 signalGate（T117 信号源门链：该字段仅买腿可配）; 腿[1] cheatCheckCondition 语法错误: 期望比较运算符; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
+          "error": "腿[0] pointType 绑定非法 \"normal\"（T242：须为注册表内非 normal 类型 id——market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined）; 腿[0] condition 语法错误: 期望右操作数; 腿[1] condition 未知因子: zzzUnknown; 腿[1] preBuyCheckCondition 语法错误: 期望右操作数; 腿[1] gmgnCheckCondition 未知因子: gmgnNope; 腿[0] 卖腿必须配置 cards（'all'=全清 或 ≥1 的整数张数；sellPercentage 已退役）; 腿[0] 卖腿未配置去抖（T263：卖腿去抖是卖出策略的一部分，无引擎级缺省）——二选一：bypassDebounce:true（立即卖）或 sellDebounce:{debounceMs,minTicks,maxWaitMs}（确认窗）（T109/T263 卖腿去抖）; 腿[1] 携带已退役字段 sellPercentage（2026-10-24：卡牌 cards 是唯一卖出 sizing）; 腿[1] 携带已退役字段 factorSellFilter（T157b 全腿化：卖出过滤=实验级 fourmemeWs.factorSellFilter 配置全腿生效，不逐腿标记）; 腿[1] 非买腿携带 cheatCheckCondition（CD158 买信号驱动作弊门：该字段仅买腿可配）; 腿[1] 非买腿携带 pointType（T242 腿↔点位类型绑定：该字段仅买腿可配）; 腿[1] 非买腿携带 signalGate（T117 信号源门链：该字段仅买腿可配）; 腿[1] cheatCheckCondition 语法错误: 期望比较运算符; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
         },
-        "body_sha256": "b812c70d2418b72274498a1ae597f2ec571f3d6eee344c5f7c639c6f0b391655",
-        "body_length": 2111,
+        "body_sha256": "0b753af8830b21bc0713db31b331ef78f1524a5038c629e50b855d8dca7273a7",
+        "body_length": 1740,
         "db_calls": []
       }
     },
@@ -8275,9 +8275,9 @@
             "buyLegs": [
               {
                 "condition": "tokenAgeSec >= 0",
-                "x": 0.000001,
+                "x": 1e-06,
                 "y": 100000000000000000000,
-                "z": 1e-7,
+                "z": 1e-07,
                 "w": 0.1
               }
             ],
@@ -8348,9 +8348,9 @@
                 "buyLegs": [
                   {
                     "condition": "tokenAgeSec >= 0",
-                    "x": 0.000001,
+                    "x": 1e-06,
                     "y": 100000000000000000000,
-                    "z": 1e-7,
+                    "z": 1e-07,
                     "w": 0.1
                   }
                 ],
@@ -8383,9 +8383,9 @@
             "buyLegs": [
               {
                 "condition": "tokenAgeSec >= 0",
-                "x": 0.000001,
+                "x": 1e-06,
                 "y": 100000000000000000000,
-                "z": 1e-7,
+                "z": 1e-07,
                 "w": 0.1
               }
             ],
@@ -8503,9 +8503,9 @@
                 "buyLegs": [
                   {
                     "condition": "tokenAgeSec >= 0",
-                    "x": 0.000001,
+                    "x": 1e-06,
                     "y": 100000000000000000000,
-                    "z": 1e-7,
+                    "z": 1e-07,
                     "w": 0.1
                   }
                 ],
@@ -9200,14 +9200,14 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "938"
+          "content-length": "567"
         },
         "json": {
           "success": false,
-          "error": "腿[0] pointType 绑定非法 null（T242：须为注册表内非 normal 类型 id——downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
+          "error": "腿[0] pointType 绑定非法 null（T242：须为注册表内非 normal 类型 id——market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
         },
-        "body_sha256": "2eb76e17fd9758a7f19345df9469ae2c8efe176dab7900ef74f323bcc88541ba",
-        "body_length": 938,
+        "body_sha256": "bfaa64c06e41e41ad2fde73662f5e8e599721ff730c5b8da45722630d12d20ac",
+        "body_length": 567,
         "db_calls": []
       }
     },
@@ -11949,14 +11949,14 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "950"
+          "content-length": "579"
         },
         "json": {
           "success": false,
-          "error": "腿[0] pointType 绑定非法 {\"toString\":1}（T242：须为注册表内非 normal 类型 id——downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
+          "error": "腿[0] pointType 绑定非法 {\"toString\":1}（T242：须为注册表内非 normal 类型 id——market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
         },
-        "body_sha256": "12c09d8a8e51035fc04a6f0cf379951d55fb974f0d70568d06f59c5f81d40af4",
-        "body_length": 950,
+        "body_sha256": "31ac7659e479ab9684d74ddb0fc702b7b72f389d8c0d3e3fb9c505d7eed22a47",
+        "body_length": 579,
         "db_calls": []
       }
     },
@@ -14393,14 +14393,14 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "971"
+          "content-length": "600"
         },
         "json": {
           "success": false,
-          "error": "腿[0] pointType 绑定非法 {\"$jsNonFiniteNumber\":\"Infinity\"}（T242：须为注册表内非 normal 类型 id——downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
+          "error": "腿[0] pointType 绑定非法 {\"$jsNonFiniteNumber\":\"Infinity\"}（T242：须为注册表内非 normal 类型 id——market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined）; 买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
         },
-        "body_sha256": "68a932ba1f697d58aab8f97c07c32258bc531e481a575328aa8d4db1555647aa",
-        "body_length": 971,
+        "body_sha256": "82231b867bd3bbdf22f6e85eb90cfd0e20939ead85aa821eb08d3b59bc3deba9",
+        "body_length": 600,
         "db_calls": []
       }
     },

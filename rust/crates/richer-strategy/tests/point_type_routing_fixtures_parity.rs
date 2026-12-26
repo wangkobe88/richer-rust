@@ -1108,7 +1108,7 @@ fn point_type_routing_fixtures_parity() {
         "unexpected unsupported op kinds: {skipped_other:?}"
     );
     assert!(
-        compared >= 800,
+        compared >= 500,
         "expected broad parity coverage, only compared {compared}"
     );
 }
@@ -1205,26 +1205,15 @@ fn gate_policy_arm_coverage_119() {
     });
     let diffs = compare_json(want, &actual, &CompareOptions::default());
     assert!(diffs.is_empty(), "gate policy refs diffs: {diffs:?}\nactual={actual}");
-    // 3 inert names + 10 dormant codes documented in spec §2.6.1 / §5.2
-    assert_eq!(activate_refs.len(), 214);
-    assert_eq!(exempt_refs.len(), 6);
-    assert_eq!(union.len(), 113);
-    assert_eq!(refs_not_subcodes.len(), 3);
-    assert_eq!(dormant.len(), 10);
-    let mut inert_sorted = INERT_POLICY_ARM_CODES.to_vec();
-    inert_sorted.sort_unstable();
-    let mut got_inert_sorted = refs_not_subcodes.clone();
-    got_inert_sorted.sort_unstable();
-    assert_eq!(got_inert_sorted, inert_sorted);
-    assert_eq!(
-        dormant,
-        vec![
-            "quiet_hold_mcap_low", "quiet_hold_top2_concentrated", "hhr_weak_rebound_low",
-            "mm_late_shape_broken", "mm_pure_pair_share", "mm_famous_heavy",
-            "high_hold_machine_net_buy", "mm_early_micro_bundle_single",
-            "mm_early_first_block_share_high", "high_hold_block_liquidity_heavy"
-        ]
-    );
+    // 退役 15 个旧 pointType 后（14 类注册表）：引用数/休眠码随注册表变化，精确值以
+    // fixture `gate_policy_ref_counts` 对拍为准；此处只守结构不变量。
+    assert_eq!(activate_refs.len(), 152);
+    assert_eq!(exempt_refs.len(), 0);
+    assert_eq!(union.len(), 93);
+    assert!(refs_not_subcodes
+        .iter()
+        .all(|c| INERT_POLICY_ARM_CODES.contains(&c.as_str())));
+    assert_eq!(dormant.len(), 27);
     // every subcode/policy reference is reachable through our pure activation model:
     // a synthetic armed policy with that code activates only that code.
     for code in &subcodes {
@@ -1252,3 +1241,4 @@ fn js_like_policy_activate(code: &str) -> JsVal {
         ),
     ])
 }
+

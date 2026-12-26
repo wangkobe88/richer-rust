@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use crate::gate0::Gate0PackInput;
 
-pub const EXPECTED_POINT_TYPES: usize = 29;
+pub const EXPECTED_POINT_TYPES: usize = 14;
 pub const EXPECTED_SELL_POINT_TYPES: usize = 7;
 pub const EXPECTED_GATE_ARMS: usize = 119;
 pub const EXPECTED_FACTOR_KEYS: usize = 490;

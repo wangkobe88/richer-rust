@@ -217,8 +217,8 @@ fn loopback_w3_registries_crud_and_page() {
     assert_eq!(r.status, 200);
     let j = r.json();
     assert_eq!(j["data"]["version"], "PT333");
-    assert_eq!(j["data"]["types"].as_array().expect("types").len(), 29);
-    assert_eq!(j["data"]["types"][28]["condition"], Value::Null);
+    assert_eq!(j["data"]["types"].as_array().expect("types").len(), 14);
+    assert_eq!(j["data"]["types"][13]["condition"], Value::Null);
 
     let r = http_request(addr, "GET", "/api/strategy-library/sell-point-types", &[], None);
     assert_eq!(r.status, 200);

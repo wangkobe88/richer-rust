@@ -1600,10 +1600,10 @@ fn validate_legs_collects_all_errors() {
 #[test]
 fn point_type_bindings_message_diff() {
     let ids28 = non_normal_point_type_ids();
-    assert_eq!(ids28.len(), 28);
+    assert_eq!(ids28.len(), 13);
     assert!(!ids28.contains(&"normal".to_string()));
     let ids29 = point_type_ids();
-    assert_eq!(ids29.len(), 29);
+    assert_eq!(ids29.len(), 14);
     assert_eq!(ids29.last().unwrap(), "normal");
 
     // validateLegs sell pointType
@@ -1620,7 +1620,7 @@ fn point_type_bindings_message_diff() {
         let r = vl("buy", serde_json::json!([{"condition": "x > 1", "pointType": pt}]));
         assert!(r.errors[0].starts_with("腿[0] pointType 绑定非法 "));
     }
-    // all 29 ids: normal rejects, non-normal accepts (active or inactive)
+    // all 14 ids: normal rejects, non-normal accepts (active or inactive)
     for id in &ids29 {
         let r = vl("buy", serde_json::json!([{"condition": "x > 1", "pointType": id}]));
         if id == "normal" {
@@ -1629,7 +1629,7 @@ fn point_type_bindings_message_diff() {
             assert!(r.valid, "id {id} should be valid for validateLegs: {:?}", r.errors);
         }
     }
-    // assertLegPointTypeBindings: 29-item list incl normal at end
+    // assertLegPointTypeBindings: 14-item list incl normal at end
     let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 5, "pointType": "nope"}])).unwrap();
     let msg = assert_leg_point_type_bindings(&legs, true).unwrap_err();
     let expected29 = format!(
@@ -1642,12 +1642,12 @@ fn point_type_bindings_message_diff() {
     let legs: JsVal = serde_json::from_value(serde_json::json!([{"pointType": "nope"}])).unwrap();
     assert!(assert_leg_point_type_bindings(&legs, true).unwrap_err().starts_with("[pointType] 买腿[0]（P-）"));
     // module disabled error
-    let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 16, "pointType": "famous_holder_cold_pit"}])).unwrap();
+    let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 16, "pointType": "high_hold_retail"}])).unwrap();
     assert_eq!(
         assert_leg_point_type_bindings(&legs, false).unwrap_err(),
-        "[pointType] 买腿 P16 携带 pointType 绑定 famous_holder_cold_pit 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
+        "[pointType] 买腿 P16 携带 pointType 绑定 high_hold_retail 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
     );
-    // all 29 ids accepted by assert bindings when module on
+    // all 14 ids accepted by assert bindings when module on
     for id in &ids29 {
         if id == "normal" { continue; }
         let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 1, "pointType": id}])).unwrap();
@@ -1851,11 +1851,11 @@ fn point_type_override_and_card_quota_details() {
     let active = effective_point_type_active(Some(&ov));
     assert_eq!(active_lookup(&active, "normal"), Some(true));
     assert_eq!(active_lookup(&active, "market_maker_regular_pit"), Some(true)); // registry default
-    assert_eq!(active_lookup(&active, "steady_trend_climb"), Some(false));
+    assert_eq!(active_lookup(&active, "high_hold_retail"), Some(false));
     let active_default = effective_point_type_active(None);
-    assert_eq!(active_default.entries().len(), 29);
+    assert_eq!(active_default.entries().len(), 14);
     assert_eq!(active_lookup(&active_default, "market_maker_regular_pit"), Some(true));
-    assert_eq!(active_lookup(&active_default, "steady_trend_climb"), Some(false));
+    assert_eq!(active_lookup(&active_default, "high_hold_retail"), Some(false));
     // card quota public
     let q = resolve_point_type_card_quota(&js(r#"{"active":{"normal":true},"cardQuota":{"normal":1}}"#)).unwrap().unwrap();
     assert_eq!(q.get("normal"), Some(&JsVal::Number(1.0)));
@@ -2122,8 +2122,8 @@ fn resolve_pack_point_types_card_quota_and_premise() {
         }
     };
     let p1 = pack_buy(1.0, None);
-    let p16 = pack_buy(16.0, Some("famous_holder_cold_pit"));
-    let p19 = pack_buy(19.0, Some("steady_trend_climb"));
+    let p16 = pack_buy(16.0, Some("high_hold_retail"));
+    let p19 = pack_buy(19.0, Some("mm_early_absorption_rebound"));
     let mk_def = |on: bool, buy: Vec<JsVal>| -> JsVal {
         let modules = if on {
             Some(js(r#"{"cheatCheck":"v1","pointType":"v1"}"#))
@@ -2141,9 +2141,9 @@ fn resolve_pack_point_types_card_quota_and_premise() {
     );
     let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
     assert_eq!(audit.prop("source"), JsVal::str("registry"));
-    assert_eq!(audit.prop("inactive").as_array().unwrap()[0], JsVal::str("downtrend_recovery_reentry"));
+    assert_eq!(audit.prop("inactive").as_array().unwrap()[0], JsVal::str("mm_early_organic_absorption"));
     assert_eq!(audit.prop("active").as_array().unwrap().len(), 11);
-    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 18);
+    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 3);
     assert_eq!(audit.prop("cardQuota"), JsVal::Null);
     let built = res.build_strategy_config().unwrap();
     assert_eq!(built.prop("buyStrategies").as_array().unwrap().len(), 1);
@@ -2172,13 +2172,13 @@ fn resolve_pack_point_types_card_quota_and_premise() {
     let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
     assert_eq!(audit.prop("source"), JsVal::str("experiment"));
     assert_eq!(audit.prop("active"), JsVal::array(vec![JsVal::str("normal")]));
-    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 28);
+    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 13);
     // E3 partial
     let partial_entries: Vec<(String, JsVal)> = effective_point_type_active(None)
         .entries()
         .iter()
         .map(|(k, _)| {
-            let on = k == "normal" || k == "steady_trend_climb";
+            let on = k == "normal" || k == "high_hold_retail";
             (k.clone(), JsVal::Bool(on))
         })
         .collect();
@@ -2189,7 +2189,7 @@ fn resolve_pack_point_types_card_quota_and_premise() {
     let res = resolve_cfg(cfg, &d).unwrap();
     assert_eq!(
         serde_json::to_value(res.point_type_disabled_legs.iter().map(|v| v.to_fixture_json()).collect::<Vec<_>>()).unwrap(),
-        serde_json::json!([16])
+        serde_json::json!([19])
     );
     assert_eq!(res.build_strategy_config().unwrap().prop("buyStrategies").as_array().unwrap().len(), 2);
     // E4 failures
@@ -2226,7 +2226,7 @@ fn resolve_pack_point_types_card_quota_and_premise() {
     let d_bind_no_mod = resolve_deps(Some(row(mk_def(false, vec![p1.clone(), p16.clone()]), "无模块", JsVal::Number(1.0))));
     assert_eq!(
         resolve_cfg(cfg_sid(""), &d_bind_no_mod).unwrap_err().message(),
-        "[pointType] 买腿 P16 携带 pointType 绑定 famous_holder_cold_pit 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
+        "[pointType] 买腿 P16 携带 pointType 绑定 high_hold_retail 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
     );
     // all buy legs disabled by override
     let d_clear = resolve_deps(Some(row(mk_def(true, vec![p16.clone()]), "清除", JsVal::Number(1.0))));
@@ -2547,7 +2547,7 @@ fn json_key_order_preserved_and_used_in_error_messages() {
 #[test]
 fn point_type_and_sell_labels_present() {
     let pts = point_types();
-    assert_eq!(pts.len(), 29);
+    assert_eq!(pts.len(), 14);
     for t in pts {
         assert!(!t.label.is_empty(), "point type {} missing label", t.id);
     }

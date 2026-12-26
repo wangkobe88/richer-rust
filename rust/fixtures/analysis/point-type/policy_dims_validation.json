@@ -1586,7 +1586,7 @@
     "pd_091_point_override_unknown_id": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 实验 config.pointTypes.active 未知类型 \"nope\"（可用：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 实验 config.pointTypes.active 未知类型 \"nope\"（可用：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "pd_092_point_override_nonbool": {
@@ -1656,7 +1656,7 @@
     "pd_106_quota_unknown_type": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"nope\"（可用：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"nope\"（可用：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "pd_107_quota_zero": {

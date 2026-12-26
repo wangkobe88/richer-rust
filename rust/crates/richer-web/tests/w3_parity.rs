@@ -319,12 +319,12 @@ fn w3_fixture_structure_and_semantics() {
     let d = &c.expect.json.as_ref().expect("json")["data"];
     assert_eq!(d["version"], "PT333");
     let types = d["types"].as_array().expect("types");
-    assert_eq!(types.len(), 29);
-    assert_eq!(types[28]["id"], "normal");
+    assert_eq!(types.len(), 14);
+    assert_eq!(types[13]["id"], "normal");
     assert!(types[0].get("condition").is_none());
     let c = get(&registries, "w3-point-types-include-condition");
     let d = &c.expect.json.as_ref().expect("json")["data"];
-    assert_eq!(d["types"][28]["condition"], Value::Null);
+    assert_eq!(d["types"][13]["condition"], Value::Null);
     assert!(d["types"][0]["condition"].is_string());
     let c = get(&registries, "w3-sell-point-types");
     let d = &c.expect.json.as_ref().expect("json")["data"];
@@ -688,7 +688,7 @@ fn w3_validate_pack_fixtures() {
     let c = find_validate(&doc, "-legs-pointtype-normal");
     assert_eq!(
         c["expect"]["errors"][0],
-        "腿[0] pointType 绑定非法 \"normal\"（T242：须为注册表内非 normal 类型 id——downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound）"
+        "腿[0] pointType 绑定非法 \"normal\"（T242：须为注册表内非 normal 类型 id——market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined）"
     );
     let c = find_validate(&doc, "-legs-signalgate-conflict-trigger");
     assert_eq!(

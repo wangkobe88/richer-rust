@@ -1528,10 +1528,10 @@ fn gate_layer_bp_contract_and_invariants() {
     assert_eq!(prop(&section.prop("pointType"), "type"), JsVal::str("normal"));
     assert_eq!(prop(&section.prop("snapshot"), "anchorTickCount"), JsVal::Number(12.0));
 
-    // registry policy distribution (29 entries; 25 stuffingOnly / 3 full / 1 skip)
+    // registry policy distribution (14 entries; 12 stuffingOnly / 1 full / 1 skip)
     let reg = registry_policies();
     let arr = match &reg { JsVal::Array(a) => a.as_ref().clone(), _ => Vec::new() };
-    assert_eq!(arr.len(), 29);
+    assert_eq!(arr.len(), 14);
     let mut counts = std::collections::BTreeMap::new();
     for t in arr.iter() {
         let bp = match prop(&t, "activation").prop("bp") {
@@ -1540,12 +1540,12 @@ fn gate_layer_bp_contract_and_invariants() {
         };
         *counts.entry(bp).or_insert(0) += 1;
     }
-    assert_eq!(counts.get("stuffingOnly"), Some(&25));
-    assert_eq!(counts.get("full"), Some(&3));
+    assert_eq!(counts.get("stuffingOnly"), Some(&12));
+    assert_eq!(counts.get("full"), Some(&1));
     assert_eq!(counts.get("skip"), Some(&1));
     // point_types registry itself matches (skip quiet_hold_low_turnover)
     let types = point_types();
-    assert_eq!(types.len(), 29);
+    assert_eq!(types.len(), 14);
     let quiet = resolve_gate_activation(&types.iter().find(|t| t.id == "quiet_hold_low_turnover").unwrap().policy);
     assert_eq!(quiet.bp, "skip");
 }
@@ -1590,7 +1590,7 @@ fn production_redlines_and_export_metadata() {
     let keys: Vec<String> = match &defs { JsVal::Object(es) => es.iter().map(|(k, _)| k.clone()).collect(), _ => Vec::new() };
     assert_eq!(keys, ["timeoutMs", "settleDelayMs", "minTicks", "failCooldownMs", "pullLimit", "headLimit", "gateAwaitMs", "settleFlushMs"]);
     assert!(!CHIP_GATE_ENABLED);
-    assert_eq!(point_types().len(), 29);
+    assert_eq!(point_types().len(), 14);
 }
 
 

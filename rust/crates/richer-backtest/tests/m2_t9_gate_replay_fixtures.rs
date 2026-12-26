@@ -561,7 +561,7 @@ fn m2_t9_gate_replay_point_types_replay() {
     let fx = load_fixture("bt-t9r-pointtype-replay-001.json");
     let common = &fx["input"]["common"];
     let scenarios = fx["input"]["scenarios"].as_array().unwrap();
-    assert_eq!(scenarios.len(), 29, "expected 29 pointType scenarios");
+    assert_eq!(scenarios.len(), 14, "expected 14 pointType scenarios (15 retired 2026-12-25)");
     let mut seen = HashSet::new();
     let mut covered = HashSet::new();
     for sc in scenarios {
@@ -580,7 +580,7 @@ fn m2_t9_gate_replay_point_types_replay() {
         }
         covered.insert(target.to_string());
     }
-    assert_eq!(covered.len(), 29, "all 29 pointTypes covered");
+    assert_eq!(covered.len(), 14, "all 14 current pointTypes covered");
 }
 
 #[test]
@@ -602,7 +602,16 @@ fn m2_t9_gate_replay_arms_replay() {
         .map(|x| x.as_str().unwrap().to_string())
         .collect();
     assert_eq!(all_codes.len(), 119);
-    assert_eq!(scenarios.len(), 119, "one scenario per gate arm");
+    // 退役 15 个旧 pointType 后：20 个以退役类型为 target 的 arm 场景无对拍 target（记录在
+    // input.retiredTargetArms），余下 99 个场景覆盖 89 full-replay + 10 dormant。
+    let retired_targets: Vec<String> = fx["input"]["retiredTargetArms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(retired_targets.len(), 20);
+    assert_eq!(scenarios.len(), 119 - 20, "one scenario per non-retired-target gate arm");
     let mut seen = HashSet::new();
     let mut full = HashSet::new();
     let mut dormant = HashSet::new();
@@ -652,8 +661,17 @@ fn m2_t9_gate_replay_arms_replay() {
         let gl_rows = sig["metadata"]["gateLayer"]["summary"]["blocked"].as_u64().unwrap_or(0);
         assert!(gl_rows >= 1, "{code}: gateLayer must report blocked row");
     }
-    assert_eq!(seen.len(), 119, "all 119 arms enumerated");
-    assert_eq!(full.len(), 109, "109 full-replay arms");
+    // 89 full + 10 dormant + 20 retired-target = 119 arms accounted for (disjoint)
+    let full_set = full.clone();
+    let dormant_set = dormant.clone();
+    let retired_set: HashSet<String> = retired_targets.iter().cloned().collect();
+    assert_eq!(retired_set.len(), 20, "100 retired-target arms unique");
+    assert_eq!(seen.len(), 99 - 10 + 10, "enumerated arms = 89 full + 10 dormant");
+    assert!(full_set.is_disjoint(&dormant_set));
+    assert!(full_set.is_disjoint(&retired_set));
+    assert!(dormant_set.is_disjoint(&retired_set));
+    assert_eq!(full_set.len() + dormant_set.len() + retired_set.len(), 119, "all 119 arms accounted for");
+    assert_eq!(full.len(), 89, "89 full-replay arms");
     assert_eq!(dormant.len(), 10, "10 dormant arms");
     let dormant_list: Vec<String> = fx["input"]["dormantArms"]
         .as_array()

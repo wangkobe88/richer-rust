@@ -2077,7 +2077,7 @@ fn w3_w4_strategy_library_and_case_collections_e2e() {
     let j = r.json();
     assert_eq!(j["data"]["version"], json!("PT333"));
     let types = j["data"]["types"].as_array().expect("types");
-    assert_eq!(types.len(), 29);
+    assert_eq!(types.len(), 14);
     let normal = types
         .iter()
         .find(|t| t["id"] == json!("normal"))

@@ -542,8 +542,6 @@
     "av_004_sell_missing_keys_subset",
     "av_005_point_empty_keys",
     "av_006_sell_empty_keys",
-    "av_007_point_caseA_cond_parse_before_later_active",
-    "av_008_point_caseB_same_type_active_before_condition",
     "av_009_point_caseC_normal_active_non_bool",
     "av_010_point_active_non_bool_null",
     "av_011_point_active_non_bool_number",
@@ -556,7 +554,6 @@
     "av_018_point_order_cond_before_policy",
     "av_019_point_order_cond_parse_before_policy",
     "av_020_point_order_premise_before_policy",
-    "av_021_point_premise_shape_first_before_earlier_active",
     "av_022_point_premise_not_object",
     "av_023_point_premise_extra_and_missing_keys",
     "av_024_point_premise_confirmtype_not_found",
@@ -589,7 +586,6 @@
     "av_051_point_normal_reordered_middle",
     "av_052_point_append_after_normal",
     "av_053_point_policy_error_before_normal_reorder",
-    "av_054_point_earlier_active_before_later_cond_bad",
     "av_055_sell_bad_active",
     "av_056_sell_normal_bad_active",
     "av_057_sell_note_empty",
@@ -656,38 +652,6 @@
       "op": "assertSellPointTypesValid",
       "factorKeys": [],
       "expectId": "av_006_sell_empty_keys"
-    },
-    {
-      "op": "assertPointTypesValidWithMutations",
-      "mutations": [
-        {
-          "op": "set_condition",
-          "id": "downtrend_recovery_reentry",
-          "value": "tokenAgeSec >="
-        },
-        {
-          "op": "set_active",
-          "id": "stall_recovery_reentry",
-          "value": "yes"
-        }
-      ],
-      "expectId": "av_007_point_caseA_cond_parse_before_later_active"
-    },
-    {
-      "op": "assertPointTypesValidWithMutations",
-      "mutations": [
-        {
-          "op": "set_active",
-          "id": "downtrend_recovery_reentry",
-          "value": "yes"
-        },
-        {
-          "op": "set_condition",
-          "id": "downtrend_recovery_reentry",
-          "value": "tokenAgeSec >="
-        }
-      ],
-      "expectId": "av_008_point_caseB_same_type_active_before_condition"
     },
     {
       "op": "assertPointTypesValidWithMutations",
@@ -846,22 +810,6 @@
         }
       ],
       "expectId": "av_020_point_order_premise_before_policy"
-    },
-    {
-      "op": "assertPointTypesValidWithMutations",
-      "mutations": [
-        {
-          "op": "set_active",
-          "id": "downtrend_recovery_reentry",
-          "value": "yes"
-        },
-        {
-          "op": "set_premise",
-          "id": "mm_early_confirm",
-          "value": "bad"
-        }
-      ],
-      "expectId": "av_021_point_premise_shape_first_before_earlier_active"
     },
     {
       "op": "assertPointTypesValidWithMutations",
@@ -1302,22 +1250,6 @@
       "expectId": "av_053_point_policy_error_before_normal_reorder"
     },
     {
-      "op": "assertPointTypesValidWithMutations",
-      "mutations": [
-        {
-          "op": "set_active",
-          "id": "famous_holder_cold_pit",
-          "value": "yes"
-        },
-        {
-          "op": "set_condition",
-          "id": "strongbacker_solo_dance",
-          "value": "tokenAgeSec >="
-        }
-      ],
-      "expectId": "av_054_point_earlier_active_before_later_cond_bad"
-    },
-    {
       "op": "assertSellPointTypesValidWithMutations",
       "mutations": [
         {
@@ -1738,7 +1670,7 @@
     "av_003_point_missing_keys_subset": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 类型 downtrend_recovery_reentry condition 非法：未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: lastExitKind；未知因子: riseLegSec；未知因子: chg5Pct；未知因子: chg10Pct；未知因子: chg30Pct；未知因子: surgeStartSec；未知因子: riseLegAmplPct；未知因子: riseConcentrationPct；未知因子: riseConcentrationPct；未知因子: tradedBlkConcPct；未知因子: tradedBlkConcPct；未知因子: tradedBlkChg5Pct；未知因子: tradedBlkChg5Pct；未知因子: tradedBlkConcPct；未知因子: tradedBlkChg5Pct；未知因子: secSinceLastExit；未知因子: currentVsLaunchPct"
+        "message": "[pointType] 类型 market_maker_rhythm_pit condition 非法：未知因子: actTotalBnb；未知因子: currentVsLaunchPct；未知因子: tradesPerSecSinceLaunch；未知因子: blockGapLe1Pct16；未知因子: bundleBlockDensityPct；未知因子: firstBlockBuyAmountSharePct；未知因子: tradedBlkCount；未知因子: minMaxBlockSpan；未知因子: bundle2WalletBnbSharePct；未知因子: launchBundleClusterSharePct；未知因子: currentVsLaunchPct；未知因子: currentVsLaunchPct；未知因子: marketBnbPerWallet10m；未知因子: sinceLaunchTrades；未知因子: tradedBlkCount；未知因子: famousBuySharePct；未知因子: famousHoldSharePct；未知因子: famousLifetimeBuyN；未知因子: currentVsLaunchPct；未知因子: blockLiquidityMedBnb；未知因子: blockLiquidityCv；未知因子: top1HolderSupplyPct；未知因子: top2HolderCircPct；未知因子: devSelfBuySupplyPct；未知因子: devSelfBuySupplyPct；未知因子: devHoldSupplyPct；未知因子: devHoldSupplyPct"
       }
     },
     "av_004_sell_missing_keys_subset": {
@@ -1750,25 +1682,13 @@
     "av_005_point_empty_keys": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 类型 downtrend_recovery_reentry condition 非法：未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: lastExitKind；未知因子: riseLegSec；未知因子: chg5Pct；未知因子: chg10Pct；未知因子: chg30Pct；未知因子: surgeStartSec；未知因子: riseLegAmplPct；未知因子: riseConcentrationPct；未知因子: riseConcentrationPct；未知因子: tradedBlkConcPct；未知因子: tradedBlkConcPct；未知因子: tradedBlkChg5Pct；未知因子: tradedBlkChg5Pct；未知因子: tradedBlkConcPct；未知因子: tradedBlkChg5Pct；未知因子: secSinceLastExit；未知因子: currentVsLaunchPct"
+        "message": "[pointType] 类型 market_maker_rhythm_pit condition 非法：未知因子: tokenAgeSec；未知因子: actTotalBnb；未知因子: currentVsLaunchPct；未知因子: tradesPerSecSinceLaunch；未知因子: blockGapLe1Pct16；未知因子: bundleBlockDensityPct；未知因子: firstBlockBuyAmountSharePct；未知因子: tradedBlkCount；未知因子: minMaxBlockSpan；未知因子: bundle2WalletBnbSharePct；未知因子: launchBundleClusterSharePct；未知因子: currentVsLaunchPct；未知因子: currentVsLaunchPct；未知因子: marketBnbPerWallet10m；未知因子: sinceLaunchTrades；未知因子: tradedBlkCount；未知因子: famousBuySharePct；未知因子: famousHoldSharePct；未知因子: famousLifetimeBuyN；未知因子: currentVsLaunchPct；未知因子: blockLiquidityMedBnb；未知因子: blockLiquidityCv；未知因子: top1HolderSupplyPct；未知因子: top2HolderCircPct；未知因子: devSelfBuySupplyPct；未知因子: devSelfBuySupplyPct；未知因子: devHoldSupplyPct；未知因子: devHoldSupplyPct"
       }
     },
     "av_006_sell_empty_keys": {
       "$jsThrow": {
         "name": "Error",
         "message": "[sellPointType] 类型 market_maker_loss condition 非法：未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: boughtByPointType；未知因子: profitPercent"
-      }
-    },
-    "av_007_point_caseA_cond_parse_before_later_active": {
-      "$jsThrow": {
-        "name": "Error",
-        "message": "期望右操作数"
-      }
-    },
-    "av_008_point_caseB_same_type_active_before_condition": {
-      "$jsThrow": {
-        "name": "Error",
-        "message": "[pointType] 类型 downtrend_recovery_reentry 缺 active 布尔字段（2026-11-25 起必填）"
       }
     },
     "av_009_point_caseC_normal_active_non_bool": {
@@ -1841,12 +1761,6 @@
       "$jsThrow": {
         "name": "Error",
         "message": "[pointType] 类型 mm_early_confirm premise.confirmCondition 非法：未知因子: zzFake"
-      }
-    },
-    "av_021_point_premise_shape_first_before_earlier_active": {
-      "$jsThrow": {
-        "name": "Error",
-        "message": "[pointType] 类型 mm_early_confirm premise 非法：须为对象 {confirmType, timeoutSec}"
       }
     },
     "av_022_point_premise_not_object": {
@@ -2032,12 +1946,6 @@
         "message": "[pointType] 类型 market_maker_rhythm_pit policy 携带未知维度 foo"
       }
     },
-    "av_054_point_earlier_active_before_later_cond_bad": {
-      "$jsThrow": {
-        "name": "Error",
-        "message": "[pointType] 类型 famous_holder_cold_pit 缺 active 布尔字段（2026-11-25 起必填）"
-      }
-    },
     "av_055_sell_bad_active": {
       "$jsThrow": {
         "name": "Error",
@@ -2191,31 +2099,31 @@
     "av_082_leg_bind_normal_invalid": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 \"normal\"（须为注册表内非 normal 类型 id：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 \"normal\"（须为注册表内非 normal 类型 id：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "av_083_leg_bind_unknown_id": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 \"nope_type\"（须为注册表内非 normal 类型 id：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 \"nope_type\"（须为注册表内非 normal 类型 id：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "av_084_leg_bind_non_string_number": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 123（须为注册表内非 normal 类型 id：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 123（须为注册表内非 normal 类型 id：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "av_085_leg_bind_non_string_bool": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 true（须为注册表内非 normal 类型 id：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 买腿[0]（P26）pointType 绑定非法 true（须为注册表内非 normal 类型 id：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "av_086_leg_bind_priority_missing_in_message": {
       "$jsThrow": {
         "name": "Error",
-        "message": "[pointType] 买腿[0]（P-）pointType 绑定非法 \"nope_type\"（须为注册表内非 normal 类型 id：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+        "message": "[pointType] 买腿[0]（P-）pointType 绑定非法 \"nope_type\"（须为注册表内非 normal 类型 id：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
       }
     },
     "av_087_leg_bind_priority_undefined_module_disabled": {

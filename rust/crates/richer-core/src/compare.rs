@@ -83,7 +83,11 @@ fn numbers_equal(a: &Value, b: &Value, opts: &CompareOptions) -> bool {
 fn short_json(v: &Value) -> String {
     let s = v.to_string();
     if s.len() > 120 {
-        format!("{}…({} bytes)", &s[..120], s.len())
+        let mut end = 120;
+        while end > 0 && !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!("{}…({} bytes)", &s[..end], s.len())
     } else {
         s
     }

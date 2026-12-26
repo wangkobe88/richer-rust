@@ -406,221 +406,36 @@ fn eval_condition(cond: &str, factors: &FactorResults) -> bool {
 // 1. Registry / refs / constants parity against JS oracle
 // ─────────────────────────────────────────────────────────────────────────────
 
-const EXPECTED_POINT_REFS: &str = r##"{"downtrend_recovery_reentry":["boughtByPointType","market_maker_rhythm_pit","mm_early_organic_momentum","high_momentum_cool_turnover","market_maker_regular_pit","mm_early_confirm","mm_early_sellpoint_block","market_maker_late_pit","mm_early_sellpoint_famous","mm_early_sellpoint_peakcap","mm_early_sellpoint_effective_buy","mm_early_absorption_rebound","mm_early_sellpoint","mm_early_organic_absorption","lastExitKind","downtrend","riseLegSec","chg5Pct","chg10Pct","chg30Pct","surgeStartSec","riseLegAmplPct","riseConcentrationPct","tradedBlkConcPct","tradedBlkChg5Pct","secSinceLastExit","currentVsLaunchPct"],"stall_recovery_reentry":["boughtByPointType","market_maker_rhythm_pit","mm_early_organic_momentum","high_momentum_cool_turnover","market_maker_regular_pit","mm_early_confirm","mm_early_sellpoint_block","market_maker_late_pit","mm_early_sellpoint_famous","mm_early_sellpoint_peakcap","mm_early_sellpoint_effective_buy","mm_early_absorption_rebound","mm_early_sellpoint","mm_early_organic_absorption","lastExitKind","stall","lastExitWeakZhuang","anchorTickIsBuy","anchor15sMaxBuyBnb","riseLegSec","chg5Pct","chg10Pct","chg30Pct","surgeStartSec","riseLegAmplPct","riseConcentrationPct","tradedBlkConcPct","tradedBlkChg5Pct","secSinceLastExit"],"famous_holder_cold_pit":["tokenAgeSec","buyVolumeBnb","currentVsLaunchPct","earlyReturn","athVsLaunchPct","mcapFromPeakPct","bigBuyersCount","bigBuyersHeldDust","famousCopyWalletCircPct","famousParticipantWallets","actTotalBnb15s","actTotalBnb30s","actTotalBnb60s","actTotalBnb90s","actTotalBnb60Ex15Buy","actTotalBnb90Ex60Buy","famousFollowSlotMaxWallets","notoriousWalletCircPct","maxTickGapSec","anchorTickIsBuy","anchor15sMaxBuyBnb"],"strongbacker_solo_dance":["quietSpanMs","quietSurgeBuyBnb","quietSurgeSec","quietExitVsLaunchPct","currentVsLaunchPct","quietExitBigBuyers","quietExitLatchHoldPct","quietExitEndWithSell","actTotalBnb60Ex15","quietExitOthersBuyBnb","quietSurgeSellBnb","actTotalBnb","tokenAgeSec","launchBundleClusterSize","launchSellBundleClusterSize","launchBuyBundleWaves","launchBuyBundleDominancePct","cheatCrewBuyBnb"],"suspected_weak_zhuang":["tokenAgeSec","currentVsLaunchPct","priceMa60SlopePct","actTotalBnb30s","athVsFloorPct","actTotalBnb","chg10Pct","chg30Pct","anchorTickIsBuy","mcapFromPeakPct","launchMinVsFloorPct","lifetimeBuyVolumeBnb","sinceLastFamousBigBuySec","quietSpanMs","actTotalBnb300s","maxBlockBuyCircPct","tradesRouterPct","freshWalletHoldPct","riseLegSec","chg5Pct","surgeStartSec","tradedBlkConcPct","tradedBlkChg5Pct","famousFollowSlotMaxWallets","gmgnRouterBuySharePct","riseConcentrationPct","launchPullbackN"],"smart_money_trend_climb":["tokenAgeSec","currentVsLaunchPct","priceMa60SlopePct","actTotalBnb30s","athVsFloorPct","actTotalBnb","chg10Pct","chg30Pct","anchorTickIsBuy","mcapFromPeakPct","launchMinVsFloorPct","lifetimeBuyVolumeBnb","sinceLastFamousBigBuySec","quietSpanMs","actTotalBnb300s","maxBlockBuyCircPct","tradesRouterPct","freshWalletHoldPct","riseLegSec","chg5Pct","surgeStartSec","tradedBlkConcPct","tradedBlkChg5Pct","famousFollowSlotMaxWallets","gmgnRouterBuySharePct","riseConcentrationPct","smartLifetimeBuyN"],"steady_trend_climb":["tokenAgeSec","currentVsLaunchPct","priceMa60SlopePct","actTotalBnb30s","athVsFloorPct","actTotalBnb","chg10Pct","chg30Pct","anchorTickIsBuy","mcapFromPeakPct","launchMinVsFloorPct","lifetimeBuyVolumeBnb","sinceLastFamousBigBuySec","quietSpanMs","actTotalBnb300s","maxBlockBuyCircPct","tradesRouterPct","freshWalletHoldPct","riseLegSec","chg5Pct","surgeStartSec","tradedBlkConcPct","tradedBlkChg5Pct","famousFollowSlotMaxWallets","gmgnRouterBuySharePct","riseConcentrationPct"],"market_maker_rhythm_pit":["tokenAgeSec","actTotalBnb","currentVsLaunchPct","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundleBlockDensityPct","firstBlockBuyAmountSharePct","tradedBlkCount","minMaxBlockSpan","bundle2WalletBnbSharePct","launchBundleClusterSharePct","marketBnbPerWallet10m","sinceLaunchTrades","famousBuySharePct","famousHoldSharePct","famousLifetimeBuyN","blockLiquidityMedBnb","blockLiquidityCv","top1HolderSupplyPct","top2HolderCircPct","devSelfBuySupplyPct","devHoldSupplyPct"],"market_maker_low_pit":["tokenAgeSec","actTotalBnb","currentVsLaunchPct","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundleBlockDensityPct","firstBlockBuyAmountSharePct","tradedBlkCount","minMaxBlockSpan","bundle2WalletBnbSharePct","launchBundleClusterSharePct","sinceLaunchTrades","famousBuySharePct","famousHoldSharePct","famousLifetimeBuyN","top1HolderSupplyPct","top2HolderCircPct","devSelfBuySupplyPct","devHoldSupplyPct"],"mm_early_organic_momentum":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","gmgnRouterBuySharePct","riseSpeed"],"high_momentum_cool_turnover":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","chg30Pct","relTrades180s","buyCount"],"mm_early_organic_absorption":["tokenAgeSec","secSinceOrganicShape","sellStreakBlocks","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump"],"market_maker_regular_pit":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan"],"mm_early_sellpoint_block":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump"],"mm_early_sellpoint_famous":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump","recentFamousSellBnb"],"mm_early_sellpoint_peakcap":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump","peakMcapBnb"],"mm_early_sellpoint_effective_buy":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump","curBlockBuyBnb"],"mm_early_absorption_rebound":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockSellBundleDump","peakMcapBnb","prevBlockSellSharePct","prevBlockChgPct","sellStreakBlocks","curBlockBuyBnb","curBlockSellSharePct","curBlockChgPct"],"mm_early_sellpoint":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump","peakMcapBnb"],"mm_early_confirm":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan"],"late_pit_shakeout_reclaim":["tokenAgeSec","sinceFirstTradeSec","lifetimeTradeVolumeBnb","sinceLaunchTrades","actTotalBnb","actTotalBnb60s","blockGapLe1Pct64","bundle2WalletBnbShareWin32Pct","firstBlockBuySupplyPct","tradedBlkWin60s","minMaxBlockSpan","athVsLaunchPct","currentVsLaunchPct","dipActive","dipTriggerDropPct","dipReboundPct"],"market_maker_late_pit":["tokenAgeSec","lifetimeTradeVolumeBnb","actTotalBnb","actTotalBnb30s","actTotalBnb60s","actTradesPerSec","actTradesPerSec30s","blockGapLe1Pct16","blockGapLe1Pct64","bundle2WalletBnbShareWin32Pct","firstBlockBuySupplyPct","tradedBlkWin60s","minMaxBlockSpan","priceVsMean180Pct","chg30Pct","athVsLaunchPct","currentVsLaunchPct"],"unfired_low_activity":["actTotalBnb30s","actTraders","burstStallMs","burstWaveSec","burstWaveBuyBnb","burstWaveBuyN","burstWaveSellBnb","athVsLaunchPct","tradeCount"],"quiet_hold_low_turnover":["tokenAgeSec","minMcap180s","actTotalBnb60s"],"high_hold_retail":["tokenAgeSec","minMcap180s","relTrades180s","marketCap","holdersExDust","famousLifetimeBuyN","smartLifetimeBuyN","firstBlockBuySupplyPct","maxBlockBuyWallets","maxBlockBuyCircPct","postSweepMedBlockBuyBnb","actTotalBnb30s","anchorTickIsBuy","chg5Pct","fallLegSec","riseLegAmplPct"],"epr_absorption":["tokenAgeSec","athVsFloorPct","maxDrawdownFromPeakPct","mcapFromPeakPct","postPeakLowAgeSec","reboundFromPostPeakLowPct","upLegNetBnb","waveBuyerStillLongPct","sellStreakBlocks","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump"],"early_pullback_hold_refined":["tokenAgeSec","athVsFloorPct","maxDrawdownFromPeakPct","mcapFromPeakPct","postPeakLowAgeSec","reboundFromPostPeakLowPct","upLegNetBnb","waveBuyerStillLongPct","buyTickBnb","anchorTickIsBuy"],"early_sell_absorption_rebound":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","firstBlockBuySupplyPct","currentVsLaunchPct","tradedBlkCount","prevBlockSellSharePct","prevBlockChgPct","sellStreakBlocks","curBlockTotalBnb","curBlockSellSharePct","curBlockChgPct"],"normal":[]}"##;
+const EXPECTED_POINT_REFS: &str = r##"{"market_maker_rhythm_pit":["tokenAgeSec","actTotalBnb","currentVsLaunchPct","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundleBlockDensityPct","firstBlockBuyAmountSharePct","tradedBlkCount","minMaxBlockSpan","bundle2WalletBnbSharePct","launchBundleClusterSharePct","marketBnbPerWallet10m","sinceLaunchTrades","famousBuySharePct","famousHoldSharePct","famousLifetimeBuyN","blockLiquidityMedBnb","blockLiquidityCv","top1HolderSupplyPct","top2HolderCircPct","devSelfBuySupplyPct","devHoldSupplyPct"],"mm_early_organic_momentum":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","gmgnRouterBuySharePct","riseSpeed"],"high_momentum_cool_turnover":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","chg30Pct","relTrades180s","buyCount"],"mm_early_organic_absorption":["tokenAgeSec","secSinceOrganicShape","sellStreakBlocks","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump"],"market_maker_regular_pit":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan"],"mm_early_absorption_rebound":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockSellBundleDump","peakMcapBnb","prevBlockSellSharePct","prevBlockChgPct","sellStreakBlocks","curBlockBuyBnb","curBlockSellSharePct","curBlockChgPct"],"mm_early_sellpoint":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan","curBlockChgPct","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump","peakMcapBnb"],"mm_early_confirm":["tokenAgeSec","actTotalBnb","tradesPerSecSinceLaunch","blockGapLe1Pct16","bundle2WalletBnbSharePct","firstBlockBuySupplyPct","launchBundleClusterSharePct","currentVsLaunchPct","tradedBlkCount","minMaxBlockSpan"],"market_maker_late_pit":["tokenAgeSec","lifetimeTradeVolumeBnb","actTotalBnb","actTotalBnb30s","actTotalBnb60s","actTradesPerSec","actTradesPerSec30s","blockGapLe1Pct16","blockGapLe1Pct64","bundle2WalletBnbShareWin32Pct","firstBlockBuySupplyPct","tradedBlkWin60s","minMaxBlockSpan","priceVsMean180Pct","chg30Pct","athVsLaunchPct","currentVsLaunchPct"],"quiet_hold_low_turnover":["tokenAgeSec","minMcap180s","actTotalBnb60s"],"high_hold_retail":["tokenAgeSec","minMcap180s","relTrades180s","marketCap","holdersExDust","famousLifetimeBuyN","smartLifetimeBuyN","firstBlockBuySupplyPct","maxBlockBuyWallets","maxBlockBuyCircPct","postSweepMedBlockBuyBnb","actTotalBnb30s","anchorTickIsBuy","chg5Pct","fallLegSec","riseLegAmplPct"],"epr_absorption":["tokenAgeSec","athVsFloorPct","maxDrawdownFromPeakPct","mcapFromPeakPct","postPeakLowAgeSec","reboundFromPostPeakLowPct","upLegNetBnb","waveBuyerStillLongPct","sellStreakBlocks","curBlockTotalBnb","curBlockSellSharePct","curBlockSellBundleDump"],"early_pullback_hold_refined":["tokenAgeSec","athVsFloorPct","maxDrawdownFromPeakPct","mcapFromPeakPct","postPeakLowAgeSec","reboundFromPostPeakLowPct","upLegNetBnb","waveBuyerStillLongPct","buyTickBnb","anchorTickIsBuy"],"normal":[]}"##;
 const EXPECTED_SELL_REFS: &str = r##"{"market_maker_loss":["boughtByPointType","market_maker_rhythm_pit","mm_early_organic_momentum","high_momentum_cool_turnover","market_maker_regular_pit","mm_early_confirm","mm_early_sellpoint_block","market_maker_late_pit","mm_early_sellpoint_famous","mm_early_sellpoint_peakcap","mm_early_sellpoint_effective_buy","mm_early_absorption_rebound","mm_early_sellpoint","mm_early_organic_absorption","profitPercent"],"mega_cap":["boughtByPointType","market_maker_rhythm_pit","mm_early_organic_momentum","high_momentum_cool_turnover","market_maker_regular_pit","mm_early_confirm","mm_early_sellpoint_block","market_maker_late_pit","mm_early_sellpoint_famous","mm_early_sellpoint_peakcap","mm_early_sellpoint_effective_buy","mm_early_absorption_rebound","mm_early_sellpoint","mm_early_organic_absorption","marketCap","tokenAgeAtMcap40Sec"],"ultra_cap":["marketCap"],"high_cap":["marketCap"],"mid_cap":["marketCap"],"low_cap":["marketCap"],"normal":[]}"##;
-const JS_CONSTANTS: &str = r##"{"pointConditions":{"EARLY_PULLBACK_HOLD_REFINED_CONDITION":"tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1","EPR_ABSORPTION_CONDITION":"tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0","MM_EARLY_ORGANIC_ABSORPTION_CONDITION":"tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0","MM_EARLY_SELLPOINT_BLOCK_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0","MM_EARLY_SELLPOINT_FAMOUS_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND recentFamousSellBnb <= 0.795","MM_EARLY_SELLPOINT_PEAKCAP_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50","MM_EARLY_SELLPOINT_EFFECTIVE_BUY_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND curBlockBuyBnb >= 0.05","MM_EARLY_ABSORPTION_REBOUND_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5","MM_EARLY_SELLPOINT_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50","EARLY_SELL_ABSORPTION_REBOUND_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND firstBlockBuySupplyPct < 25 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5","QUIET_HOLD_LOW_TURNOVER_CONDITION":"tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1","MM_REGULAR_PIT_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8","MM_EARLY_CONFIRM_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70","MM_ORGANIC_MOMENTUM_BASE_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5","MM_EARLY_ORGANIC_MOMENTUM_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450","HIGH_MOMENTUM_COOL_TURNOVER_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42","LATE_PIT_SHAKEOUT_RECLAIM_CONDITION":"tokenAgeSec >= 90 AND tokenAgeSec < 420 AND sinceFirstTradeSec >= 120 AND lifetimeTradeVolumeBnb >= 8 AND sinceLaunchTrades >= 80 AND actTotalBnb >= 1.4 AND actTotalBnb60s >= 4 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND athVsLaunchPct <= 500 AND currentVsLaunchPct <= 300 AND dipActive == 1 AND dipTriggerDropPct >= -15 AND dipTriggerDropPct <= -12 AND dipReboundPct >= 5","STEADY_TREND_CLIMB_CONDITION":"tokenAgeSec >= 60 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 60 AND priceMa60SlopePct >= 5 AND priceMa60SlopePct <= 60 AND actTotalBnb30s <= 1.9 AND athVsFloorPct < 150 AND actTotalBnb >= 0.1 AND tokenAgeSec >= 15 AND chg10Pct >= 0 AND chg30Pct >= 0 AND anchorTickIsBuy == 1 AND (mcapFromPeakPct <= 30 OR launchMinVsFloorPct < 0) AND (lifetimeBuyVolumeBnb <= 12 OR launchMinVsFloorPct < 0) AND (sinceLastFamousBigBuySec > 60 OR sinceLastFamousBigBuySec IS NULL) AND (quietSpanMs >= 120000 OR actTotalBnb300s >= 0.5) AND (tokenAgeSec <= 1200 OR quietSpanMs < 300000 OR maxBlockBuyCircPct < 20) AND (tradesRouterPct < 90 OR chg10Pct >= 3 OR chg30Pct >= 3) AND freshWalletHoldPct < 80 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND (famousFollowSlotMaxWallets <= 8 OR launchMinVsFloorPct < -10) AND (gmgnRouterBuySharePct < 100 OR gmgnRouterBuySharePct IS NULL) AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL)","NOT_BURST_CONDITION":"burstStallMs < 30000 OR burstStallMs IS NULL OR burstWaveSec > 30 OR burstWaveSec IS NULL OR burstWaveBuyBnb < 0.29 OR burstWaveBuyBnb IS NULL OR burstWaveBuyN < 3 OR burstWaveBuyN IS NULL OR burstWaveSellBnb >= 0.049 OR burstWaveSellBnb IS NULL"},"ACTIVITY_LINES":{"midBnb":0.49,"midTraders":2},"BURST_LINES":[{"key":"burstStallMs","op":">=","line":30000},{"key":"burstWaveSec","op":"<=","line":30},{"key":"burstWaveBuyBnb","op":">=","line":0.29},{"key":"burstWaveBuyN","op":">=","line":3},{"key":"burstWaveSellBnb","op":"<","line":0.049}],"STEADY_ONLY_ARM_ACTIVATE":["market_newborn_hot"],"STEADY_TREND_CLIMB_POLICY":{"factorCheckArms":"skip","factorCheckArmActivate":["wash_wallet_cluster","fam_holding_thin","fam_holding_dumping","holder_trend_loss","split_buy_mid","gap_split_shape","late_reheat","crowd_buy_in","rise_leg_too_short","rise_leg_start_high","tiny_buy_crowd","dust_padded_crowd","launch_bundle_dom","dev_unwound","mm_holder_stall","market_newborn_hot"],"actFront":"pass","cheatCheck":"skip","buyPoint":"stuffingOnly"},"sell":[[{"id":"market_maker_loss","active":true,"label":"做市币止损","condition":"(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25","note":"买入点位类型=做市币（强势做市币 / 普通做市币 / 早买待确认）∧ 亏损比例 ≥25%——大户在场门（famous/聪明钱/机器）不拦（亏过 25% 大概率做市者已跑）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"mega_cap","active":true,"label":"极高市值（价格已经足够高）","condition":"(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND marketCap >= 40 AND tokenAgeAtMcap40Sec <= 180","note":"≥ 40 BNB ≈ $29.8K","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"ultra_cap","active":true,"label":"超高市值（基本确认金狗）","condition":"marketCap >= 27","note":"27 ~ 40 BNB ≈ $20.1K ~ $29.8K","policy":{}},{"id":"high_cap","active":true,"label":"高市值（已经大涨）","condition":"marketCap >= 13.4","note":"13.4 ~ 27 BNB ≈ $10K ~ $20.1K","policy":{}},{"id":"mid_cap","active":true,"label":"中等市值（小涨幅）","condition":"marketCap >= 8.1","note":"8.1 ~ 13.4 BNB ≈ $6K ~ $10K","policy":{"smartHold":"skip","machineHold":"skip"}},{"id":"low_cap","active":true,"label":"低市值（尚未脱离地面）","condition":"marketCap >= 6","note":"6 ~ 8.1 BNB ≈ $4.5K ~ $6K","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"normal","active":true,"label":"地板市值（接近发行价）","condition":null,"note":"< 6 BNB ≈ $4.5K 以下（或市值不可得）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}}]],"sellCaps":{"lines":{"megaCapBnb":40,"ultraCapBnb":27,"highCapBnb":13.4,"midCapBnb":8.1,"lowCapBnb":6},"usd":745,"maxAge":180,"notes":[[40,"$29.8K"],[27,"$20.1K"],[13.4,"$10K"],[8.1,"$6K"],[6,"$4.5K"],[10,"$7.5K"],[12.5,"$9.3K"]]},"deriveErr":"[pointType] 早买确认判据派生：片段「tradedBlkCount >= 8 AND 」在普通做市币判据中应恰出现一次，实际 0"}"##;
-const JS_TRUTH: &str = r##"{
- "empty": {
-  "type": "normal",
-  "label": "未归入任何类型（丢弃不交易）",
-  "policy": {},
-  "version": "PT333",
-  "snapshot": {}
- },
- "nul": {
-  "type": "normal",
-  "label": "未归入任何类型（丢弃不交易）",
-  "policy": {},
-  "version": "PT333",
-  "snapshot": {}
- },
- "rhythm": {
-  "type": "market_maker_rhythm_pit",
-  "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
-  "policy": {
-   "factorCheckArms": "skip",
-   "factorCheckArmActivate": [
-    "mm_micro_bundle_streak",
-    "mm_first_block_small_bundle",
-    "mm_uniform_buy_amount",
-    "mm_dev_partial_sell",
-    "mm_thin_main_blocks",
-    "mm_small_bundle_share_high"
-   ],
-   "actFront": "pass",
-   "cheatCheck": "skip",
-   "buyPoint": "stuffingOnly"
-  },
-  "version": "PT333",
-  "snapshot": {
-   "tokenAgeSec": 10,
-   "actTotalBnb": 4,
-   "currentVsLaunchPct": 300,
-   "tradesPerSecSinceLaunch": 2,
-   "blockGapLe1Pct16": 90,
-   "bundleBlockDensityPct": 60,
-   "firstBlockBuyAmountSharePct": 10,
-   "tradedBlkCount": 10,
-   "minMaxBlockSpan": 10,
-   "bundle2WalletBnbSharePct": 70,
-   "launchBundleClusterSharePct": 20,
-   "marketBnbPerWallet10m": 1,
-   "sinceLaunchTrades": 30,
-   "famousBuySharePct": 0,
-   "famousHoldSharePct": 0,
-   "famousLifetimeBuyN": 0,
-   "blockLiquidityMedBnb": 1,
-   "blockLiquidityCv": 0.5,
-   "top1HolderSupplyPct": 5,
-   "top2HolderCircPct": 10,
-   "devSelfBuySupplyPct": 0,
-   "devHoldSupplyPct": 0
-  }
- },
- "rhythmOff": {
-  "type": "normal",
-  "label": "未归入任何类型（丢弃不交易）",
-  "policy": {},
-  "version": "PT333",
-  "snapshot": {}
- },
- "moynokDefault": {
-  "type": "normal",
-  "label": "未归入任何类型（丢弃不交易）",
-  "policy": {},
-  "version": "PT333",
-  "snapshot": {}
- },
- "moynokOn": {
-  "type": "famous_holder_cold_pit",
-  "label": "Famous入场-大户在场-长时间冷寂-有买入的低价坑-二波潜力币",
-  "policy": {
-   "factorCheckArmExempt": [
-    "act_low",
-    "holder_trend_loss",
-    "arb_bot_holdings"
-   ],
-   "factorCheckArmActivate": [
-    "prior_buyers_gone"
-   ],
-   "actFront": "pass",
-   "cheatCheck": "g23NoSlowGrind",
-   "buyPoint": "stuffingOnly"
-  },
-  "version": "PT333",
-  "snapshot": {
-   "tokenAgeSec": 600,
-   "buyVolumeBnb": 8,
-   "currentVsLaunchPct": 25.7,
-   "earlyReturn": 25.7,
-   "athVsLaunchPct": 76.9,
-   "mcapFromPeakPct": 28.8,
-   "bigBuyersCount": 9,
-   "bigBuyersHeldDust": 7,
-   "famousCopyWalletCircPct": 6.44,
-   "famousParticipantWallets": 2,
-   "actTotalBnb15s": 0.072,
-   "actTotalBnb30s": 0.174,
-   "actTotalBnb60s": 0.18,
-   "actTotalBnb90s": 0.18,
-   "actTotalBnb60Ex15Buy": 0,
-   "actTotalBnb90Ex60Buy": 0,
-   "famousFollowSlotMaxWallets": 4,
-   "notoriousWalletCircPct": 18.7,
-   "maxTickGapSec": 600,
-   "anchorTickIsBuy": 1,
-   "anchor15sMaxBuyBnb": 0.006
-  }
- },
- "sellEmpty": {
-  "type": "normal",
-  "label": "地板市值（接近发行价）",
-  "policy": {
-   "famousHold": "skip",
-   "smartHold": "skip",
-   "machineHold": "skip"
-  },
-  "version": "SPT8",
-  "snapshot": {},
-  "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
- },
- "sell30": {
-  "type": "ultra_cap",
-  "label": "超高市值（基本确认金狗）",
-  "policy": {},
-  "version": "SPT8",
-  "snapshot": {
-   "marketCap": 30
-  },
-  "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
- },
- "sellMega": {
-  "type": "mega_cap",
-  "label": "极高市值（价格已经足够高）",
-  "policy": {
-   "famousHold": "skip",
-   "smartHold": "skip",
-   "machineHold": "skip"
-  },
-  "version": "SPT8",
-  "snapshot": {
-   "boughtByPointType": "market_maker_regular_pit",
-   "marketCap": 50,
-   "tokenAgeAtMcap40Sec": 100
-  },
-  "note": "≥ 40 BNB ≈ $29.8K"
- },
- "sellMegaNonmm": {
-  "type": "ultra_cap",
-  "label": "超高市值（基本确认金狗）",
-  "policy": {},
-  "version": "SPT8",
-  "snapshot": {
-   "marketCap": 50
-  },
-  "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
- },
- "sellLoss": {
-  "type": "market_maker_loss",
-  "label": "做市币止损",
-  "policy": {
-   "famousHold": "skip",
-   "smartHold": "skip",
-   "machineHold": "skip"
-  },
-  "version": "SPT8",
-  "snapshot": {
-   "boughtByPointType": "mm_early_confirm",
-   "profitPercent": -30
-  },
-  "note": "买入点位类型=做市币（强势做市币 / 普通做市币 / 早买待确认）∧ 亏损比例 ≥25%——大户在场门（famous/聪明钱/机器）不拦（亏过 25% 大概率做市者已跑）"
- },
- "sellNull": null,
- "sellOv": {
-  "type": "ultra_cap",
-  "label": "超高市值（基本确认金狗）",
-  "policy": {
-   "famousHold": "skip"
-  },
-  "version": "SPT8",
-  "snapshot": {
-   "marketCap": 30
-  },
-  "note": "27 ~ 40 BNB ≈ $20.1K ~ $29.8K"
- }
-}"##;
-const JS_GATE_ACTIVATION: &str = r##"[{"id":"downtrend_recovery_reentry","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"stall_recovery_reentry","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"famous_holder_cold_pit","a":{"fp":"all","fpExempt":["act_low","holder_trend_loss","arb_bot_holdings"],"fpActiveArms":["prior_buyers_gone"],"tpa":"skip","af":"pass","cheat":"active","cheatRuleset":"g23NoSlowGrind","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":true,"bp":true},"mode":"additive","regular_needed":true},{"id":"strongbacker_solo_dance","a":{"fp":"all","fpExempt":["fam_holding_thin","oversell_residual"],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"active","cheatRuleset":"g23NoE","bp":"full"},"u":{"fp":true,"tpa":false,"af":false,"cheat":true,"bp":true},"mode":"all","regular_needed":true},{"id":"suspected_weak_zhuang","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["wash_wallet_cluster","fam_holding_thin","fam_holding_dumping","holder_trend_loss","split_buy_mid","gap_split_shape","late_reheat","crowd_buy_in","rise_leg_too_short","rise_leg_start_high","tiny_buy_crowd","dust_padded_crowd","launch_bundle_dom","dev_unwound","mm_holder_stall"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":true},{"id":"smart_money_trend_climb","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["wash_wallet_cluster","fam_holding_thin","fam_holding_dumping","holder_trend_loss","split_buy_mid","gap_split_shape","late_reheat","crowd_buy_in","rise_leg_too_short","rise_leg_start_high","tiny_buy_crowd","dust_padded_crowd","launch_bundle_dom","dev_unwound","mm_holder_stall"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":true},{"id":"steady_trend_climb","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["wash_wallet_cluster","fam_holding_thin","fam_holding_dumping","holder_trend_loss","split_buy_mid","gap_split_shape","late_reheat","crowd_buy_in","rise_leg_too_short","rise_leg_start_high","tiny_buy_crowd","dust_padded_crowd","launch_bundle_dom","dev_unwound","mm_holder_stall","market_newborn_hot"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":true},{"id":"market_maker_rhythm_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_micro_bundle_streak","mm_first_block_small_bundle","mm_uniform_buy_amount","mm_dev_partial_sell","mm_thin_main_blocks","mm_small_bundle_share_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"market_maker_low_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_micro_bundle_streak","mm_first_block_small_bundle","mm_uniform_buy_amount","mm_dev_partial_sell","mm_thin_main_blocks","mm_small_bundle_share_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_organic_momentum","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_huge_block_buy","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","organic_dev_selfbuy_high","organic_max_block_buy_wallets_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"high_momentum_cool_turnover","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_low_exact_sell","dev_unwound","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","hmct_sybil_cluster_thin","hmct_chg30_overextended","hmct_holders_ex_dust_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_organic_absorption","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_huge_block_buy","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","organic_dev_selfbuy_high","organic_max_block_buy_wallets_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"market_maker_regular_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_notorious_holder","mm_giant_buy_block","mm_double_giant_block","mm_big_buyer_dumping","mm_fast_block_pull","mm_pulse_leg","mm_burst_then_dry","mm_holder_stall","mm_multi_wallet_bundle","mm_exact_roundtrip","mm_big_block_buy","mm_first_block_pump_fade","mm_thin_main_blocks","mm_tail_quiet","mm_low_block_liquidity","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_holder_recent4_weak","mm_machine_net_buy_heavy","mm_reg_blk_net_buy_weak","mm_reg_act15s_overheated","mm_reg_post_gap_buy_thin","mm_reg_effective_buyers_thin","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","mm_reg_launch_bundle_cluster_dom"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_sellpoint_block","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_sellpoint_famous","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_sellpoint_peakcap","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_sellpoint_effective_buy","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_absorption_rebound","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_sellpoint","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_early_sellpoint_famous_sell_high","mm_early_fall_leg_stale"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_confirm","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["confirm_age_stale","mm_heavy_sell_pressure","mm_notorious_holder","mm_giant_buy_block","mm_double_giant_block","mm_big_buyer_dumping","mm_fast_block_pull","mm_burst_then_dry","mm_holder_stall","mm_early_high_ath","mm_early_low_exact_sell","mm_thin_main_blocks","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_no_buyer_after_first_wave","mm_post_peak_dry","mm_first_big_buy_blocks","mm_first_big_buy_stale","mm_launch_break_big_age","mm_holder_recent4_no_growth","mm_holder_fast_drawdown_rebound","mm_early_real_holders_thin","mm_early_wave_crowd","mm_early_first_block_pump","mm_early_weak_momentum","mm_early_never_dipped_floor","mm_early_low_block_net_buy","mm_early_holders_crowded","mm_early_post_peak_liq_high","mm_early_block_liq_uniform","mm_early_age_since_first_big_buy_recent","mm_early_same_wallet_roundtrip","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"late_pit_shakeout_reclaim","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_exact_roundtrip","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_recent_block_rise","mm_top2_bundle_hold_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"market_maker_late_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_late_no_pit_drop","mm_exact_roundtrip","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_recent_block_rise","mm_top2_bundle_hold_low","mm_late_weak_rebound_pit","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"unfired_low_activity","a":{"fp":"all","fpExempt":["act_low"],"fpActiveArms":["crowd_buy_in","rise_leg_absent","spike_end_entry"],"tpa":"skip","af":"active","cheat":"active","cheatRuleset":"g23","bp":"full"},"u":{"fp":true,"tpa":false,"af":true,"cheat":true,"bp":true},"mode":"additive","regular_needed":true},{"id":"quiet_hold_low_turnover","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["quiet_hold_post_bigbuy_churn_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"skip"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":false},"mode":"armed","regular_needed":false},{"id":"high_hold_retail","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["hhr_price_vs_mean180_low","high_hold_peak_dry","high_hold_long_gap","high_hold_60s_band","high_hold_mean180_premium","high_hold_thin_roundtrip","high_hold_thin_turnover","high_hold_ma60_deep_fall","high_hold_near_peak_high_cap","high_hold_holder_shrink","high_hold_gap90","high_hold_launch_mcap_dump","high_hold_sell_tick_heavy","high_hold_act90_heavy","high_hold_anchor_whale_buy","high_hold_net_buy_negative","high_hold_sybil_cluster_overhang","high_hold_burst_wave_sell_heavy","high_hold_launch_big_buy_thin","high_hold_rise_concentration_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"epr_absorption","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["epr_abs_fall_stale","epr_abs_max_block_buy_wallets_low","epr_abs_mcap_from_peak_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"early_pullback_hold_refined","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["epr_rebound_chase_5s_high","epr_gmgn_crowd_high","epr_launch_below_140","epr_launch_above_240","epr_lifetime_volume_high","epr_first_block_pump"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"early_sell_absorption_rebound","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"normal","a":{"fp":"all","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"active","cheat":"active","cheatRuleset":"g23","bp":"full"},"u":{"fp":true,"tpa":false,"af":true,"cheat":true,"bp":true},"mode":"all","regular_needed":true}]"##;
+const JS_CONSTANTS: &str = r##"{"pointConditions":{"EARLY_PULLBACK_HOLD_REFINED_CONDITION":"tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1","EPR_ABSORPTION_CONDITION":"tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0","MM_EARLY_ORGANIC_ABSORPTION_CONDITION":"tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0","MM_EARLY_SELLPOINT_BLOCK_CONDITION":"","MM_EARLY_SELLPOINT_FAMOUS_CONDITION":"","MM_EARLY_SELLPOINT_PEAKCAP_CONDITION":"","MM_EARLY_SELLPOINT_EFFECTIVE_BUY_CONDITION":"","MM_EARLY_ABSORPTION_REBOUND_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5","MM_EARLY_SELLPOINT_CONDITION":"tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50","EARLY_SELL_ABSORPTION_REBOUND_CONDITION":"","QUIET_HOLD_LOW_TURNOVER_CONDITION":"tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1","MM_REGULAR_PIT_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8","MM_EARLY_CONFIRM_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.3 AND blockGapLe1Pct16 >= 75 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 75 AND currentVsLaunchPct <= 300 AND tradedBlkCount <= 70","MM_ORGANIC_MOMENTUM_BASE_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5","MM_EARLY_ORGANIC_MOMENTUM_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450","HIGH_MOMENTUM_COOL_TURNOVER_CONDITION":"tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42","LATE_PIT_SHAKEOUT_RECLAIM_CONDITION":"","STEADY_TREND_CLIMB_CONDITION":"","NOT_BURST_CONDITION":"burstStallMs < 30000 OR burstStallMs IS NULL OR burstWaveSec > 30 OR burstWaveSec IS NULL OR burstWaveBuyBnb < 0.29 OR burstWaveBuyBnb IS NULL OR burstWaveBuyN < 3 OR burstWaveBuyN IS NULL OR burstWaveSellBnb >= 0.049 OR burstWaveSellBnb IS NULL"},"ACTIVITY_LINES":{"midBnb":0.49,"midTraders":2},"BURST_LINES":[{"key":"burstStallMs","op":">=","line":30000},{"key":"burstWaveSec","op":"<=","line":30},{"key":"burstWaveBuyBnb","op":">=","line":0.29},{"key":"burstWaveBuyN","op":">=","line":3},{"key":"burstWaveSellBnb","op":"<","line":0.049}],"STEADY_ONLY_ARM_ACTIVATE":["market_newborn_hot"],"STEADY_TREND_CLIMB_POLICY":{"factorCheckArms":"skip","factorCheckArmActivate":["wash_wallet_cluster","fam_holding_thin","fam_holding_dumping","holder_trend_loss","split_buy_mid","gap_split_shape","late_reheat","crowd_buy_in","rise_leg_too_short","rise_leg_start_high","tiny_buy_crowd","dust_padded_crowd","launch_bundle_dom","dev_unwound","mm_holder_stall","market_newborn_hot"],"actFront":"pass","cheatCheck":"skip","buyPoint":"stuffingOnly"},"sell":[[{"id":"market_maker_loss","active":true,"label":"做市币止损","condition":"(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25","note":"买入点位类型=做市币（强势做市币 / 普通做市币 / 早买待确认）∧ 亏损比例 ≥25%——大户在场门（famous/聪明钱/机器）不拦（亏过 25% 大概率做市者已跑）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"mega_cap","active":true,"label":"极高市值（价格已经足够高）","condition":"(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND marketCap >= 40 AND tokenAgeAtMcap40Sec <= 180","note":"≥ 40 BNB ≈ $29.8K","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"ultra_cap","active":true,"label":"超高市值（基本确认金狗）","condition":"marketCap >= 27","note":"27 ~ 40 BNB ≈ $20.1K ~ $29.8K","policy":{}},{"id":"high_cap","active":true,"label":"高市值（已经大涨）","condition":"marketCap >= 13.4","note":"13.4 ~ 27 BNB ≈ $10K ~ $20.1K","policy":{}},{"id":"mid_cap","active":true,"label":"中等市值（小涨幅）","condition":"marketCap >= 8.1","note":"8.1 ~ 13.4 BNB ≈ $6K ~ $10K","policy":{"smartHold":"skip","machineHold":"skip"}},{"id":"low_cap","active":true,"label":"低市值（尚未脱离地面）","condition":"marketCap >= 6","note":"6 ~ 8.1 BNB ≈ $4.5K ~ $6K","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}},{"id":"normal","active":true,"label":"地板市值（接近发行价）","condition":null,"note":"< 6 BNB ≈ $4.5K 以下（或市值不可得）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"}}]],"sellCaps":{"lines":{"megaCapBnb":40,"ultraCapBnb":27,"highCapBnb":13.4,"midCapBnb":8.1,"lowCapBnb":6},"usd":745,"maxAge":180,"notes":[[40,"$29.8K"],[27,"$20.1K"],[13.4,"$10K"],[8.1,"$6K"],[6,"$4.5K"],[10,"$7.5K"],[12.5,"$9.3K"]]},"deriveErr":"[pointType] 早买确认判据派生：片段「tradedBlkCount >= 8 AND 」在普通做市币判据中应恰出现一次，实际 0"}"##;
+const JS_TRUTH: &str = r##"{"empty":{"type":"normal","label":"未归入任何类型（丢弃不交易）","policy":{},"version":"PT333","snapshot":{}},"nul":{"type":"normal","label":"未归入任何类型（丢弃不交易）","policy":{},"version":"PT333","snapshot":{}},"rhythm":{"type":"market_maker_rhythm_pit","label":"强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币","policy":{"factorCheckArms":"skip","factorCheckArmActivate":["mm_micro_bundle_streak","mm_first_block_small_bundle","mm_uniform_buy_amount","mm_dev_partial_sell","mm_thin_main_blocks","mm_small_bundle_share_high"],"actFront":"pass","cheatCheck":"skip","buyPoint":"stuffingOnly"},"version":"PT333","snapshot":{"tokenAgeSec":10,"actTotalBnb":4,"currentVsLaunchPct":300,"tradesPerSecSinceLaunch":2,"blockGapLe1Pct16":90,"bundleBlockDensityPct":60,"firstBlockBuyAmountSharePct":10,"tradedBlkCount":10,"minMaxBlockSpan":10,"bundle2WalletBnbSharePct":70,"launchBundleClusterSharePct":20,"marketBnbPerWallet10m":1,"sinceLaunchTrades":30,"famousBuySharePct":0,"famousHoldSharePct":0,"famousLifetimeBuyN":0,"blockLiquidityMedBnb":1,"blockLiquidityCv":0.5,"top1HolderSupplyPct":5,"top2HolderCircPct":10,"devSelfBuySupplyPct":0,"devHoldSupplyPct":0}},"rhythmOff":{"type":"normal","label":"未归入任何类型（丢弃不交易）","policy":{},"version":"PT333","snapshot":{}},"moynokDefault":{"type":"normal","label":"未归入任何类型（丢弃不交易）","policy":{},"version":"PT333","snapshot":{}},"moynokOn":{"type":"normal","label":"未归入任何类型（丢弃不交易）","policy":{},"version":"PT333","snapshot":{}},"sellEmpty":{"type":"normal","label":"地板市值（接近发行价）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"},"version":"SPT8","snapshot":{},"note":"< 6 BNB ≈ $4.5K 以下（或市值不可得）"},"sell30":{"type":"ultra_cap","label":"超高市值（基本确认金狗）","policy":{},"version":"SPT8","snapshot":{"marketCap":30},"note":"27 ~ 40 BNB ≈ $20.1K ~ $29.8K"},"sellMega":{"type":"mega_cap","label":"极高市值（价格已经足够高）","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"},"version":"SPT8","snapshot":{"boughtByPointType":"market_maker_regular_pit","marketCap":50,"tokenAgeAtMcap40Sec":100},"note":"≥ 40 BNB ≈ $29.8K"},"sellMegaNonmm":{"type":"ultra_cap","label":"超高市值（基本确认金狗）","policy":{},"version":"SPT8","snapshot":{"marketCap":50},"note":"27 ~ 40 BNB ≈ $20.1K ~ $29.8K"},"sellLoss":{"type":"market_maker_loss","label":"做市币止损","policy":{"famousHold":"skip","smartHold":"skip","machineHold":"skip"},"version":"SPT8","snapshot":{"boughtByPointType":"mm_early_confirm","profitPercent":-30},"note":"买入点位类型=做市币（强势做市币 / 普通做市币 / 早买待确认）∧ 亏损比例 ≥25%——大户在场门（famous/聪明钱/机器）不拦（亏过 25% 大概率做市者已跑）"},"sellNull":null,"sellOv":{"type":"ultra_cap","label":"超高市值（基本确认金狗）","policy":{"famousHold":"skip"},"version":"SPT8","snapshot":{"marketCap":30},"note":"27 ~ 40 BNB ≈ $20.1K ~ $29.8K"}}"##;
+const JS_GATE_ACTIVATION: &str = r##"[{"id":"market_maker_rhythm_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_micro_bundle_streak","mm_first_block_small_bundle","mm_uniform_buy_amount","mm_dev_partial_sell","mm_thin_main_blocks","mm_small_bundle_share_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_organic_momentum","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_huge_block_buy","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","organic_dev_selfbuy_high","organic_max_block_buy_wallets_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"high_momentum_cool_turnover","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_low_exact_sell","dev_unwound","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","hmct_sybil_cluster_thin","hmct_chg30_overextended","hmct_holders_ex_dust_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_organic_absorption","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_giant_buy_block","mm_big_buyer_dumping","mm_dev_partial_sell","mm_exact_roundtrip","mm_thin_main_blocks","mm_holder_stall","mm_holder_recent4_no_growth","mm_early_huge_block_buy","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","organic_dev_selfbuy_high","organic_max_block_buy_wallets_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"market_maker_regular_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_heavy_sell_pressure","mm_notorious_holder","mm_giant_buy_block","mm_double_giant_block","mm_big_buyer_dumping","mm_fast_block_pull","mm_pulse_leg","mm_burst_then_dry","mm_holder_stall","mm_multi_wallet_bundle","mm_exact_roundtrip","mm_big_block_buy","mm_first_block_pump_fade","mm_thin_main_blocks","mm_tail_quiet","mm_low_block_liquidity","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_holder_recent4_weak","mm_machine_net_buy_heavy","mm_reg_blk_net_buy_weak","mm_reg_act15s_overheated","mm_reg_post_gap_buy_thin","mm_reg_effective_buyers_thin","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant","mm_reg_launch_bundle_cluster_dom"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_absorption_rebound","a":{"fp":"skip","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":false,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"skip","regular_needed":true},{"id":"mm_early_sellpoint","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_early_sellpoint_famous_sell_high","mm_early_fall_leg_stale"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"mm_early_confirm","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["confirm_age_stale","mm_heavy_sell_pressure","mm_notorious_holder","mm_giant_buy_block","mm_double_giant_block","mm_big_buyer_dumping","mm_fast_block_pull","mm_burst_then_dry","mm_holder_stall","mm_early_high_ath","mm_early_low_exact_sell","mm_thin_main_blocks","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_no_buyer_after_first_wave","mm_post_peak_dry","mm_first_big_buy_blocks","mm_first_big_buy_stale","mm_launch_break_big_age","mm_holder_recent4_no_growth","mm_holder_fast_drawdown_rebound","mm_early_real_holders_thin","mm_early_wave_crowd","mm_early_first_block_pump","mm_early_weak_momentum","mm_early_never_dipped_floor","mm_early_low_block_net_buy","mm_early_holders_crowded","mm_early_post_peak_liq_high","mm_early_block_liq_uniform","mm_early_age_since_first_big_buy_recent","mm_early_same_wallet_roundtrip","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"market_maker_late_pit","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["mm_late_no_pit_drop","mm_exact_roundtrip","mm_micro_bundle_streak","mm_uniform_buy_amount","mm_dev_partial_sell","mm_recent_block_rise","mm_top2_bundle_hold_low","mm_late_weak_rebound_pit","mm_small_bundle_share_high","mm_post_peak_small_buy_dominant"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"quiet_hold_low_turnover","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["quiet_hold_post_bigbuy_churn_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"skip"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":false},"mode":"armed","regular_needed":false},{"id":"high_hold_retail","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["hhr_price_vs_mean180_low","high_hold_peak_dry","high_hold_long_gap","high_hold_60s_band","high_hold_mean180_premium","high_hold_thin_roundtrip","high_hold_thin_turnover","high_hold_ma60_deep_fall","high_hold_near_peak_high_cap","high_hold_holder_shrink","high_hold_gap90","high_hold_launch_mcap_dump","high_hold_sell_tick_heavy","high_hold_act90_heavy","high_hold_anchor_whale_buy","high_hold_net_buy_negative","high_hold_sybil_cluster_overhang","high_hold_burst_wave_sell_heavy","high_hold_launch_big_buy_thin","high_hold_rise_concentration_low"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"epr_absorption","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["epr_abs_fall_stale","epr_abs_max_block_buy_wallets_low","epr_abs_mcap_from_peak_high"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"early_pullback_hold_refined","a":{"fp":"skip","fpExempt":[],"fpActiveArms":["epr_rebound_chase_5s_high","epr_gmgn_crowd_high","epr_launch_below_140","epr_launch_above_240","epr_lifetime_volume_high","epr_first_block_pump"],"tpa":"skip","af":"pass","cheat":"skip","cheatRuleset":"g23","bp":"stuffingOnly"},"u":{"fp":true,"tpa":false,"af":false,"cheat":false,"bp":true},"mode":"armed","regular_needed":false},{"id":"normal","a":{"fp":"all","fpExempt":[],"fpActiveArms":[],"tpa":"skip","af":"active","cheat":"active","cheatRuleset":"g23","bp":"full"},"u":{"fp":true,"tpa":false,"af":true,"cheat":true,"bp":true},"mode":"all","regular_needed":true}]"##;
 
 #[test]
 fn registry_order_ids_labels_refs_parity() {
     let pts = point_types();
-    assert_eq!(pts.len(), 29);
+    assert_eq!(pts.len(), 14);
     assert_eq!(pts.last().map(|t| t.id.as_str()), Some("normal"));
     let expected_ids = [
-        "downtrend_recovery_reentry", "stall_recovery_reentry", "famous_holder_cold_pit",
-        "strongbacker_solo_dance", "suspected_weak_zhuang", "smart_money_trend_climb",
-        "steady_trend_climb", "market_maker_rhythm_pit", "market_maker_low_pit",
-        "mm_early_organic_momentum", "high_momentum_cool_turnover",
-        "mm_early_organic_absorption", "market_maker_regular_pit", "mm_early_sellpoint_block",
-        "mm_early_sellpoint_famous", "mm_early_sellpoint_peakcap",
-        "mm_early_sellpoint_effective_buy", "mm_early_absorption_rebound", "mm_early_sellpoint",
-        "mm_early_confirm", "late_pit_shakeout_reclaim", "market_maker_late_pit",
-        "unfired_low_activity", "quiet_hold_low_turnover", "high_hold_retail", "epr_absorption",
-        "early_pullback_hold_refined", "early_sell_absorption_rebound", "normal",
+        "market_maker_rhythm_pit",
+        "mm_early_organic_momentum",
+        "high_momentum_cool_turnover",
+        "mm_early_organic_absorption",
+        "market_maker_regular_pit",
+        "mm_early_absorption_rebound",
+        "mm_early_sellpoint",
+        "mm_early_confirm",
+        "market_maker_late_pit",
+        "quiet_hold_low_turnover",
+        "high_hold_retail",
+        "epr_absorption",
+        "early_pullback_hold_refined",
+        "normal",
     ];
     let got_ids: Vec<&str> = pts.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(got_ids, expected_ids);
-    // active defaults: 11 active (10 + normal), 18 inactive
+    // active defaults: 11 active (10 + normal), 3 inactive
     let active_count = pts.iter().filter(|t| point_type_active_default(t)).count();
     assert_eq!(active_count, 11);
     // premises: exactly 7 types carry premise and all share confirmCondition
@@ -632,10 +447,6 @@ fn registry_order_ids_labels_refs_parity() {
     assert_eq!(
         with_premise,
         vec![
-            "mm_early_sellpoint_block",
-            "mm_early_sellpoint_famous",
-            "mm_early_sellpoint_peakcap",
-            "mm_early_sellpoint_effective_buy",
             "mm_early_absorption_rebound",
             "mm_early_sellpoint",
             "mm_early_confirm"
@@ -652,7 +463,7 @@ fn registry_order_ids_labels_refs_parity() {
         );
     }
     assert_eq!(point_type_active_default(&point_entry("normal")), true);
-    assert_eq!(point_type_active_default(&point_entry("steady_trend_climb")), false);
+    assert_eq!(point_type_active_default(&point_entry("high_hold_retail")), false);
     assert_eq!(point_type_active_default(&point_entry("quiet_hold_low_turnover")), true);
 
     // refs parity (quirk: identifier tokens inside quoted literals included)
@@ -670,26 +481,11 @@ fn registry_order_ids_labels_refs_parity() {
     }
     // exact refs count summary from Appendix B
     let counts = [
-        27, 29, 21, 18, 27, 27, 26, 22, 19, 12, 13, 6, 10, 14, 15, 15, 15, 18, 15, 10, 16, 17, 9,
-        3, 16, 12, 10, 12, 0,
+        22, 12, 13, 6, 10, 18, 15, 10, 17, 3, 16, 12, 10, 0,
     ];
     for (t, want) in pts.iter().zip(counts) {
         assert_eq!(point_type_refs(t).len(), want, "refs count {}", t.id);
     }
-    // downtrend_recovery_reentry refs from spec §1.5 (exact order)
-    assert_eq!(
-        point_type_refs(&point_entry("downtrend_recovery_reentry")),
-        vec![
-            "boughtByPointType", "market_maker_rhythm_pit", "mm_early_organic_momentum",
-            "high_momentum_cool_turnover", "market_maker_regular_pit", "mm_early_confirm",
-            "mm_early_sellpoint_block", "market_maker_late_pit", "mm_early_sellpoint_famous",
-            "mm_early_sellpoint_peakcap", "mm_early_sellpoint_effective_buy",
-            "mm_early_absorption_rebound", "mm_early_sellpoint", "mm_early_organic_absorption",
-            "lastExitKind", "downtrend", "riseLegSec", "chg5Pct", "chg10Pct", "chg30Pct",
-            "surgeStartSec", "riseLegAmplPct", "riseConcentrationPct", "tradedBlkConcPct",
-            "tradedBlkChg5Pct", "secSinceLastExit", "currentVsLaunchPct"
-        ]
-    );
     assert_eq!(point_type_refs(&point_entry("normal")), Vec::<String>::new());
 
     // sell registry parity against JS oracle (conditions expanded text / note / policy)
@@ -789,21 +585,7 @@ fn point_and_sell_condition_constants_derive_parity() {
     );
     // registry entry 19 condition is NOT the derived string (12-clause literal, age>=4)
     assert_ne!(point_entry("mm_early_confirm").condition.as_deref(), Some(expected_early_confirm));
-    // derived relations among sellpoint constants
-    let block = mm_early_sellpoint_block_condition();
-    assert_eq!(
-        mm_early_sellpoint_famous_condition(),
-        format!("{} AND recentFamousSellBnb <= 0.795", block)
-    );
-    assert_eq!(
-        mm_early_sellpoint_peakcap_condition(),
-        format!("{} AND peakMcapBnb <= 50", block)
-    );
-    assert_eq!(
-        mm_early_sellpoint_effective_buy_condition(),
-        format!("{} AND curBlockBuyBnb >= 0.05", block)
-    );
-    assert_eq!(mm_early_sellpoint_condition(), mm_early_sellpoint_peakcap_condition());
+    // derived relations among retained sellpoint constants
     assert_eq!(
         mm_early_organic_momentum_condition(),
         format!(
@@ -817,10 +599,6 @@ fn point_and_sell_condition_constants_derive_parity() {
             "{} AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42",
             mm_organic_momentum_base_condition()
         )
-    );
-    assert_eq!(
-        steady_trend_climb_condition(),
-        point_entry("steady_trend_climb").condition.as_deref().unwrap()
     );
     // ACTIVITY_LINES / BURST_LINES / STEADY_ONLY / STEADY policy
     assert_eq!(ACTIVITY_LINES.mid_bnb, 0.49);
@@ -838,14 +616,6 @@ fn point_and_sell_condition_constants_derive_parity() {
     assert_eq!(
         steady_only_arm_activate_js().to_fixture_json(),
         oracle["STEADY_ONLY_ARM_ACTIVATE"]
-    );
-    assert_eq!(
-        steady_trend_climb_policy().to_fixture_json(),
-        oracle["STEADY_TREND_CLIMB_POLICY"]
-    );
-    assert_eq!(
-        steady_trend_climb_policy().to_fixture_json(),
-        point_entry("steady_trend_climb").policy.to_fixture_json()
     );
     // JS oracle deriveErr (if present) matches
     if let Some(s) = oracle.get("deriveErr").and_then(|v| v.as_str()) {
@@ -1094,11 +864,11 @@ fn classify_all_29_types_isolated_positive_and_near_miss() {
 #[test]
 fn classify_activation_tables_and_has_own_property_semantics() {
     let rhythm_factors = verdict_rhythm_factors();
-    // effectivePointTypeActive(none) has all 29 keys in registry order
+    // effectivePointTypeActive(none) has all 14 keys in registry order
     let eff = effective_point_type_active(None);
-    assert_eq!(eff.entries().len(), 29);
+    assert_eq!(eff.entries().len(), 14);
     assert!(active_lookup(&eff, "market_maker_rhythm_pit") == Some(true));
-    assert!(active_lookup(&eff, "steady_trend_climb") == Some(false));
+    assert!(active_lookup(&eff, "high_hold_retail") == Some(false));
 
     // null activeById == registry defaults; empty map == registry defaults (hasOwnProperty miss)
     let by_null = classify_point_type(&rhythm_factors, None).unwrap();
@@ -1115,7 +885,7 @@ fn classify_activation_tables_and_has_own_property_semantics() {
     );
     // strict === true only: non-boolean truthy value does NOT activate / deactivate
     let mut non_bool = OrderedMap::new();
-    non_bool.insert("famous_holder_cold_pit".to_string(), JsVal::Number(1.0));
+    non_bool.insert("high_hold_retail".to_string(), JsVal::Number(1.0));
     assert_eq!(
         classify_point_type(&verdict_moynok_factors(), Some(&non_bool)).unwrap().type_id,
         "normal"
@@ -1124,10 +894,10 @@ fn classify_activation_tables_and_has_own_property_semantics() {
     str_bool.insert("known".to_string(), JsVal::str("true"));
     assert_eq!(str_bool.get("known"), Some(&JsVal::str("true")));
 
-    // isolation table: 29 keys all present; enabling each inactive hits, disabling each active falls to normal
+    // isolation table: 14 keys all present; enabling each inactive hits, disabling each active falls to normal
     for t in point_types() {
         let iso = iso_point(&t.id);
-        assert_eq!(iso.entries().len(), 29, "isolation table must have 29 keys");
+        assert_eq!(iso.entries().len(), 14, "isolation table must have 14 keys");
         if t.id == "normal" {
             continue;
         }
@@ -1182,55 +952,7 @@ fn classify_ladder_order_overlaps() {
         "market_maker_regular_pit"
     );
 
-    // 2) mm_early_sellpoint_block beats mm_early_confirm; disabling block falls to confirm
-    let (block_fr, _) = solve_type("mm_early_sellpoint_block");
-    let block_on = active_with(&active, &[("mm_early_sellpoint_block", true)]);
-    assert_eq!(
-        classify_point_type(&block_fr, Some(&block_on)).unwrap().type_id,
-        "mm_early_sellpoint_block"
-    );
-    let block_off = active_with(&active, &[("mm_early_sellpoint_block", false)]);
-    assert_eq!(
-        classify_point_type(&block_fr, Some(&block_off)).unwrap().type_id,
-        "mm_early_confirm"
-    );
-
-    // 3) weak > smart > steady ladder
-    let fam_on = active_with(
-        &active,
-        &[
-            ("suspected_weak_zhuang", true),
-            ("smart_money_trend_climb", true),
-            ("steady_trend_climb", true),
-        ],
-    );
-    let (weak_fr, _) = solve_type("suspected_weak_zhuang");
-    let (smart_fr, _) = solve_type("smart_money_trend_climb");
-    let (steady_fr, _) = solve_type("steady_trend_climb");
-    assert_eq!(
-        classify_point_type(&weak_fr, Some(&fam_on)).unwrap().type_id,
-        "suspected_weak_zhuang"
-    );
-    let weak_off = active_with(&fam_on, &[("suspected_weak_zhuang", false)]);
-    assert_eq!(
-        classify_point_type(&weak_fr, Some(&weak_off)).unwrap().type_id,
-        "steady_trend_climb"
-    );
-    assert_eq!(
-        classify_point_type(&smart_fr, Some(&fam_on)).unwrap().type_id,
-        "smart_money_trend_climb"
-    );
-    let smart_off = active_with(&fam_on, &[("smart_money_trend_climb", false)]);
-    assert_eq!(
-        classify_point_type(&smart_fr, Some(&smart_off)).unwrap().type_id,
-        "steady_trend_climb"
-    );
-    assert_eq!(
-        classify_point_type(&steady_fr, Some(&fam_on)).unwrap().type_id,
-        "steady_trend_climb"
-    );
-
-    // 4) quiet_hold_low_turnover (23) beats high_hold_retail (24) on overlap; disable quiet → HHR
+    // 2) quiet_hold_low_turnover beats high_hold_retail on overlap; disable quiet → HHR
     let (hhr_fr, _) = solve_type("high_hold_retail");
     let overlap = factors_with(
         &hhr_fr,
@@ -1254,46 +976,39 @@ fn classify_ladder_order_overlaps() {
 
 #[test]
 fn classify_snapshot_quirks_and_map_inputs() {
-    // downtrend frame + quoted-token keys + null/undefined values
-    let (base_fr, _) = solve_type("downtrend_recovery_reentry");
-    let factors = factors_with(
-        &base_fr,
-        vec![
-            ("downtrend".to_string(), JsValue::Number(1.0)),
-            ("market_maker_rhythm_pit".to_string(), JsValue::String("junk".into())),
-            ("tradedBlkConcPct".to_string(), JsValue::Null),
-            ("tradedBlkChg5Pct".to_string(), JsValue::Undefined),
-            ("stall".to_string(), JsValue::Number(2.0)),
-        ],
-    );
-    let cond = point_entry("downtrend_recovery_reentry").condition.unwrap();
-    assert!(eval_condition(&cond, &factors), "quirk frame must satisfy condition");
-    let info = classify_point_type(&factors, Some(&iso_point("downtrend_recovery_reentry"))).unwrap();
-    assert_eq!(info.type_id, "downtrend_recovery_reentry");
-    let keys: Vec<&str> = info.snapshot.iter().map(|(k, _)| k.as_str()).collect();
-    // refs order: boughtByPointType, 13 ids, lastExitKind, downtrend, riseLegSec, ...,
-    // tradedBlkConcPct, tradedBlkChg5Pct, secSinceLastExit, currentVsLaunchPct
-    let refs = point_type_refs(&point_entry("downtrend_recovery_reentry"));
-    let want_keys: Vec<String> = refs.iter().filter(|k| contains_key(&factors, k)).cloned().collect();
-    assert_eq!(keys, want_keys.iter().map(|s| s.as_str()).collect::<Vec<_>>());
-    // `market_maker_rhythm_pit` id key (quoted token) included with its value
-    let v = info.to_fixture_json();
-    assert_eq!(v["snapshot"]["market_maker_rhythm_pit"], serde_json::json!("junk"));
-    assert_eq!(v["snapshot"]["downtrend"], serde_json::json!(1));
-    assert_eq!(v["snapshot"]["tradedBlkConcPct"], serde_json::Value::Null);
-    assert_eq!(v["snapshot"]["tradedBlkChg5Pct"], serde_json::json!({"$jsUndefined": true}));
-    // `stall` is not in downtrend refs → not in snapshot
-    assert!(v["snapshot"].get("stall").is_none());
-
-    // stall_recovery_reentry quoted `stall` token key included
-    let (stall_base, _) = solve_type("stall_recovery_reentry");
-    let stall_fr = factors_with(&stall_base, vec![("stall".to_string(), JsValue::Number(2.0))]);
-    let sinfo = classify_point_type(&stall_fr, Some(&iso_point("stall_recovery_reentry"))).unwrap();
-    assert_eq!(sinfo.type_id, "stall_recovery_reentry");
-    assert_eq!(
-        sinfo.to_fixture_json()["snapshot"]["stall"],
-        serde_json::json!(2)
-    );
+    // rhythm frame: remove devSelfBuySupplyPct vs explicit null both satisfy IS NULL,
+    // snapshot differs (missing key omitted vs explicit null kept)
+    let base = verdict_rhythm_factors();
+    let missing_fr = {
+        let pairs: Vec<(String, JsValue)> = match &base {
+            FactorResults::Object(obj) => obj
+                .iter()
+                .filter(|(k, _)| k.as_ref() != "devSelfBuySupplyPct")
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+            _ => panic!("expected object factors"),
+        };
+        FactorResults::from_object_pairs(pairs)
+    };
+    let null_fr = factors_with(&base, vec![("devSelfBuySupplyPct".to_string(), JsValue::Null)]);
+    let m_info = classify_point_type(&missing_fr, Some(&iso_point("market_maker_rhythm_pit"))).unwrap();
+    let n_info = classify_point_type(&null_fr, Some(&iso_point("market_maker_rhythm_pit"))).unwrap();
+    assert_eq!(m_info.type_id, "market_maker_rhythm_pit");
+    assert_eq!(n_info.type_id, "market_maker_rhythm_pit");
+    assert!(!m_info.snapshot.iter().any(|(k, _)| k == "devSelfBuySupplyPct"));
+    assert!(n_info
+        .snapshot
+        .iter()
+        .any(|(k, v)| k == "devSelfBuySupplyPct" && matches!(v, JsValue::Null)));
+    // snapshot key order = refs order (∩ provided factor keys)
+    let refs = point_type_refs(&point_entry("market_maker_rhythm_pit"));
+    let want_keys: Vec<String> = refs
+        .iter()
+        .filter(|k| contains_key(&null_fr, k))
+        .cloned()
+        .collect();
+    let got_keys: Vec<String> = n_info.snapshot.iter().map(|(k, _)| k.clone()).collect();
+    assert_eq!(got_keys, want_keys);
 
     // Map factorResults: evaluation hits, snapshot stays {} (JS `'k' in map` false)
     let map_fr = FactorResults::Map(vec![
@@ -1304,35 +1019,6 @@ fn classify_snapshot_quirks_and_map_inputs() {
     let minfo = classify_point_type(&map_fr, None).unwrap();
     assert_eq!(minfo.type_id, "quiet_hold_low_turnover");
     assert!(minfo.snapshot.is_empty());
-
-    // missing keys vs explicit null both satisfy IS NULL, but snapshot differs
-    let (dev_base, _) = solve_type("suspected_weak_zhuang");
-    // use a simpler OR IS NULL check via strongbacker? Direct quiet_hold has no IS NULL.
-    // Use famous_holder_cold_pit: anchorTickIsBuy == 1 OR anchor15sMaxBuyBnb >= 0.03;
-    // use steady_trend_climb: sinceLastFamousBigBuySec > 60 OR IS NULL.
-    let (steady_fr, _) = solve_type("steady_trend_climb");
-    let mut missing_fr = steady_fr.clone();
-    // remove sinceLastFamousBigBuySec from object
-    if let FactorResults::Object(obj) = &steady_fr {
-        let pairs: Vec<(String, JsValue)> = obj
-            .iter()
-            .filter(|(k, _)| k.as_ref() != "sinceLastFamousBigBuySec")
-            .map(|(k, v)| (k.to_string(), v.clone()))
-            .collect();
-        missing_fr = FactorResults::from_object_pairs(pairs);
-    }
-    let null_fr = factors_with(&steady_fr, vec![("sinceLastFamousBigBuySec".to_string(), JsValue::Null)]);
-    let iso_steady = iso_point("steady_trend_climb");
-    let m_info = classify_point_type(&missing_fr, Some(&iso_steady)).unwrap();
-    let n_info = classify_point_type(&null_fr, Some(&iso_steady)).unwrap();
-    assert_eq!(m_info.type_id, "steady_trend_climb");
-    assert_eq!(n_info.type_id, "steady_trend_climb");
-    assert!(!m_info.snapshot.iter().any(|(k, _)| k == "sinceLastFamousBigBuySec"));
-    assert!(n_info
-        .snapshot
-        .iter()
-        .any(|(k, v)| k == "sinceLastFamousBigBuySec" && matches!(v, JsValue::Null)));
-    let _ = dev_base;
 }
 
 #[test]
@@ -1819,7 +1505,7 @@ fn effective_policy_object_b7_exact_spread() {
 // 4. assertPointTypesValid / assertSellPointTypesValid check order & messages
 // ─────────────────────────────────────────────────────────────────────────────
 
-const FA_KEYS_SENTINEL_MSG: &str = "[pointType] 类型 downtrend_recovery_reentry 缺 active 布尔字段（2026-11-25 起必填）";
+const FA_KEYS_SENTINEL_MSG: &str = "[pointType] 类型 market_maker_rhythm_pit 缺 active 布尔字段（2026-11-25 起必填）";
 
 #[test]
 fn point_type_assert_check_order_cases_abc() {
@@ -1861,7 +1547,7 @@ fn point_type_assert_check_order_cases_abc() {
     entries[0].condition = Some("zzFake > 1".to_string());
     assert_eq!(
         assert_point_types_valid_for(&entries, &fa).unwrap_err(),
-        "[pointType] 类型 downtrend_recovery_reentry condition 非法：未知因子: zzFake"
+        "[pointType] 类型 market_maker_rhythm_pit condition 非法：未知因子: zzFake"
     );
 
     // bad premise shape runs before per-type loop (assertRegistryPremisesValid first)
@@ -1873,13 +1559,13 @@ fn point_type_assert_check_order_cases_abc() {
 
     // bad premise.confirmCondition unknown factor (valid premise shape)
     let mut entries = point_types().to_vec();
-    let idx = entries.iter().position(|t| t.id == "famous_holder_cold_pit").unwrap();
+    let idx = entries.iter().position(|t| t.id == "mm_early_confirm").unwrap();
     entries[idx].premise = Some(js(
         r#"{"confirmType":"market_maker_regular_pit","timeoutSec":3,"confirmCondition":"zzFake > 1"}"#,
     ));
     assert_eq!(
         assert_point_types_valid_for(&entries, &fa).unwrap_err(),
-        "[pointType] 类型 famous_holder_cold_pit premise.confirmCondition 非法：未知因子: zzFake"
+        "[pointType] 类型 mm_early_confirm premise.confirmCondition 非法：未知因子: zzFake"
     );
 
     // policy dim negative cases
@@ -1962,7 +1648,8 @@ fn point_type_assert_check_order_cases_abc() {
     );
     // swapping normal with earlier entry still fails last-position check
     let mut entries = point_types().to_vec();
-    entries.swap(0, 28);
+    let last_idx = entries.len() - 1;
+    entries.swap(0, last_idx);
     assert_eq!(
         assert_point_types_valid_for(&entries, &fa).unwrap_err(),
         "[pointType] normal 兜底类型必须位于阶梯末位"
@@ -1971,7 +1658,7 @@ fn point_type_assert_check_order_cases_abc() {
     // unknown factor via truncated FA key set
     let small = FactorKeySet::from_strings(["tokenAgeSec", "marketCap"]);
     let err = assert_point_types_valid(&small).unwrap_err();
-    assert!(err.starts_with("[pointType] 类型 downtrend_recovery_reentry condition 非法：未知因子: boughtByPointType"), "{err}");
+    assert!(err.starts_with("[pointType] 类型 market_maker_rhythm_pit condition 非法：未知因子: actTotalBnb"), "{err}");
 }
 
 #[test]
@@ -2075,7 +1762,7 @@ fn sell_point_type_assert_valid_order_and_negatives() {
 fn gate_activation_resolution_matrix_matches_js() {
     let oracle: serde_json::Value = serde_json::from_str(JS_GATE_ACTIVATION).unwrap();
     let rows = oracle.as_array().unwrap();
-    assert_eq!(rows.len(), 29);
+    assert_eq!(rows.len(), 14);
     let pts = point_types();
     for (row, entry) in rows.iter().zip(pts.iter()) {
         assert_eq!(row["id"].as_str().unwrap(), entry.id);
@@ -2137,11 +1824,6 @@ fn gate_activation_resolution_matrix_matches_js() {
     assert!(args.arm_exempt.is_none());
     assert!(args.arm_class.is_none());
     assert!(args.prune_inactive_arms);
-    let unfired = resolve_gate_activation(&point_entry("unfired_low_activity").policy);
-    let args = fp_engine_args(&unfired);
-    assert!(args.arm_allow.is_none());
-    assert_eq!(args.arm_add.as_ref().map(|v| v.len()), Some(3));
-    assert_eq!(args.arm_exempt.as_ref().map(|v| v.len()), Some(1));
     // cheatOnly no arms
     let only = resolve_gate_activation(&js(r#"{"factorCheckArms":"cheatOnly"}"#));
     assert_eq!(fp_mode(&only), FpMode::CheatOnly);
@@ -2156,20 +1838,6 @@ fn gate_activation_resolution_matrix_matches_js() {
 
 #[test]
 fn armed_allow_regular_arms_block_b5() {
-    // weak / smart / steady armed allow includes the 3 regular arm codes
-    for id in ["suspected_weak_zhuang", "smart_money_trend_climb", "steady_trend_climb"] {
-        let a = resolve_gate_activation(&point_entry(id).policy);
-        assert_eq!(fp_mode(&a), FpMode::Armed, "{id}");
-        assert!(fp_allow_contains_regular_arm(&a), "{id} allow has regular arms");
-        assert!(fp_regular_needed(&a, true), "{id} regular_needed");
-        let p = fp_arm_policy(&a);
-        assert!(p.regular_needed);
-        for code in REGULAR_ARM_CODES {
-            assert!(fp_arm_blocks_code(&a, code), "{id} blocks {code}");
-        }
-        assert!(fp_arm_blocks_code(&a, "wash_wallet_cluster"));
-        assert!(fp_arm_blocks_code(&a, "split_buy_mid"));
-    }
     // rhythm armed allow has no regular arm codes → regular chain not computed, not blockable by it
     let rhythm = resolve_gate_activation(&point_entry("market_maker_rhythm_pit").policy);
     assert_eq!(fp_mode(&rhythm), FpMode::Armed);
@@ -2190,54 +1858,21 @@ fn armed_allow_regular_arms_block_b5() {
             continue;
         }
         let has_regular = fp_allow_contains_regular_arm(&a);
-        if !["suspected_weak_zhuang", "smart_money_trend_climb", "steady_trend_climb"]
-            .contains(&t.id.as_str())
-        {
-            assert!(!has_regular, "{} must not allow regular arms", t.id);
-            for code in REGULAR_ARM_CODES {
-                assert!(!fp_arm_blocks_code(&a, code), "{} regular {}", t.id, code);
-            }
-            // every allowed explicit arm blocks; a non-listed explicit arm does not
-            if let Some(arms) = fp_arm_policy(&a).arm_allow {
-                for arm in arms {
-                    if let JsVal::String(s) = arm {
-                        assert!(fp_arm_blocks_code(&a, &s), "{} allow {}", t.id, s);
-                    }
+        assert!(!has_regular, "{} must not allow regular arms", t.id);
+        for code in REGULAR_ARM_CODES {
+            assert!(!fp_arm_blocks_code(&a, code), "{} regular {}", t.id, code);
+        }
+        // every allowed explicit arm blocks; a non-listed explicit arm does not
+        if let Some(arms) = fp_arm_policy(&a).arm_allow {
+            for arm in arms {
+                if let JsVal::String(s) = arm {
+                    assert!(fp_arm_blocks_code(&a, &s), "{} allow {}", t.id, s);
                 }
             }
-            assert!(!fp_arm_blocks_code(&a, "wash_wallet_cluster") || {
-                matches!(fp_arm_policy(&a).arm_allow, Some(ref arms) if arms.iter().any(|v| matches!(v, JsVal::String(s) if s == "wash_wallet_cluster")))
-            });
         }
-    }
-    // additive: unfired (all + add 3 + exempt act_low) blocks regular unless exempt + add arms
-    let unfired = resolve_gate_activation(&point_entry("unfired_low_activity").policy);
-    assert_eq!(fp_mode(&unfired), FpMode::Additive);
-    assert!(fp_regular_needed(&unfired, true));
-    for code in REGULAR_ARM_CODES {
-        assert!(fp_arm_blocks_code(&unfired, code));
-    }
-    assert!(fp_arm_blocks_code(&unfired, "crowd_buy_in"));
-    assert!(!fp_arm_blocks_code(&unfired, "wash_wallet_cluster"));
-    assert!(!fp_arm_blocks_code(&unfired, "act_low")); // inert
-    // famous cold pit: exempt holder_trend_loss → regular exempt; fam_holding_thin still blocks
-    let famous = resolve_gate_activation(&point_entry("famous_holder_cold_pit").policy);
-    assert_eq!(fp_mode(&famous), FpMode::Additive);
-    assert!(!fp_arm_blocks_code(&famous, "holder_trend_loss"));
-    assert!(fp_arm_blocks_code(&famous, "fam_holding_thin"));
-    assert!(fp_arm_blocks_code(&famous, "prior_buyers_gone"));
-    assert!(!fp_arm_blocks_code(&famous, "act_low"));
-    // strongbacker: exempt fam_holding_thin + oversell_residual
-    let solo = resolve_gate_activation(&point_entry("strongbacker_solo_dance").policy);
-    assert_eq!(fp_mode(&solo), FpMode::All);
-    assert!(!fp_arm_blocks_code(&solo, "fam_holding_thin"));
-    assert!(fp_arm_blocks_code(&solo, "fam_holding_dumping"));
-    assert!(fp_arm_blocks_code(&solo, "holder_trend_loss"));
-    // skip mode never blocks
-    let skip = resolve_gate_activation(&point_entry("downtrend_recovery_reentry").policy);
-    assert_eq!(fp_mode(&skip), FpMode::Skip);
-    for code in ["fam_holding_thin", "crowd_buy_in", "act_low"] {
-        assert!(!fp_arm_blocks_code(&skip, code));
+        assert!(!fp_arm_blocks_code(&a, "wash_wallet_cluster") || {
+            matches!(fp_arm_policy(&a).arm_allow, Some(ref arms) if arms.iter().any(|v| matches!(v, JsVal::String(s) if s == "wash_wallet_cluster")))
+        });
     }
     // dormant codes can be enabled via synthetic armed policy; inert codes harmless
     let dormant = [
@@ -2416,7 +2051,7 @@ fn embedded_registry_fail_loud_and_active_raw_checked() {
         }).collect::<Vec<_>>()).unwrap(),
     )
     .expect("roundtrip registry parses");
-    assert_eq!(baseline.len(), 29);
+    assert_eq!(baseline.len(), 14);
     assert!(assert_point_types_valid_for(&baseline, &fa).is_ok());
 }
 

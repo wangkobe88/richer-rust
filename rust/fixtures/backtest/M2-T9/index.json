@@ -5986,23 +5986,6 @@
       }
     },
     {
-      "id": "bt-pt-downtrend_recovery_reentry-001",
-      "file": "bt-pt-downtrend_recovery_reentry-001.json",
-      "sha256": "613b5bbf26d0d49cc15bc684f2ab16c3d0704d2820d9b63f5f401d7fdd44c704",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "downtrend_recovery_reentry": [
-            "bt-pt-downtrend_recovery_reentry-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
       "id": "bt-pt-early_pullback_hold_refined-001",
       "file": "bt-pt-early_pullback_hold_refined-001.json",
       "sha256": "04261ea975311a680291aede78e950c467eba938c0045330a4dba5ebb310024a",
@@ -6020,23 +6003,6 @@
       }
     },
     {
-      "id": "bt-pt-early_sell_absorption_rebound-001",
-      "file": "bt-pt-early_sell_absorption_rebound-001.json",
-      "sha256": "af3c2dc3d0474ba1329dbab89134f0b3d83d0e4733cf281b0c5dce5df8cf7e2f",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "early_sell_absorption_rebound": [
-            "bt-pt-early_sell_absorption_rebound-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
       "id": "bt-pt-epr_absorption-001",
       "file": "bt-pt-epr_absorption-001.json",
       "sha256": "931e4dea83ac46bf7bd36af668088045cd9cd13c8747dade096e9b7dd6a983b4",
@@ -6046,23 +6012,6 @@
         "pointTypes": {
           "epr_absorption": [
             "bt-pt-epr_absorption-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-famous_holder_cold_pit-001",
-      "file": "bt-pt-famous_holder_cold_pit-001.json",
-      "sha256": "8a6e1621a0a51fdef7736bdfebce5f489327442ae5a60d22bcff188cf5dd8d95",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "famous_holder_cold_pit": [
-            "bt-pt-famous_holder_cold_pit-001"
           ]
         },
         "sellPointTypes": {},
@@ -6105,23 +6054,6 @@
       }
     },
     {
-      "id": "bt-pt-late_pit_shakeout_reclaim-001",
-      "file": "bt-pt-late_pit_shakeout_reclaim-001.json",
-      "sha256": "cb4c100c8d1f2fe9314aa9e1dd8e031e74ad3b086b79599dc255a229b9b9af0a",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "late_pit_shakeout_reclaim": [
-            "bt-pt-late_pit_shakeout_reclaim-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
       "id": "bt-pt-market_maker_late_pit-001",
       "file": "bt-pt-market_maker_late_pit-001.json",
       "sha256": "f9b0684f586923a7579c60047eace1c9c98b84d8bbf8af135113daef5ad1e226",
@@ -6131,23 +6063,6 @@
         "pointTypes": {
           "market_maker_late_pit": [
             "bt-pt-market_maker_late_pit-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-market_maker_low_pit-001",
-      "file": "bt-pt-market_maker_low_pit-001.json",
-      "sha256": "93d3fc4d27ac1547a28f7801f3cc6beab0d5317d0ba2d0ea4422190830391b43",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "market_maker_low_pit": [
-            "bt-pt-market_maker_low_pit-001"
           ]
         },
         "sellPointTypes": {},
@@ -6275,74 +6190,6 @@
       }
     },
     {
-      "id": "bt-pt-mm_early_sellpoint_block-001",
-      "file": "bt-pt-mm_early_sellpoint_block-001.json",
-      "sha256": "bfba4f2dea758d76c6bd23f8cc9015d0b9a95ed105887295e1a74b2e19dce6c2",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "mm_early_sellpoint_block": [
-            "bt-pt-mm_early_sellpoint_block-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-mm_early_sellpoint_effective_buy-001",
-      "file": "bt-pt-mm_early_sellpoint_effective_buy-001.json",
-      "sha256": "f667039237f0e6e322c161111c87548b3bc3dbe9c0a7ce64bb34258aa45edffa",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "mm_early_sellpoint_effective_buy": [
-            "bt-pt-mm_early_sellpoint_effective_buy-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-mm_early_sellpoint_famous-001",
-      "file": "bt-pt-mm_early_sellpoint_famous-001.json",
-      "sha256": "6382d63b6746d4eca7b88391bcee13cbbe9b4209103fd0bde8d97af7912cd443",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "mm_early_sellpoint_famous": [
-            "bt-pt-mm_early_sellpoint_famous-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-mm_early_sellpoint_peakcap-001",
-      "file": "bt-pt-mm_early_sellpoint_peakcap-001.json",
-      "sha256": "75f954628d336839ad538c84bbe46a60579c97271ec458b6b6e170adb32dfac8",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "mm_early_sellpoint_peakcap": [
-            "bt-pt-mm_early_sellpoint_peakcap-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
       "id": "bt-pt-normal-001",
       "file": "bt-pt-normal-001.json",
       "sha256": "047158fff604a13ebe195b57bc33d145ecf3da36719bcdc2fc2a80c095dd411c",
@@ -6369,108 +6216,6 @@
         "pointTypes": {
           "quiet_hold_low_turnover": [
             "bt-pt-quiet_hold_low_turnover-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-smart_money_trend_climb-001",
-      "file": "bt-pt-smart_money_trend_climb-001.json",
-      "sha256": "764d893ab0bcaa41bafa3e30fc916f63fd17bb7681d4cd00155745fd031a07cd",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "smart_money_trend_climb": [
-            "bt-pt-smart_money_trend_climb-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-stall_recovery_reentry-001",
-      "file": "bt-pt-stall_recovery_reentry-001.json",
-      "sha256": "c9d77fc00ba538db87851c3baa643980ce6b6e5684e252e81ec91eacfdffe98a",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "stall_recovery_reentry": [
-            "bt-pt-stall_recovery_reentry-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-steady_trend_climb-001",
-      "file": "bt-pt-steady_trend_climb-001.json",
-      "sha256": "2d691ff992676ef8f1e8d4dfd33f96584e3ad092a22ca4b7180c419cc973869c",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "steady_trend_climb": [
-            "bt-pt-steady_trend_climb-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-strongbacker_solo_dance-001",
-      "file": "bt-pt-strongbacker_solo_dance-001.json",
-      "sha256": "0a5ec66bbc3e71b64c3fec016506ee6ffb7bda2093ae26a0ce9ae08ee7b53903",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "strongbacker_solo_dance": [
-            "bt-pt-strongbacker_solo_dance-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-suspected_weak_zhuang-001",
-      "file": "bt-pt-suspected_weak_zhuang-001.json",
-      "sha256": "90f73a7163cde3ebe6e20f5f7ac27bd23e958c694c6957e62046fcea95e1cc0e",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "suspected_weak_zhuang": [
-            "bt-pt-suspected_weak_zhuang-001"
-          ]
-        },
-        "sellPointTypes": {},
-        "gateArms": {},
-        "factorKeys": {}
-      }
-    },
-    {
-      "id": "bt-pt-unfired_low_activity-001",
-      "file": "bt-pt-unfired_low_activity-001.json",
-      "sha256": "265d59a5fef38e4e03a7da0c8b3f7ce1454141700499c0c57cb35700ae48af65",
-      "slice": "M2-T9",
-      "expectMode": "exact",
-      "coverage": {
-        "pointTypes": {
-          "unfired_low_activity": [
-            "bt-pt-unfired_low_activity-001"
           ]
         },
         "sellPointTypes": {},

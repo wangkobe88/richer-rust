@@ -17618,11 +17618,11 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "806"
+          "content-length": "435"
         },
         "json": {
           "success": false,
-          "error": "pointTypes 非法：[pointType] 实验 config.pointTypes.active 未知类型 \"nope\"（可用：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+          "error": "pointTypes 非法：[pointType] 实验 config.pointTypes.active 未知类型 \"nope\"（可用：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
         },
         "db_calls": [
           {
@@ -17639,7 +17639,9 @@
             "single": "single",
             "body": null
           }
-        ]
+        ],
+        "body_length": 435,
+        "body_sha256": "9d38942966101de191ba106795c4b0b8d465ad2555d9ac58bdfb4d8000c8bba6"
       }
     },
     {

@@ -1259,34 +1259,19 @@
         "cfg": {
           "pointTypes": {
             "active": {
-              "downtrend_recovery_reentry": false,
-              "stall_recovery_reentry": false,
-              "famous_holder_cold_pit": false,
-              "strongbacker_solo_dance": false,
-              "suspected_weak_zhuang": false,
-              "smart_money_trend_climb": false,
-              "steady_trend_climb": false,
               "market_maker_rhythm_pit": false,
-              "market_maker_low_pit": false,
               "mm_early_organic_momentum": false,
               "high_momentum_cool_turnover": false,
               "mm_early_organic_absorption": false,
               "market_maker_regular_pit": true,
-              "mm_early_sellpoint_block": false,
-              "mm_early_sellpoint_famous": false,
-              "mm_early_sellpoint_peakcap": false,
-              "mm_early_sellpoint_effective_buy": false,
               "mm_early_absorption_rebound": false,
               "mm_early_sellpoint": false,
               "mm_early_confirm": false,
-              "late_pit_shakeout_reclaim": false,
               "market_maker_late_pit": false,
-              "unfired_low_activity": false,
               "quiet_hold_low_turnover": false,
               "high_hold_retail": false,
               "epr_absorption": false,
               "early_pullback_hold_refined": false,
-              "early_sell_absorption_rebound": false,
               "normal": true
             },
             "cardQuota": {
@@ -1295,37 +1280,22 @@
           }
         },
         "changes": [
-          "config.pointTypes.active={\"downtrend_recovery_reentry\":false,\"stall_recovery_reentry\":false,\"famous_holder_cold_pit\":false,\"strongbacker_solo_dance\":false,\"suspected_weak_zhuang\":false,\"smart_money_trend_climb\":false,\"steady_trend_climb\":false,\"market_maker_rhythm_pit\":false,\"market_maker_low_pit\":false,\"mm_early_organic_momentum\":false,\"high_momentum_cool_turnover\":false,\"mm_early_organic_absorption\":false,\"market_maker_regular_pit\":true,\"mm_early_sellpoint_block\":false,\"mm_early_sellpoint_famous\":false,\"mm_early_sellpoint_peakcap\":false,\"mm_early_sellpoint_effective_buy\":false,\"mm_early_absorption_rebound\":false,\"mm_early_sellpoint\":false,\"mm_early_confirm\":false,\"late_pit_shakeout_reclaim\":false,\"market_maker_late_pit\":false,\"unfired_low_activity\":false,\"quiet_hold_low_turnover\":false,\"high_hold_retail\":false,\"epr_absorption\":false,\"early_pullback_hold_refined\":false,\"early_sell_absorption_rebound\":false,\"normal\":true}"
+          "config.pointTypes.active={\"market_maker_rhythm_pit\":false,\"mm_early_organic_momentum\":false,\"high_momentum_cool_turnover\":false,\"mm_early_organic_absorption\":false,\"market_maker_regular_pit\":true,\"mm_early_absorption_rebound\":false,\"mm_early_sellpoint\":false,\"mm_early_confirm\":false,\"market_maker_late_pit\":false,\"quiet_hold_low_turnover\":false,\"high_hold_retail\":false,\"epr_absorption\":false,\"early_pullback_hold_refined\":false,\"normal\":true}"
         ],
         "result": {
-          "downtrend_recovery_reentry": false,
-          "stall_recovery_reentry": false,
-          "famous_holder_cold_pit": false,
-          "strongbacker_solo_dance": false,
-          "suspected_weak_zhuang": false,
-          "smart_money_trend_climb": false,
-          "steady_trend_climb": false,
           "market_maker_rhythm_pit": false,
-          "market_maker_low_pit": false,
           "mm_early_organic_momentum": false,
           "high_momentum_cool_turnover": false,
           "mm_early_organic_absorption": false,
           "market_maker_regular_pit": true,
-          "mm_early_sellpoint_block": false,
-          "mm_early_sellpoint_famous": false,
-          "mm_early_sellpoint_peakcap": false,
-          "mm_early_sellpoint_effective_buy": false,
           "mm_early_absorption_rebound": false,
           "mm_early_sellpoint": false,
           "mm_early_confirm": false,
-          "late_pit_shakeout_reclaim": false,
           "market_maker_late_pit": false,
-          "unfired_low_activity": false,
           "quiet_hold_low_turnover": false,
           "high_hold_retail": false,
           "epr_absorption": false,
           "early_pullback_hold_refined": false,
-          "early_sell_absorption_rebound": false,
           "normal": true
         }
       }
@@ -1364,7 +1334,7 @@
       "expect": {
         "$jsThrow": {
           "name": "Error",
-          "message": "--point-types 未知类型 nope（可用：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+          "message": "--point-types 未知类型 nope（可用：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
         }
       }
     },
@@ -1496,7 +1466,7 @@
       "expect": {
         "$jsThrow": {
           "name": "Error",
-          "message": "[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"nope\"（可用：downtrend_recovery_reentry/stall_recovery_reentry/famous_holder_cold_pit/strongbacker_solo_dance/suspected_weak_zhuang/smart_money_trend_climb/steady_trend_climb/market_maker_rhythm_pit/market_maker_low_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_sellpoint_block/mm_early_sellpoint_famous/mm_early_sellpoint_peakcap/mm_early_sellpoint_effective_buy/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/late_pit_shakeout_reclaim/market_maker_late_pit/unfired_low_activity/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/early_sell_absorption_rebound/normal）"
+          "message": "[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"nope\"（可用：market_maker_rhythm_pit/mm_early_organic_momentum/high_momentum_cool_turnover/mm_early_organic_absorption/market_maker_regular_pit/mm_early_absorption_rebound/mm_early_sellpoint/mm_early_confirm/market_maker_late_pit/quiet_hold_low_turnover/high_hold_retail/epr_absorption/early_pullback_hold_refined/normal）"
         }
       }
     },

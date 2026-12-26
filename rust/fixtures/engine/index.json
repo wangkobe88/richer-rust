@@ -4026,28 +4026,6 @@
     "oracle": "js"
   },
   {
-    "id": "eng-pt-downtrend_recovery_reentry-001",
-    "file": "fixtures/eng-pt-downtrend_recovery_reentry-001.json",
-    "sha256": "2bde47d85a94e8bdc7acd889e385c714c10a13303ab2e20de04612527a3129c1",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "downtrend_recovery_reentry"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
     "id": "eng-pt-early_pullback_hold_refined-001",
     "file": "fixtures/eng-pt-early_pullback_hold_refined-001.json",
     "sha256": "c46ce8a3043744a8b04e7b6bea7b216f8da5053457a69d7f4421754badf99975",
@@ -4070,28 +4048,6 @@
     "oracle": "js"
   },
   {
-    "id": "eng-pt-early_sell_absorption_rebound-001",
-    "file": "fixtures/eng-pt-early_sell_absorption_rebound-001.json",
-    "sha256": "49c1b57fba8b0b376e0cf8a20cf0a62dda8651afeaac4beb1c4c01eed5b6ce78",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "early_sell_absorption_rebound"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
     "id": "eng-pt-epr_absorption-001",
     "file": "fixtures/eng-pt-epr_absorption-001.json",
     "sha256": "0a3dd06992e21f15a6df4af37b458b9046024c25082823c3e34a85d1bdbdd1c6",
@@ -4101,28 +4057,6 @@
     "coverage": {
       "pointTypes": [
         "epr_absorption"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-famous_holder_cold_pit-001",
-    "file": "fixtures/eng-pt-famous_holder_cold_pit-001.json",
-    "sha256": "2592df4522c1dfd091f941abadc01fca69896c756a7df9d3203689b885707d6c",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "famous_holder_cold_pit"
       ],
       "sellPointTypes": [],
       "gateArms": [],
@@ -4180,28 +4114,6 @@
     "oracle": "js"
   },
   {
-    "id": "eng-pt-late_pit_shakeout_reclaim-001",
-    "file": "fixtures/eng-pt-late_pit_shakeout_reclaim-001.json",
-    "sha256": "b11d8e285324b776cbf3c6746d35be1d999df5708945d765c5dddbcf871e336c",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "late_pit_shakeout_reclaim"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
     "id": "eng-pt-market_maker_late_pit-001",
     "file": "fixtures/eng-pt-market_maker_late_pit-001.json",
     "sha256": "67dd2df5c738eb58182cbc7e77049e85074268f000ec33d6381242a803f52c7b",
@@ -4211,28 +4123,6 @@
     "coverage": {
       "pointTypes": [
         "market_maker_late_pit"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-market_maker_low_pit-001",
-    "file": "fixtures/eng-pt-market_maker_low_pit-001.json",
-    "sha256": "88750ab42c2b554c40204035bfe4c26e02c3e02bb58988b8a288146d7cb4f3cf",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "market_maker_low_pit"
       ],
       "sellPointTypes": [],
       "gateArms": [],
@@ -4378,94 +4268,6 @@
     "oracle": "js"
   },
   {
-    "id": "eng-pt-mm_early_sellpoint_block-001",
-    "file": "fixtures/eng-pt-mm_early_sellpoint_block-001.json",
-    "sha256": "47e339fe0b632e13fe4d59df563163403053c32e8d038764dac31519a1ec9c2c",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "mm_early_sellpoint_block"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-mm_early_sellpoint_effective_buy-001",
-    "file": "fixtures/eng-pt-mm_early_sellpoint_effective_buy-001.json",
-    "sha256": "fa0cec0b096c6f56c1a1180012e12cb15d9e8e612481d9bf663a040829c02927",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "mm_early_sellpoint_effective_buy"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-mm_early_sellpoint_famous-001",
-    "file": "fixtures/eng-pt-mm_early_sellpoint_famous-001.json",
-    "sha256": "2284999cc5802d55cd6ae37fe6b0ca93622ce7fb5f0ef04f7ab54b98531defdb",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "mm_early_sellpoint_famous"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-mm_early_sellpoint_peakcap-001",
-    "file": "fixtures/eng-pt-mm_early_sellpoint_peakcap-001.json",
-    "sha256": "dbf9e2dbb9b84fd9b10902ae3df7597864726c33e7a3e27655c99793cd5afc66",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "mm_early_sellpoint_peakcap"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
     "id": "eng-pt-mm_early_sellpoint-001",
     "file": "fixtures/eng-pt-mm_early_sellpoint-001.json",
     "sha256": "48ac22873ea749378d2450a54e01b11fc2b9451203faecb6d8a95f4fe9d37a29",
@@ -4519,138 +4321,6 @@
     "coverage": {
       "pointTypes": [
         "quiet_hold_low_turnover"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-smart_money_trend_climb-001",
-    "file": "fixtures/eng-pt-smart_money_trend_climb-001.json",
-    "sha256": "6edce04b8e757d84baa67625bb78744f363c207c98a7261973a1d0ea5bd2ba95",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "smart_money_trend_climb"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-stall_recovery_reentry-001",
-    "file": "fixtures/eng-pt-stall_recovery_reentry-001.json",
-    "sha256": "908b4296de66aecf4eb676de3c955bbdc496275fbfaf2e92fdeb3d9469bda456",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "stall_recovery_reentry"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-steady_trend_climb-001",
-    "file": "fixtures/eng-pt-steady_trend_climb-001.json",
-    "sha256": "cb313845b505a1642281485c9a43762e47329cd13f1e71ebcf3a041e3ada5640",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "steady_trend_climb"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-strongbacker_solo_dance-001",
-    "file": "fixtures/eng-pt-strongbacker_solo_dance-001.json",
-    "sha256": "d0b4efc2f53f9d991777d9c8c381d2d2a7a71425bfcb1566e49de0a4c7d2c2b1",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "strongbacker_solo_dance"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-suspected_weak_zhuang-001",
-    "file": "fixtures/eng-pt-suspected_weak_zhuang-001.json",
-    "sha256": "58b9f943d4a5b873e8da0b826ae68d8aca9250f83e85377ccb11d7c280b8c978",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "suspected_weak_zhuang"
-      ],
-      "sellPointTypes": [],
-      "gateArms": [],
-      "factorKeys": []
-    },
-    "tags": [
-      "point-type",
-      "pt333",
-      "coverage"
-    ],
-    "oracle": "js"
-  },
-  {
-    "id": "eng-pt-unfired_low_activity-001",
-    "file": "fixtures/eng-pt-unfired_low_activity-001.json",
-    "sha256": "1826c77b0999616d6528c1697c7de64df1dfd6489026cb7382f393782efcf9a7",
-    "areas": [
-      "point_type"
-    ],
-    "coverage": {
-      "pointTypes": [
-        "unfired_low_activity"
       ],
       "sellPointTypes": [],
       "gateArms": [],

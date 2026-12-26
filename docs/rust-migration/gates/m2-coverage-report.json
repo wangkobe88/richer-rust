@@ -5,7 +5,7 @@
   "matrix": "docs/rust-migration/pointtype-arm-matrix.json",
   "matrixBaselineCommit": "093732b360a3301b47c136114567afcf3b8284df",
   "expectedCounts": {
-    "pointTypes": 29,
+    "pointTypes": 14,
     "sellPointTypes": 7,
     "gateArms": 119,
     "factorKeys": 490
@@ -29,9 +29,9 @@
     "sections": {
       "pointTypes": {
         "ok": true,
-        "matrixCount": 29,
-        "registryCount": 29,
-        "expected": 29,
+        "matrixCount": 14,
+        "registryCount": 14,
+        "expected": 14,
         "missingFromRegistry": [],
         "extraInRegistry": []
       },
@@ -95,8 +95,8 @@
   },
   "m2Fixtures": {
     "index": "rust/fixtures/backtest/fixture-index.json",
-    "count": 187,
-    "m2T9Count": 165,
+    "count": 172,
+    "m2T9Count": 150,
     "consistency": {
       "pass": true,
       "errors": []
@@ -3667,7 +3667,7 @@
         "bt-t9-tick-object-axes-001"
       ],
       "kindBreakdown": {
-        "pointTypeFixtures": 29,
+        "pointTypeFixtures": 14,
         "sellPointTypeFixtures": 8,
         "gateArmFixtures": 119,
         "factorKeyFixtures": 2,
@@ -3684,7 +3684,7 @@
       },
       "executedBy": "rust/crates/richer-backtest/tests/m2_t9_fixtures.rs (m2_t9_independent_* tests: point_types/replay, gate_arms/replay, factor_keys/replay, sell_point_types classify/policy + runtime replay, coverage tamper negative controls)",
       "coveredCounts": {
-        "pointTypes": 29,
+        "pointTypes": 14,
         "sellPointTypes": 7,
         "gateArms": 119,
         "factorKeys": 490
@@ -9201,7 +9201,7 @@
       "m5": {
         "consistency": {
           "pass": true,
-          "indexCount": 207,
+          "indexCount": 192,
           "errors": []
         },
         "coverage": {

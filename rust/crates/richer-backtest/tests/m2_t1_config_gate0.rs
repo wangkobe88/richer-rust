@@ -1144,8 +1144,8 @@ fn coverage_universe_matrix_counts_and_registry_crosscheck() {
     let matrix: Value = serde_json::from_str(&text).unwrap();
     let u = Universe::from_matrix_json(&matrix).unwrap();
     assert!(u.matches_baseline_counts(), "counts {:?}", u.counts());
-    assert_eq!(u.counts(), (29, 7, 119, 490));
-    assert_eq!(u.policy_missing_arms.len(), 8);
+    assert_eq!(u.counts(), (14, 7, 119, 490));
+    assert_eq!(u.policy_missing_arms.len(), 0);
     assert!(u.cross_check_builtin().is_empty(), "{:?}", u.cross_check_builtin());
 }
 
@@ -1372,18 +1372,18 @@ fn coverage_validator_schema_and_diff_gate() {
 #[test]
 fn coverage_minimal_legal_legs_and_pack() {
     let legs = generate_minimal_point_type_legs().unwrap();
-    assert_eq!(legs.len(), 29);
+    assert_eq!(legs.len(), 14);
     validate_minimal_legs(&legs).unwrap();
     let normal = legs.iter().find(|l| l.point_type.is_none()).unwrap();
     assert_eq!(normal.condition, "tokenAgeSec >= 0");
-    assert_eq!(legs.iter().filter(|l| l.point_type.is_some()).count(), 28);
+    assert_eq!(legs.iter().filter(|l| l.point_type.is_some()).count(), 13);
     let mut seen = std::collections::BTreeSet::new();
     for l in &legs {
         assert!(seen.insert(l.id.clone()));
         assert!(!l.condition.trim().is_empty());
     }
     let pack = generate_minimal_point_type_pack().unwrap();
-    assert_eq!(pack["buyLegs"].as_array().unwrap().len(), 29);
+    assert_eq!(pack["buyLegs"].as_array().unwrap().len(), 14);
     assert_eq!(pack["sellLegs"].as_array().unwrap().len(), 1);
     let cfg = JsVal::object();
     let pack_js = parse_js_val(&pack.to_string()).unwrap();

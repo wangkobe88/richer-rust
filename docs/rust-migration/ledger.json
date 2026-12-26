@@ -1928,13 +1928,13 @@
     "docs/rust-migration/test-matrix.json"
   ],
   "pointtypeArmMatrixStats": {
-    "pointTypes": 29,
+    "pointTypes": 14,
     "pointTypesActive": 11,
-    "pointTypesInactive": 18,
+    "pointTypesInactive": 3,
     "sellPointTypes": 7,
     "gateArms": 119,
     "factorKeys": 490,
-    "policyMissingFromGateArms": 8,
+    "policyMissingFromGateArms": 0,
     "testsTotal": 491,
     "testsExcludedCandidate": 78
   },

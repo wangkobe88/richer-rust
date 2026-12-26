@@ -27,46 +27,6 @@
       },
       {
         "action": "buy",
-        "priority": 22,
-        "pointType": "downtrend_recovery_reentry",
-        "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND lastExitKind == 'downtrend' AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND riseLegAmplPct >= 5 AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND secSinceLastExit <= 300 AND currentVsLaunchPct <= 100 AND rebought IS NULL AND max10sDropPct <= 30 AND tokenAgeSec >= 15 AND (tokenAgeSec <= 1200 OR lifetimeTradeVolumeBnb <= 10)",
-        "maxExecutions": 1,
-        "buyPhase": "repeat",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "纠正过错式买入·臂1「下跌止损后·涨势恢复回补」（T？2026-12-02 用户「如果是因为止损卖出，那么就因为涨势恢复买入」；pointType 类型 downtrend_recovery_reentry active:false 未激活=本腿缺省不组装，实验级 --point-types 显式列出才启用）。形状=下跌止损清仓（lastExitKind=='downtrend'，FA 锁存最近一次策略卖出腿 kind、卖出成交点覆盖写）后，票重新走出确认上涨腿（**T296 续二 PT120**：riseLegSec>=15 OR (chg5/10/30 全正 AND surgeStartSec>=15)——「下跌后恢复上涨」且腿持续一段时间；再叠首买持续上涨臂 P19 同款三道（时间版集中度 riseConcentrationPct<85、块版集中度 tradedBlkConcPct<60、块窗涨幅带 tradedBlkChg5Pct∈[0,40)）四道上涨腿质量门；riseLegAmplPct>=5 保留——无上涨腿 null fail-closed、下跌腿 riseLegSec=0 有证据零值，只认确认上涨，不追还在跌的票）。buyPhase:'repeat'=首回合买→全卖完成后才可见、每票至多一次（maxExecutions:1）；rebought IS NULL=跨腿每票补一次去重（与臂2 共用 rebought 锁存）。门=T279 P21 同款三道（价≤+50% / 未大火 athVsFloorPct≤120 / 无作弊式砸盘 max10sDropPct≤30）+ 票龄 15~1200s 双边（下界 15s=首回合买腿最小下界，preFilter 并集红线）。门控全在本腿条件、类型 policy 全豁+塞单门（回补信号锚前窗天然低活跃，常规门链必拦——T210 停滞再启动同款结构性冲突）。离线探索（通用回补 421 回合）：下跌卖出后回补 181 回合 +1.62B（边际 +4.47%），加「恢复上涨」门 riseLegSec>0 把边际提到 +6.11%（=0 还在跌只有 +1.88%）——引擎 A/B 待跑。详见交易台账〔T310（2026-12-07 用户裁定）小盘子豁免臂：防接盘门槛 tokenAgeSec 15~1200s → tokenAgeSec>=15 ∧ (tokenAgeSec<=1200 ∨ lifetimeTradeVolumeBnb<=10)——CZ人生 0xb08c82…7777 断流卖出时 46min 却仅 35 笔/3.16B（冷寂坑）被年龄误判「后期」、卖出后 +956% 未回补；标定三窗 353 离场事件显示「交易额」维度无区分度（该回补票 vol 中位 12.3B 反而高于卖对票 6.6B）→ 保留年龄上限、仅小盘子豁免；线值 10B。详见交易台账 T310〕",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 23,
-        "pointType": "stall_recovery_reentry",
-        "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND lastExitKind == 'stall' AND (lastExitWeakZhuang != 1 OR lastExitWeakZhuang IS NULL) AND anchorTickIsBuy == 1 AND anchor15sMaxBuyBnb >= 0.09 AND (riseLegSec >= 15 OR (chg5Pct > 0 AND chg10Pct > 0 AND chg30Pct > 0 AND surgeStartSec >= 15)) AND riseLegAmplPct >= 5 AND (riseConcentrationPct < 85 OR riseConcentrationPct IS NULL) AND (tradedBlkConcPct < 60 OR tradedBlkConcPct IS NULL) AND (tradedBlkChg5Pct >= 0 AND (tradedBlkChg5Pct < 40 OR tradedBlkConcPct < 60) OR tradedBlkChg5Pct IS NULL) AND secSinceLastExit <= 300 AND rebought IS NULL AND max10sDropPct <= 30 AND tokenAgeSec >= 15 AND (tokenAgeSec <= 1200 OR lifetimeTradeVolumeBnb <= 10)",
-        "maxExecutions": 1,
-        "buyPhase": "repeat",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "纠正过错式买入·臂2「断流后·交易流恢复回补」（T？2026-12-02 用户「如果是因为断流卖出，那么就因为交易流恢复买入」+「断流后恢复的交易趋势是下跌，那么也不行，恢复上涨才买」；pointType 类型 stall_recovery_reentry active:false 未激活）。形状=断流止损清仓（lastExitKind=='stall'）后交易流恢复（quietSpanMs>=60s 安静再点火：最新一笔是买入 ∧ 15s 内最大单笔买 ≥0.09B）且恢复是上涨（**T296 续二 PT120**：riseLegSec>=15 OR (chg5/10/30 全正 AND surgeStartSec>=15) + 时间版/块版集中度 + 块窗涨幅带四道上涨腿质量门，对齐首买 P19；riseLegAmplPct>=5 保留）。相对 T279 P21（stall_reignition_reentry，不区分离场原因）是本腿的收紧版：加 lastExitKind 离场锁存 + 恢复上涨门（T279 的「一根点火买单」形状对应 riseLegSec (0,5]s 桶、离线实测 −8.97%，确认上涨腿才是 +6.2% 桶）。buyPhase:'repeat'/maxExecutions:1/rebought IS NULL 跨腿去重同臂1。门与票龄子句同 P21/P22。离线探索（通用回补 421 回合）：断流卖出后回补 214 回合 +2.44B（边际 +5.70%），加「恢复上涨」门 riseLegAmplPct>=5 边际 +6.41%、>=10 边际 +10.71%（大赢家保留 89%/61%）——引擎 A/B 待跑。详见交易台账〔T310（2026-12-07 用户裁定）小盘子豁免臂：防接盘门槛 tokenAgeSec 15~1200s → tokenAgeSec>=15 ∧ (tokenAgeSec<=1200 ∨ lifetimeTradeVolumeBnb<=10)——CZ人生 0xb08c82…7777 断流卖出时 46min 却仅 35 笔/3.16B（冷寂坑）被年龄误判「后期」、卖出后 +956% 未回补；标定三窗 353 离场事件显示「交易额」维度无区分度（该回补票 vol 中位 12.3B 反而高于卖对票 6.6B）→ 保留年龄上限、仅小盘子豁免；线值 10B。详见交易台账 T310〕",
-        "cards": 4
-      },
-      {
-        "action": "buy",
         "priority": 26,
         "pointType": "market_maker_regular_pit",
         "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8",
@@ -147,46 +107,6 @@
       },
       {
         "action": "buy",
-        "priority": 32,
-        "pointType": "late_pit_shakeout_reclaim",
-        "condition": "tokenAgeSec >= 90 AND tokenAgeSec < 420 AND sinceFirstTradeSec >= 120 AND lifetimeTradeVolumeBnb >= 8 AND sinceLaunchTrades >= 80 AND actTotalBnb >= 1.4 AND actTotalBnb60s >= 4 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND athVsLaunchPct <= 500 AND currentVsLaunchPct <= 300 AND dipActive == 1 AND dipTriggerDropPct >= -15 AND dipTriggerDropPct <= -12 AND dipReboundPct >= 5",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 6,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 60
-        },
-        "description": "做市币-后段做市-波段坑位反弹臂（T387 方案A 续八 2026-12-18，PT256；active:true 缺省启用；两层同文）：先筛「要交易的对象」再找点位——对象初步过滤层 sinceFirstTradeSec >= 120 ∧ lifetimeTradeVolumeBnb >= 8 ∧ sinceLaunchTrades >= 80；点位收紧为浅坑 dipTriggerDropPct ∈ [-15,-12] ∧ dipReboundPct >= 5（原 <=-12 ∧ >=2）；其后做市结构核心 10 条（tokenAgeSec ∈ [90,420) ∧ 不含 6 条平滑趋势/短窗流速子句）∧ 坑位反弹确认（dipActive == 1 ∧ dipTriggerDropPct <= -12 ∧ dipReboundPct >= 2；15s 内自高点急跌 ≤−12% 事件存活 15s 内自坑底反弹 ≥2%）；P32 maxTriggers 6 / 冷却 60s；与旧微涨趋势腿 market_maker_late_pit 并行；专属卖腿 dipBounceExit（回撤10%移动止盈 / 1800s 上限 / 卖出门豁免）。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 21,
-        "pointType": "market_maker_low_pit",
-        "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 8 AND minMaxBlockSpan >= 8 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 100 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "低位做市币臂（T409 2026-12-19 用户裁定拆分强势做市币，T405 五窗扫描依据：「curVs ≤ 99.79 这种，前期多块捆绑较多，但是绝非快速拉盘型的，庄偏弱，这种就求一个性价比……以当前策略为基准」）。pointType 类型=market_maker_low_pit〔PT268，label「低位做市币-每块有交易-多块捆绑-庄偏弱-性价比」，active:true〕——判据=原强势做市币判据逐字同文，只把 currentVsLaunchPct 上界 600→100（区间 [80,100]；原 actTotalBnb 放宽臂与 famousLifetimeBuyN 放宽臂在此价格带恒真=保留原策略对低位的放宽）；policy 与强势做市币同一组五臂（mm_micro_bundle_streak / mm_first_block_small_bundle / mm_uniform_buy_amount / mm_dev_partial_sell / mm_thin_main_blocks + actFront:pass + cheatCheck:skip + buyPoint:stuffingOnly）。追加在买腿数组末位（P21，既有腿位置 id 零漂移；评估按 priority 排在 P20 后 P22 前）；两层同文（注册表↔本腿单测对锁）。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
         "priority": 24,
         "pointType": "mm_early_organic_momentum",
         "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450",
@@ -263,106 +183,6 @@
           "triggerCooldownSec": 30
         },
         "description": "首波后回落站住再启（强化）臂·repeat 回补腿（P34；Boss 落定 B / P-20261222-0043-early-pullback-p34-repeat；priority34/buyPhase repeat/maxExecutions1；仅已完成回合后 repeat 可见；rebought IS NULL + boughtByPointType != early_pullback_hold_refined；condition=12子句+P33逐字同文+guards；运行时 leg id buy_<序>_34 动态组装；同 target policy 四臂；主包 v181→v182 买腿数组末位追加，既有腿位置 id 零漂移；PT301/FP159/SPT8）",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 28,
-        "pointType": "mm_early_sellpoint_block",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "做市币-早买·健康卖点回踩臂（Boss BR-20261222-1 sellpoint buy；形态B 略大下跌块）。判据与注册表 mm_early_sellpoint_block 逐字同文（Round0c PT311：mm_early_confirm 类型判据 12 子句 + curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0）。P28（空槽，恰在 P29 前）；buyPhase first / cards 4 / maxExecutions null / signalGate 同 P29（maxTriggers 3, triggerCooldownSec 3, fpRetry 0, bpPassLevels [good,neutral]）。卖侧通过做市类型清单同步与 mm_early_confirm 等价；Round0b/0c policy=空 FP 臂诊断臂（factorCheckArms=skip / factorCheckArmActivate=[] / actFront=pass / cheatCheck=skip / buyPoint=stuffingOnly；不继承 mm_early_confirm 旧 34 臂）；premise 逐字继承 mm_early_confirm。active:false 试验期默认不激活，A/B 实验级激活。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 35,
-        "pointType": "mm_early_sellpoint_famous",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND recentFamousSellBnb <= 0.795",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "做市币-早买·健康卖点回踩（混合卖主块）+ famous近期派发过滤臂（Round0d P-20261222-0625-sellpoint-round0d-famous-sell）。判据与注册表 mm_early_sellpoint_famous 逐字同文 = Round0c mm_early_sellpoint_block 17 子句逐字 + recentFamousSellBnb <= 0.795（18 纯 AND / 0 OR）。P35（追加末位，priority 35）；buyPhase first / cards 4 / maxExecutions null / signalGate 同 P28（maxTriggers 3, triggerCooldownSec 3, fpRetry 0, bpPassLevels [good,neutral]）。policy 空 FP 臂；premise 复制 mm_early_sellpoint_block；active:false 试验期默认不激活，A/B 实验级激活。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 36,
-        "pointType": "mm_early_sellpoint_peakcap",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "做市币-早买·健康卖点回踩（混合卖主块）+ 异常最高市值上限臂（Round0e E1 P-20261222-0625-sellpoint-round0e-peakcap）。判据与注册表 mm_early_sellpoint_peakcap 逐字同文 = Round0c mm_early_sellpoint_block 17 子句逐字 + peakMcapBnb <= 50（18 纯 AND / 0 OR）。P36（追加末位，priority 36 / buyPhase first / cards 4 / maxExecutions null / signalGate 同 P29/P35）；active:false 试验期；不自动落定/上线。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 37,
-        "pointType": "early_sell_absorption_rebound",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND firstBlockBuySupplyPct < 25 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "持续卖出后承接反弹再买入臂（Round0e E3 P-20261222-0625-sellpoint-round0e-absorption）。判据与注册表 early_sell_absorption_rebound 逐字同文（14 纯 AND / 0 OR）。P37（追加末位，priority 37 / buyPhase first / cards 4 / maxExecutions null / signalGate 同 P29/P35；无 premise）；active:false 试验期；非做市类型；不自动落定/上线。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 38,
-        "pointType": "mm_early_sellpoint_effective_buy",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND curBlockBuyBnb >= 0.05",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "做市币-早买·健康卖点回踩（混合卖主块）+ 有效买入下限臂（Round0f F1/F2 P-20261222-0625-sellpoint-round0f-effective-buy）。判据与注册表 mm_early_sellpoint_effective_buy 逐字同文 = Round0c mm_early_sellpoint_block 17 子句逐字 + curBlockBuyBnb >= 0.05（18 纯 AND / 0 OR）。P38（追加末位，priority 38 / buyPhase first / cards 4 / maxExecutions null / signalGate 同 P28/P29；active:false 试验期；不自动落定/上线）。",
         "cards": 4
       },
       {
