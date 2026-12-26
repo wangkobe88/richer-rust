@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "第一版 RSI 点位策略（代币类型 + 点位指标；过滤/因子门全关）：买入必须属于已分类可交易类别（强/后段/普通/早段做市、弱形态做市、热门；排除高热/弱庄/冷门/未分类 other）；买点=持续下跌后的缩量企稳/RSI 底背离 + 下跌后小反弹；卖出=持续上涨后的缩量滞涨/反转（无止损）",
+  "description": "RSI 策略 v3（每类别独立买入臂 + 原标准卖出止损臂）：买入仅限 6 个已分类可交易类别（强/后段/普通/早段做市、弱形态做市、热门；排除高热/弱庄/冷门/未分类 other），每类别独立一条买入臂（同臂内含缩量企稳/底背离 + 小反弹两形态）；卖出=原标准包 40 条卖出臂（用于止损）+ RSI 上涨缩量滞涨/反转卖出臂；过滤/因子门全关。",
   "version": 1,
   "definition": {
     "modules": {},
@@ -9,25 +9,821 @@
       {
         "action": "buy",
         "priority": 20,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))",
+        "condition": "tokenType == \"strong_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": null,
         "cards": 4,
-        "description": "买入形态一（缩量下跌企稳 / RSI 底背离）：已持续下跌（10 交易块跌 ≥8% 或早段 5 块跌 ≥6%），量能收缩（近3块均量 ≤ 前5块 70%；早期 <7 块无数据时允许），块卖压不重且无连续卖块，价格基本稳住（较上块收盘 -1.5%~+1.5%）或下跌但 RSI 高于上一点位（看涨背离）；动态 RSI 低位（≤32；低价/早期放宽至 ≤45/48）。"
+        "description": "类别买入臂-强势做市币（strong_market_maker）：仅当 tokenType=strong_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
       },
       {
         "action": "buy",
         "priority": 21,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+        "condition": "tokenType == \"market_maker_late\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": null,
         "cards": 4,
-        "description": "买入形态二（下跌后小反弹 + RSI 回升）：已持续下跌（同形态一），当前较上块收盘小反弹 0~4%，动态 RSI 高于上一点位且仍处低位（正常 ≤35；低价/早期 ≤48），量能收缩（≤75%）且无大卖压/砸盘；不强求反转确认，买在刚转强的缩量反弹起点。"
+        "description": "类别买入臂-后段做市币（market_maker_late）：仅当 tokenType=market_maker_late 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+      },
+      {
+        "action": "buy",
+        "priority": 22,
+        "condition": "tokenType == \"market_maker_regular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "类别买入臂-做市币（market_maker_regular）：仅当 tokenType=market_maker_regular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+      },
+      {
+        "action": "buy",
+        "priority": 23,
+        "condition": "tokenType == \"market_maker_early\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "类别买入臂-早段做市币（market_maker_early）：仅当 tokenType=market_maker_early 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+      },
+      {
+        "action": "buy",
+        "priority": 24,
+        "condition": "tokenType == \"suspected_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "类别买入臂-弱形态做市币（suspected_market_maker）：仅当 tokenType=suspected_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+      },
+      {
+        "action": "buy",
+        "priority": 25,
+        "condition": "tokenType == \"popular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "类别买入臂-热门币（popular）：仅当 tokenType=popular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
       }
     ],
     "sellLegs": [
+      {
+        "id": "stallStop",
+        "name": "断流止损-无成交超时55s全清（稀疏盘豁免：没热∧没人卖∧人少 → 120s）",
+        "action": "sell",
+        "priority": 0,
+        "condition": "(idleSecSinceLastSubstantialTick >= 55 AND (tradesPerSecSinceLaunch > 0.05 OR tradesPerSecSinceLaunch IS NULL OR sinceLaunchTrades > 30 OR sinceLaunchTrades IS NULL OR tradesNetBuyRatioLongWin < 75 OR tradesNetBuyRatioLongWin IS NULL OR holdersExSybil > 5 OR holdersExSybil IS NULL)) OR (idleSecSinceLastSubstantialTick >= 120 AND (tradesPerSecSinceLaunch <= 0.05 AND sinceLaunchTrades <= 30 AND tradesNetBuyRatioLongWin >= 75 AND holdersExSybil <= 5))",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "stalledScanAfterSec": 45,
+        "description": "T271 稀疏盘豁免（2026-11-30 用户读票 김여정 0xa1a38fa8…7777 三轮修正后裁定「直接落吧」）：四键形状的票断流阈值 55s→120s——没热（tradesPerSecSinceLaunch≤0.05=自发行平均≥20 秒一笔）∧ 总数量低（sinceLaunchTrades≤30）∧ 没人卖（tradesNetBuyRatioLongWin≥75）∧ 人少（holdersExSybil≤5，捆绑合并后持仓钱包）；三样本命中 3 张全先涨（김여정 +323%/태강 +107%/分红币安支付 +48%），引擎 A/B 集合窗 +0.45pt 由案源一张承载、胜率零代价。T265 断流止损腿（2026-11-30 用户裁定卖出体系重整：「断流止损，只保留一个发出条件，就是 idleSecSinceLastSubstantialTick >= 55 即可，冷却时间 10 秒，也就是如果断流，每 10 秒发出一次全卖信号，这个信号可能被后续的因子过滤拒绝」）：距上笔足额成交（≥0.01 BNB，T118 足额门）满 55s 全清，全部 curVs 域统一 55s——T170/T233 的 almost_launch 域 90s 延长随两臂合并退役（原 stallCloseAlmost/stallCloseBase 双臂）。cooldownSec 10 = 被卖出过滤门拦截后按腿起冷却（引擎 T265 改动：拦截 = 一次已发出的卖信号，冷却中该腿被跳过、低优先级腿可顶上，期满重试——此前被拦的 P0 断流腿每秒重试且一直挡住硬止损）；首次放行即全清，冷却不再起作用。idleSec null（足额门未注入/未见足额成交）fail-closed 不触发；bypassDebounce=true 机制成立前提（空窗零 tick 确认窗永不凑齐）；priority 0 保命方向（T228i 铁律：永久保留只可调参）；stall 签名腿进 factorSellFilter 统一过滤（recoveryHold 豁免防永久拦）；驱动=45s 预扫门+1s 评估（两引擎同款）"
+      },
+      {
+        "id": "mmShapeBreak",
+        "name": "做市形态破位-浮亏全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND blockGapLe1Pct64 < 75 AND ((marketCap >= 13.4 AND profitPercent <= -20) OR (marketCap >= 8.1 AND marketCap < 13.4 AND drawdownFromHighestSinceLastBuy <= -30) OR ((marketCap < 8.1 OR marketCap IS NULL) AND drawdownFromHighestSinceLastBuy <= -40)) AND fallLegSecAfterEntry >= 10",
+        "cards": "all",
+        "bypassDebounce": true,
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "T324（2026-12-15，案源 b2f2c713 实盘 人生曲线 0xcec2f0df…7777：买入 4 秒被做市形态破位卖在 −22.2%、自买入以来最高价回撤 −22.4%、卖后 44 秒 6.8×；用户「低市值的时候，建议从最高点的下跌幅度需要比较大，否则容易提前卖了」→「使用 drawdownFromHighestSinceLastBuy 吧，mid_cap 允许范围大一点，low_cap 则更大才合理」）——浮亏条件按市值档拆三支：marketCap >= 13.4（high_cap 及以上）保持 profitPercent <= -20；mid_cap（8.1 ~ 13.4 BNB）改为 drawdownFromHighestSinceLastBuy <= -30；low_cap / normal（marketCap < 8.1 或 IS NULL 市值不可得）改为 drawdownFromHighestSinceLastBuy <= -40——低市值档用「自买入以来最高价回撤」替代 profitPercent 浮亏线、不叠加。三窗回测 w48 43 次 mmShapeBreak 触发按 drawdownFromHighestSinceLastBuy 重算：mid_cap 32 笔——-25% 线拦 10 笔（其中卖后 15 分钟反弹 >=1.3× 1 笔 10.5×）/ -30% 线拦 16 笔（10.5×、2.1× 各 1 笔）/ -40% 线拦 24 笔（再 +1.6× 1 笔）；low_cap 三窗触发仅 1 笔（dd −31.8%）样本近零。T240 做市专属卖腿（2026-11-27 用户裁定「走这一臂的，一旦明显失去了做市商形态，就得卖出，不能等流动性彻底枯竭」）：boughtByPointType=本仓买入臂 pointType（FA 写一次键，买成交点引擎标记、重启从 trade metadata 回填；null=非做市臂 → == 比较恒 false 惰性零影响其它臂）∧ blockGapLe1Pct64<60（64-tick 环破位=「每块都有交易」节奏死亡——环要 60+ tick 才衰减到位=天然持续确认）∧ profitPercent≤-20（破位时刻浮亏才卖——赢家洗盘停顿全部发生在浮盈段〔DYOR +65/Faceless +44/币安神学 +122〕，−20 线零误杀：负票 6/7〔Ghost Good −58/mib −54/指哪打哪 −44/企鹅微单 −36/FROGE −33/푸데푸데 −32，Namechanger −12 漏〕价差 +8.6~+40.6%；−10 线会误杀超级智能 −12〔破位持续 345s 后恢复最终 +0.219〕否决）；线 75（bt-v326 后用户质疑范围小——60 线检测滞后于价格崩塌，死票可捞只剩 3~5%/票；75 线扫描负票 10/19 中位 45s 破位价差 +42.1% vs 60 线 16.6%，赢家穿透由 pp 门挡=更早破位价格更高不可能浮亏）；bypassDebounce=true 立即卖（bt-v325 审计：确认窗 2tick 在破位死票上=10~60s 时延——mib 破位 +100s 实际 155s 才卖、Ghost Good 确认失败重来差 96s 反而更晚；gapLe1<60 本身是环级持续形状单 tick 抖动几乎不可能，pp≤−20 挡赢家浮盈停顿，两门即安全）；priority 1=stall 保命腿(0)之后、止损-40(2)之前；null 语义：boughtByPointType/gapLe1 任一 null → 恒 false 不触发（fail-closed）；high_cap 及以上 profitPercent null → 恒 false；mid/low/normal 档 drawdownFromHighestSinceLastBuy null → 恒 false。走 factorSellFilter 统一过滤（pp≤−20<50 管辖不成立恒放行）。【本轮 S2-1（loop-20261224-0440Z-sellside，主包 v184 → v185）】条件末尾追加 `fallLegSecAfterEntry >= 10`：买后有效下跌腿持续 ≥10s 才确认形态破位——全 5 窗 6 次触发中 4 次卖在 1~5s 级 V 底（滚雪球/WANGCAI/X人生/币圈女王 fallLegSec 0/1/4/5，卖后 1s 内即反弹 ≥+5%），2 次真破位保护（股东尿布/CLANK fallLegSec 36/37）保留；wp 金狗币圈女王由 −23.8% 改持有（反事实 +300s +104%/期末 +388%）。注意：条件含 `fallLegSec` 子串 → 天然命中 sell-gate-layer/factor-sell-filter 的 T257 下跌腿签名（famous_hold/smart_hold 不拦、activity_hold 管辖成立）；但 mmShapeBreak 触发域 `blockGapLe1Pct64 < 75 ∧ profitPercent < 0` 本就命中 T246 mmLossBrokenExempt（gap64<75 ∧ pp<0 恒豁免 famous/smart），签名在主力域冗余；残余边=mid_cap 正利润回撤分支（pp≥0 时 famous 由拦转放行）与 activity_hold（缺省全类型关闭）——此副作用已同步单测锁定（_test_sellside_s2_legs）；另 stall-sell-leg classifyExitKind 对「做市正向前缀 ∧ 无 fallLegDepthPct* 的 fallLegSec 腿」优先归 mm_exit（保持 mmShapeBreak 离场分类=做市专属卖腿，不进 downtrend_recovery_reentry 回补；A/B/F/地板腿含 fallLegDepthPct* 仍归 downtrend）"
+      },
+      {
+        "id": "downtrendStopAMm",
+        "name": "下跌止损A-趋势确认全清·做市币止损豁免",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 15 AND (boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 A 拆分腿：做市币止损豁免】拆分自 T265/T265 续二/T277/T438 下跌止损 A 腿（基础：买入后有效下跌腿已持续 ≥15s ∧ 买入后新增跌幅 ≥15%（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ 做市系买入臂 ∧ profitPercent <= -25（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 A 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopAUltra",
+        "name": "下跌止损A-趋势确认全清·超高市值≥27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 30",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 A 拆分腿：超高市值≥27】拆分自 T265/T265 续二/T277/T438 下跌止损 A 腿（基础：买入后有效下跌腿已持续 ≥15s ∧ 买入后新增跌幅 ≥15%（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap >= 27 ∧ 30s ∧ 30%（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 A 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopAHigh",
+        "name": "下跌止损A-趋势确认全清·高市值13.4~27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 13.4 AND marketCap < 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 20",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 A 拆分腿：高市值13.4~27】拆分自 T265/T265 续二/T277/T438 下跌止损 A 腿（基础：买入后有效下跌腿已持续 ≥15s ∧ 买入后新增跌幅 ≥15%（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [13.4, 27) ∧ 30s ∧ 20%（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 A 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopAMid",
+        "name": "下跌止损A-趋势确认全清·中等市值8.1~13.4",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 8.1 AND marketCap < 13.4 AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 15 AND (chg5Pct <= 0 OR chg5Pct IS NULL) AND (actBuyBnb <= actSellBnb OR actBuyBnb IS NULL OR actSellBnb IS NULL)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 A 拆分腿：中等市值8.1~13.4】拆分自 T265/T265 续二/T277/T438 下跌止损 A 腿（基础：买入后有效下跌腿已持续 ≥15s ∧ 买入后新增跌幅 ≥15%（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [8.1, 13.4) ∧ 15s ∧ 15% ∧ 短线未涨且主动买≤卖（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 A 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopALow",
+        "name": "下跌止损A-趋势确认全清·低市值6~8.1",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND marketCap < 8.1 AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 15",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 A 拆分腿：低市值6~8.1】拆分自 T265/T265 续二/T277/T438 下跌止损 A 腿（基础：买入后有效下跌腿已持续 ≥15s ∧ 买入后新增跌幅 ≥15%（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [6, 8.1)（不设额外强度线）（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 A 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopBMm",
+        "name": "下跌止损B-短腿深跌全清·做市币止损豁免",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND fallLegSecAfterEntry >= 0 AND fallLegDepthPctAfterEntry >= 25 AND (boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 B 拆分腿：做市币止损豁免】拆分自 T265/T265 续二/T277/T438 下跌止损 B 腿（基础：买入后新增跌幅 ≥25%（mcap≥6，不看腿龄））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ 做市系买入臂 ∧ profitPercent <= -25（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 B 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopBUltra",
+        "name": "下跌止损B-短腿深跌全清·超高市值≥27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 30",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 B 拆分腿：超高市值≥27】拆分自 T265/T265 续二/T277/T438 下跌止损 B 腿（基础：买入后新增跌幅 ≥25%（mcap≥6，不看腿龄））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap >= 27 ∧ 30s ∧ 30%（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 B 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopBHigh",
+        "name": "下跌止损B-短腿深跌全清·高市值13.4~27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 13.4 AND marketCap < 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 B 拆分腿：高市值13.4~27】拆分自 T265/T265 续二/T277/T438 下跌止损 B 腿（基础：买入后新增跌幅 ≥25%（mcap≥6，不看腿龄））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [13.4, 27) ∧ 30s ∧ 25%（基础深度 25% 支配分支 20%）（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 B 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopBMid",
+        "name": "下跌止损B-短腿深跌全清·中等市值8.1~13.4",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 8.1 AND marketCap < 13.4 AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 25 AND (chg5Pct <= 0 OR chg5Pct IS NULL) AND (actBuyBnb <= actSellBnb OR actBuyBnb IS NULL OR actSellBnb IS NULL)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 B 拆分腿：中等市值8.1~13.4】拆分自 T265/T265 续二/T277/T438 下跌止损 B 腿（基础：买入后新增跌幅 ≥25%（mcap≥6，不看腿龄））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [8.1, 13.4) ∧ 15s ∧ 25%（基础深度 25% 支配分支 15%）∧ 短线未涨且主动买≤卖（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 B 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "downtrendStopBLow",
+        "name": "下跌止损B-短腿深跌全清·低市值6~8.1",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND marketCap < 8.1 AND fallLegSecAfterEntry >= 0 AND fallLegDepthPctAfterEntry >= 25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 2500,
+          "minTicks": 3,
+          "maxWaitMs": 60000,
+          "byType": {
+            "low_cap": {
+              "debounceMs": 1000,
+              "minTicks": 1,
+              "maxWaitMs": 60000
+            },
+            "mid_cap": {
+              "debounceMs": 8000,
+              "minTicks": 5,
+              "maxWaitMs": 60000
+            }
+          }
+        },
+        "description": "【T440 下跌止损 B 拆分腿：低市值6~8.1】拆分自 T265/T265 续二/T277/T438 下跌止损 B 腿（基础：买入后新增跌幅 ≥25%（mcap≥6，不看腿龄））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [6, 8.1)（不设额外强度线）（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 B 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。"
+      },
+      {
+        "id": "hardStopLoss",
+        "name": "硬止损-浮亏30%全清(兜底)",
+        "cards": "all",
+        "priority": 2,
+        "condition": "profitPercent <= -30 AND ((boughtByPointType != 'market_maker_rhythm_pit' AND boughtByPointType != 'mm_early_organic_momentum' AND boughtByPointType != 'high_momentum_cool_turnover' AND boughtByPointType != 'market_maker_regular_pit' AND boughtByPointType != 'mm_early_confirm' AND boughtByPointType != 'mm_early_sellpoint_block' AND boughtByPointType != 'market_maker_late_pit' AND boughtByPointType != 'mm_early_sellpoint_famous' AND boughtByPointType != 'mm_early_sellpoint_peakcap' AND boughtByPointType != 'mm_early_sellpoint_effective_buy' AND boughtByPointType != 'mm_early_absorption_rebound' AND boughtByPointType != 'mm_early_sellpoint' AND boughtByPointType != 'mm_early_organic_absorption') OR boughtByPointType IS NULL)",
+        "cooldownSec": null,
+        "description": "止损臂-30（T259 自主研究 2026-11-29：-40→-30——持仓期最大浮亏扫描〔wss_price_ticks 重建 378 票〕dd[-40,-30) 桶 22 票 21 终亏 −0.654/仅 1 收复 +0.063，-30 截断正期望；-25 太浅〔误杀面含 +0.627 大收复〕；历史：2026-11-04 用户指令 P0(-50)/P2(-35) 合并为单一 -40）：fire 时刻成本锚起算浮亏达 30% 全清；profitPercent null（无锚）→ 恒 false fail-closed 同 P0 口径；maxExecutions 刻意不设（卖出失败每轮重试直到清仓）；minTicks 8 继承原 -35 主止损确认门；断流冻结票归 stall 断流卖腿（T233 腿化，55s）管。T265（2026-11-30 卖出体系重整）：保留作最后兜底（用户裁定「保留硬止损 −30 作兜底」）——下跌止损 A/B 排在它之前（3 tick 证据门比 8 tick 更快），它是价格下限的最后一道〔T313 2026-12-10 做市两版并存：做市买入类型由一个扩为两个（强势做市币 / 普通做市币）——排除条件同步认两个类型，非做市仓位行为不变",
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 8,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "graduationTakeProfit1",
+        "name": "毕业止盈①-进度90%卖半",
+        "cards": 2,
+        "priority": 3,
+        "condition": "graduationProgress >= 0.9",
+        "cooldownSec": null,
+        "description": "毕业臂①（拱形v2 保留腿）：可靠价市值达毕业锚 90% 卖半（起步 0.9 留尘价余量）；迁移自 6f92e2f9 P3 原文，去 cycle==3 全周期可见（2026-10-06 裁定：17 腿唯 P3/P8 保留）；高价发行票 grad 超界（躺赢案 38.9）恒真触发秒卖——卖后 -49%~-74% 实证歪打正着（T265 卖出体系重整：毕业止盈两臂不需要改动）",
+        "maxExecutions": 1,
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 5,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "spikeUpTrim",
+        "name": "尖刺上涨-冲高落袋1卡",
+        "action": "sell",
+        "priority": 5,
+        "condition": "chg5Pct >= 30 AND profitPercent >= 20",
+        "cards": 1,
+        "maxExecutions": null,
+        "cooldownSec": 60,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T265 尖刺上涨腿（2026-11-30 用户裁定特殊情况处理：「尖刺上涨，检测价格出现超短时间大幅度拉升，卖出1卡，去抖改为 1500ms，冷却 60 秒」；判据初值 = 滚动 5 秒涨幅 chg5Pct >= 30 ∧ 浮盈 profitPercent >= 20——浮盈门槛为用户裁定「要求浮盈 ≥20%」：买入时正值拉升的票不得入场即被卖 1 卡）：冲高落袋 1 张卡；maxExecutions 刻意不设（待调初值——60s 冷却下至多 4 次尖刺清仓）；去抖 1500ms·≥3tick·60s；冷却 60s；priority 5 排毕业①之后、收益100%止盈之前。条件不含 fallLegSec（不继承 T257 签名豁免，卖出过滤门照常管）；null 语义：chg5Pct/profitPercent 缺席 → 恒 false"
+      },
+      {
+        "id": "profitTakeProfit100",
+        "name": "收益100%止盈-回踩落袋1卡",
+        "action": "sell",
+        "priority": 7,
+        "condition": "profitPercent > 100 AND fallLegDepthPct >= 5",
+        "cards": 1,
+        "maxExecutions": 2,
+        "cooldownSec": 60,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T265 收益100%止盈腿（2026-11-30 用户裁定：「收益 100% 止盈1卡，将 chg5Pct < 0 AND chg30Pct < 0 替换为下跌臂检测，检测到小幅度的下跌即可，去抖改为 1500ms，冷却时间改为1分钟；（这一臂止盈，主要为了让利润持续但是又不能下跌太多）」；「小幅度下跌」初值 = 出现确认下跌腿 fallLegDepthPct >= 5（zigzag 确认线 = 价格从最近确认高点跌满 5%；用户选定「出现确认下跌腿即可」））：浮盈 >100% 且出现确认下跌腿 → 卖 1 张卡；最多 2 次；冷却 60s（原 80s）；去抖 1500ms·≥3tick·60s。条件刻意不含 fallLegSec——不继承 T257 签名豁免，famous/聪明钱门照常管（保持原收益臂的门控行为）。null 语义：fallLegDepthPct 上涨中为 null → 恒 false。历史：2026-10-14 用户指令「持有收益超过 100% 卖出一个卡」→ 2026-11-24 加 chg5∧chg30 双负动量门 → T265 改下跌臂检测"
+      },
+      {
+        "id": "downtrendStopFMm",
+        "name": "下跌止损F-短腿快确认全清·做市币止损豁免",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND fallLegSecAfterEntry >= 5 AND fallLegDepthPctAfterEntry >= 15 AND anchorTickIsBuy == 0 AND (boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1000,
+          "minTicks": 1,
+          "maxWaitMs": 60000
+        },
+        "description": "【T440 下跌止损 F 拆分腿：做市币止损豁免】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ 做市系买入臂 ∧ profitPercent <= -25（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
+      },
+      {
+        "id": "downtrendStopFUltra",
+        "name": "下跌止损F-短腿快确认全清·超高市值≥27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 30 AND anchorTickIsBuy == 0",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1000,
+          "minTicks": 1,
+          "maxWaitMs": 60000
+        },
+        "description": "【T440 下跌止损 F 拆分腿：超高市值≥27】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap >= 27 ∧ 30s ∧ 30%（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
+      },
+      {
+        "id": "downtrendStopFHigh",
+        "name": "下跌止损F-短腿快确认全清·高市值13.4~27",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 13.4 AND marketCap < 27 AND fallLegSecAfterEntry >= 30 AND fallLegDepthPctAfterEntry >= 20 AND anchorTickIsBuy == 0",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1000,
+          "minTicks": 1,
+          "maxWaitMs": 60000
+        },
+        "description": "【T440 下跌止损 F 拆分腿：高市值13.4~27】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [13.4, 27) ∧ 30s ∧ 20%（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
+      },
+      {
+        "id": "downtrendStopFMid",
+        "name": "下跌止损F-短腿快确认全清·中等市值8.1~13.4",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 8.1 AND marketCap < 13.4 AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 15 AND anchorTickIsBuy == 0 AND (chg5Pct <= 0 OR chg5Pct IS NULL) AND (actBuyBnb <= actSellBnb OR actBuyBnb IS NULL OR actSellBnb IS NULL)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1000,
+          "minTicks": 1,
+          "maxWaitMs": 60000
+        },
+        "description": "【T440 下跌止损 F 拆分腿：中等市值8.1~13.4】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [8.1, 13.4) ∧ 15s ∧ 15% ∧ 短线未涨且主动买≤卖（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
+      },
+      {
+        "id": "downtrendStopFLow",
+        "name": "下跌止损F-短腿快确认全清·低市值6~8.1",
+        "action": "sell",
+        "priority": 1,
+        "condition": "marketCap >= 6 AND marketCap < 8.1 AND fallLegSecAfterEntry >= 5 AND fallLegDepthPctAfterEntry >= 15 AND anchorTickIsBuy == 0",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1000,
+          "minTicks": 1,
+          "maxWaitMs": 60000
+        },
+        "description": "【T440 下跌止损 F 拆分腿：低市值6~8.1】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [6, 8.1)（不设额外强度线）（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
+      },
+      {
+        "id": "weakZhuangTime60",
+        "name": "状态检测-持仓1分钟",
+        "action": "sell",
+        "priority": 2,
+        "condition": "realHoldDuration >= 60",
+        "sellKind": "detection",
+        "passGate": "weak_zhuang",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3600,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T268 检测腿 ① + T29X 改检测腿（2026-11-30 用户裁定「增加 上涨50%/持仓1/3/5分钟 的卖出触发信号」；2026-12-03 用户裁定卖出信号二分类——condition 去掉 entryWeakZhuangShape 前缀、改 sellKind=detection + passGate=weak_zhuang；同日用户裁定「各只检测一次（或冷却 1 小时），每个代币一般最多四次主动检测」——cooldownSec 60 → 3600）：持仓满 60s → 触发「检测」评估（全清）。触发是触发、检测是检测：管辖=卖出通过门「弱庄币且未变热」（weak_zhuang，kind='pass'）——FA latch entryWeakZhuangShape==1 ∧ 触发时刻近 30s 成交 <0.19B（未热）→ 通过卖出；未检出/变热 → 拦截留痕持有。四个时间触发点（60/180/300/profit50）各只检测一次、被拦=冷却 1 小时不反复重试（留痕最多四次）。priority 2。null 语义：entryWeakZhuangShape null（未锁存/手工买/重启恢复）→ 通过门不过、留痕持有（fail-closed 宁不评估不误卖）。去抖=默认确认窗 1500ms·3tick·60s"
+      },
+      {
+        "id": "weakZhuangTime180",
+        "name": "状态检测-持仓3分钟",
+        "action": "sell",
+        "priority": 2,
+        "condition": "realHoldDuration >= 180",
+        "sellKind": "detection",
+        "passGate": "weak_zhuang",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3600,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T268 检测腿 ② + T29X 改检测腿（2026-11-30 用户裁定「持仓3分钟」评估点）：判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）。3min 时点独立评估：1min 被 hold 的票在此重新看形态——形态又冷（通过门过）则放行卖出；仍热继续 hold。与 ① 腿并存时同 priority 数组序评估（① 在前）"
+      },
+      {
+        "id": "weakZhuangTime300",
+        "name": "状态检测-持仓5分钟",
+        "action": "sell",
+        "priority": 2,
+        "condition": "realHoldDuration >= 300",
+        "sellKind": "detection",
+        "passGate": "weak_zhuang",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3600,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T268 检测腿 ③ + T29X 改检测腿（2026-11-30 用户裁定「持仓5分钟」评估点；「hold 只到某时点，之后交给常规卖腿」）：判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）。5min 是最后一个时间评估点——四个检测点（60/180/300/profit50）各只检测一次、冷却 1 小时不反复重试，此后仍热的票交给常规卖腿体系自然接管"
+      },
+      {
+        "id": "weakZhuangProfit50",
+        "name": "状态检测-上涨50%",
+        "action": "sell",
+        "priority": 2,
+        "condition": "profitPercent >= 50",
+        "sellKind": "detection",
+        "passGate": "weak_zhuang",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3600,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T268 检测腿 ④ + T29X 改检测腿（2026-11-30 用户裁定「上涨50%」评估点）：浮盈达 +50% → 触发「检测」评估（全清）。判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）——浮盈 +50% 时若弱庄且未热（通过门过）→ 卖出落袋；弱庄变热（有人接力）→ hold 拿住（如 0x9cfb +697%）；非弱庄 → 留痕持有。profitPercent null（无锚）→ 恒 false fail-closed"
+      },
+      {
+        "id": "downtrendStopAFloor",
+        "name": "下跌止损A地板-趋势确认全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "(marketCap < 6 OR marketCap IS NULL) AND fallLegSecAfterEntry >= 15 AND fallLegDepthPctAfterEntry >= 15",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 8000,
+          "minTicks": 5,
+          "maxWaitMs": 60000
+        },
+        "description": "T278 下跌止损腿 A·地板市值慢窗臂（2026-12-01 用户看 v84 臂 KASUMI 0x13029196…7777 信号页后裁定「地板市值的止损卖出不需要着急了，debounce 可以加一些（都跌到这里了，适当多等一小会儿几乎不会亏，但是可能价格弹回去）。具体修改我觉得可以把触发层的下跌卖出臂，通过市值拆分成两个下跌卖出臂，地板市值 debounce 多一些，至少这个 case 救回来」）：地板市值（marketCap < 6 BNB 或市值不可得——与卖出点位类型 normal 档同口径）的买入后有效下跌腿确认臂。判据与 A 腿同线（AfterEntry 15s·15%），确认窗换慢窗 8000ms·≥5tick·60s（与中等市值慢窗同档——已深亏的票多等几乎不亏、可能弹回；KASUMI 案 v83/v84 在 −12.4%@25s 被快窗 1s·1tick 斩出）。与非地板臂互斥完备：A 腿条件加 marketCap >= 6（T278 起地板票不进 A/B/F，本臂+A地板B 臂接管）；条件含 fallLegSec 子串 → T257 签名豁免与 A 一致；第六门 normal 档无强度线 → 本臂不被强下跌门拦（低/地板不设线原意保留）。**追加在卖腿数组末位**（弱庄四腿之后）——既有全部位置 id 零漂移；与非地板臂条件互斥，同优先级评估序无歧义。null 语义同 A（锚缺失 → AfterEntry null 不触发，硬止损 −30 兜底）。详见交易台账 T278"
+      },
+      {
+        "id": "downtrendStopBFloor",
+        "name": "下跌止损B地板-短腿深跌全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "(marketCap < 6 OR marketCap IS NULL) AND fallLegSecAfterEntry >= 0 AND fallLegDepthPctAfterEntry >= 25",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 3,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 8000,
+          "minTicks": 5,
+          "maxWaitMs": 60000
+        },
+        "description": "T278 下跌止损腿 B·地板市值慢窗臂（同 A 地板臂裁定，2026-12-01）：地板市值的买入后新增深跌 ≥25% 臂——判据与 B 腿同线，确认窗换慢窗 8000ms·≥5tick·60s。B 腿加 marketCap >= 6 后地板票归本臂；条件含 fallLegSec 子串 → T257 签名豁免。A 地板臂在前 B 地板臂在后（深度 ≥25% 且腿龄 ≥15s 先评 A，两者同为全清无行为差异）。**追加在卖腿数组末位**——既有位置 id 零漂移。详见交易台账 T278"
+      },
+      {
+        "id": "bundlePumpExit",
+        "name": "捆绑拉盘-作弊离场全清",
+        "action": "sell",
+        "priority": 2,
+        "condition": "entryBundleBuyClusters >= 2 AND entryBundlePairGapSec <= 30 AND anchorTickIsBuy == 0 AND actTotalBnb15s < 1.9 AND (marketCap < 27 OR marketCap IS NULL)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "T280g 捆绑拉盘作弊离场腿（2026-12-01 用户裁定 0x8ea194 案「买入后有非常明显的作弊行为，两次连续大数量捆绑买入（应该立即卖出），可以增加一个卖腿」——案源形状：买入后 12s/14s 两个 block 各 9 钱包捆绑买入 0.991B/0.495B、两秒内拉价 +31%；现有机制全漏检〔T147 等额簇检测要求同块等额——异额两簇=null〕，尖刺 +30.6% 与断流 +48.2% 两次被卖出过滤门拦、最后 −2.6% 才离场）：入场后出现 ≥2 个捆绑拉盘簇且相邻两簇间隔 ≤30 秒 → 立即全清（bypassDebounce）。FA 键 entryBundleBuyClusters（同块聚合器 flush 单调计数；首买锚 _bundleCountingSince 之前的簇不计）+ entryBundlePairGapSec（相邻两簇首笔时刻的最小间距，秒；不足两簇=null → 裸比较恒 false 不触发）。T315 续六（2026-12-09 用户裁定「那就改为 最新一笔是卖出才离场，这个策略是在 famous 阻挡卖出的前提下搞的，也未必准…不需要探究太多了」；主包 v108 → v109）：回到两簇，加子句 anchorTickIsBuy == 0——最新一笔 tick 是卖出才离场（拉盘后出现回落才认；T309 下跌止损F「不卖在买入 tick 上」同款因子）。依据 = 三臂引擎对拍（新臂全豁免 + famous 卖出冻结关；参照原腿 +12.1938 / +4.8760 / +0.9157 B）：本臂 +12.8284 / +5.2900 / +1.6422 B（Δ +0.63 / +0.41 / +0.73，合计 +1.78 B，三窗皆正）＞ ≥3 簇臂（v108，Δ +0.67 / −0.56 / +0.76，合计 +0.87 B）＞ 原腿；「该腿不触发」+2.97 / −1.78 / +2.25 B。背景：T315 前期流动性充裕新臂上线后本腿只在新臂持仓上触发（基线臂 0 次），冻结关口径 98 笔成交里卖后币价继续创新高 63 笔——触发时最新一笔是买单 / 5 秒在涨的占七成。⚠v108（≥3 簇）只存在了一天即被本版取代（当时用户只看到金狗窗首臂结果就裁定；原案源 0x8ea194「两簇 9 钱包、间隔 2s、之后出现卖出 tick」形状在本版重新触发）。T288（2026-12-02 用户裁定「这两个捆绑块，需要间隔很近，并且捆绑钱包数量再大一些」——铁匠 0x39ed13cc…7777 案：8/9 钱包两簇间隔 213s 被卖在 +129%、之后又涨一倍多）：① 加间距线 ≤30 秒（线在本腿条件里，改线=改包）② 簇的钱包数下限做成 FA 参数 factorParams.bundlePumpMinWallets（簇合计线 BUNDLE_PUMP_MIN_TOTAL_BNB=0.2 不变）——⚠取值待用户裁定：22 票小集合（这条腿实际卖掉的票）七臂引擎对拍，间距 30s 下钱包数线 5 / 6 / 7 / 8 = 净额 +6.9170 / +6.1831 / +5.7232 / +5.7232 B（首版 +6.4013 B），抬得越高越差，缺省暂维持 5。**追加在卖腿数组末位**——既有位置 id 零漂移。null/0 语义=无簇不触发 fail-closed；硬止损 −30 与断流腿照旧兜底。T288 续（2026-12-07 用户裁定「豁免超高市值」）：条件加 `AND (marketCap < 27 OR marketCap IS NULL)`——超高市值（marketCap >= 27 = SPT2 ultra_cap 线、基本确认金狗）不触发本腿：到这一步的票捆绑簇更可能是鲸鱼正常扫货而非作弊，全清会卖飞已确认金狗；市值不可得（marketCap=0 或 null）照触发 fail-open——作弊形状宁抓不纵。；T338（2026-12-16 用户看 0xe2e4…7777 信号页「高热票容易卖飞，建议提高一下卖出条件」→ 三臂三窗引擎 A/B 后裁定「那就落 hot15 吧」，主包 v132 → v133）：条件加 `AND actTotalBnb15s < 1.9`——近 15 秒成交额 ≥1.9 BNB 的热票不触发本腿（留仓交给其它卖腿）。三臂对拍 vs 现行 v132 基线（t336-arm-w48-1/2/3，PT183/FP94，三窗合计 313 票 / 48.56% / +13.6123B / ROI 19.01%）：c3 簇数 ≥3 Δ净 −0.0428 B / ROI −0.06pt；hot15 Δ净 +0.2523 B / ROI +0.35pt / Δ胜率 −0.32pt（逐窗 +0.2126 / −0.0058 / +0.0455 B，变好 4 票含羊高 +0.3708 B、变差 4 票）；off 不触发 Δ净 −0.0150 B（本腿整体净贡献≈0）。详见交易台账 T338"
+      },
+      {
+        "id": "mmBreakdownExit",
+        "name": "做市币破位-失活浮亏全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "(boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND currentVsLaunchPct < 70 AND profitPercent <= -10 AND (actTotalBnb < 1.4 OR (tradesPerSecSinceLaunch < 1.5 AND blockGapLe1Pct16 < 80)) AND anchorTickIsBuy == 0",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "【T342 做市币破位即卖】做市币买入的仓位（boughtByPointType ∈ 做市三类型）∧ 浮亏 ≥10% ∧（近 10 秒成交额 actTotalBnb < 1.4〔跌破做市币最小入场活跃度口径〕或 做市速率+每块有交易节奏同时失效〔tradesPerSecSinceLaunch < 1.5 ∧ blockGapLe1Pct16 < 80〕）→ 立即全清。纯活跃度/节奏崩跌在赢家回调期也会出现（静默后 regain），故须叠加浮亏条件；四窗引擎 A/B Δ净 +0.4164 B / ΔROI +0.60pt / 4 窗全正（逐窗 +0.1571 / +0.1392 / +0.1117 / +0.0084 B；案源 TESLA 0x48e4cfd9…7777 由 −35.7% 提前至 −22.9% 离场）。【T396 做市失位低位门槛】加 `currentVsLaunchPct < 70`（与 T390 宽松做市形态失位价位带下沿同线）——只在现价已跌回发行价低位带（< +70% 较发行价）时做「失活浮亏全清」；案源 t384-w0 NPC 0x83c4686c…7777 买后 7 秒无 tick 使 actTotalBnb 掉到 0.128（30s 仍 2.92 B）在 −12.4% 触发卖出，当时 currentVsLaunchPct=337.9、chg5Pct=+0.85%、最新 tick 是买单、smart_hold 正被 T246 mm_loss_broken 豁免，卖后 2.5 分钟 +93.6%。五窗静态（t384-w0..w4 92 次执行）：保留 34/92（早买 24/普通 6/后段 3/强势 1；5min 持有比卖出多亏 0.65 B）；被豁免 58 例持有 5/10min 相对卖出 +0.30/+0.52 B（但 34 例仍继续跌 ≥20%）。静态只定方向；本次先按静态方向落包，引擎 A/B 未跑（如需对拍按同代码 ctl vs arm 流程补跑）。【本轮 S2-2（loop-20261224-0440Z-sellside，主包 v184 → v185）】条件末尾追加 `anchorTickIsBuy == 0`（与 downtrendStopF / bundlePumpExit 同款因子）：不卖在买入 tick 上——最新一笔链上 tick 是买入时视为承接/反弹进行中，等卖出 tick 或下一帧确认再触发。全 5 窗 9 次触发仅 wp 猴股 anchorTickIsBuy=1（买后 11s 卖在 −17.4%，卖后 60s +38%/+300s +567%/期末 vs 卖价 +738%，金狗转盈）；其余 8 次 anchor=0 保护照旧（w0 脏大橘/小团子两笔 −12/−11% 小保护属 anchor=1 被放走，旧窗影响面最小）；`anchorTickIsBuy` null/缺失 fail-closed 不触发。"
+      },
+      {
+        "id": "profitLockExitMega",
+        "name": "高点回撤锁利-极高市值≥40-即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "mcapPeakBnb >= 40 AND drawdownFromHighestSinceLastBuy <= -20",
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T440 高点回撤锁利拆分腿 1/5：极高市值≥40 档】2026-12-21 用户裁定「『从最高点下跌止损臂』中的市值，依然改成买入后最高市值，而不是当前市值，也把这一个卖出臂，拆分成多个」——分档基准=买入后最高市值 mcapPeakBnb（FA 持仓期峰市值，T107 键），极高市值≥40 档自峰回撤 drawdownFromHighestSinceLastBuy <= -20% → 确认窗 1500ms·3tick·上限 60s 后全清（全策略可用：不限定买入点类型；priority 0 / cards:'all'）。原 T360 五档 OR 单腿 profitLockExit 拆成五条互斥卖腿之一（逐帧等价）。门层分档豁免按 mcapPeakBnb：<15 低两档任何过滤门不拦（exempt=profit_lock）；≥15 高三档仅币龄 tokenAgeSec ≤90s 时豁免 famous/smart/machine 三在场门（late_pit 的 famous/smart 拦截保留）。条件引用 mcapPeakBnb + drawdownFromHighestSinceLastBuy → sell-gate-layer / classifyExitKind 按签名识别（归 mm_exit）。"
+      },
+      {
+        "id": "profitLockExitUltra",
+        "name": "高点回撤锁利-超高市值27~40-即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "mcapPeakBnb >= 27 AND mcapPeakBnb < 40 AND drawdownFromHighestSinceLastBuy <= -25",
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T440 高点回撤锁利拆分腿 2/5：超高市值27~40 档】2026-12-21 用户裁定「『从最高点下跌止损臂』中的市值，依然改成买入后最高市值，而不是当前市值，也把这一个卖出臂，拆分成多个」——分档基准=买入后最高市值 mcapPeakBnb（FA 持仓期峰市值，T107 键），超高市值27~40 档自峰回撤 drawdownFromHighestSinceLastBuy <= -25% → 确认窗 1500ms·3tick·上限 60s 后全清（全策略可用：不限定买入点类型；priority 0 / cards:'all'）。原 T360 五档 OR 单腿 profitLockExit 拆成五条互斥卖腿之一（逐帧等价）。门层分档豁免按 mcapPeakBnb：<15 低两档任何过滤门不拦（exempt=profit_lock）；≥15 高三档仅币龄 tokenAgeSec ≤90s 时豁免 famous/smart/machine 三在场门（late_pit 的 famous/smart 拦截保留）。条件引用 mcapPeakBnb + drawdownFromHighestSinceLastBuy → sell-gate-layer / classifyExitKind 按签名识别（归 mm_exit）。"
+      },
+      {
+        "id": "profitLockExitHigh",
+        "name": "高点回撤锁利-高市值15~27-即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "mcapPeakBnb >= 15 AND mcapPeakBnb < 27 AND drawdownFromHighestSinceLastBuy <= -30",
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T440 高点回撤锁利拆分腿 3/5：高市值15~27 档】2026-12-21 用户裁定「『从最高点下跌止损臂』中的市值，依然改成买入后最高市值，而不是当前市值，也把这一个卖出臂，拆分成多个」——分档基准=买入后最高市值 mcapPeakBnb（FA 持仓期峰市值，T107 键），高市值15~27 档自峰回撤 drawdownFromHighestSinceLastBuy <= -30% → 确认窗 1500ms·3tick·上限 60s 后全清（全策略可用：不限定买入点类型；priority 0 / cards:'all'）。原 T360 五档 OR 单腿 profitLockExit 拆成五条互斥卖腿之一（逐帧等价）。门层分档豁免按 mcapPeakBnb：<15 低两档任何过滤门不拦（exempt=profit_lock）；≥15 高三档仅币龄 tokenAgeSec ≤90s 时豁免 famous/smart/machine 三在场门（late_pit 的 famous/smart 拦截保留）。条件引用 mcapPeakBnb + drawdownFromHighestSinceLastBuy → sell-gate-layer / classifyExitKind 按签名识别（归 mm_exit）。"
+      },
+      {
+        "id": "profitLockExitMid",
+        "name": "高点回撤锁利-中高市值10~15-即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "mcapPeakBnb >= 10 AND mcapPeakBnb < 15 AND drawdownFromHighestSinceLastBuy <= -40",
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T440 高点回撤锁利拆分腿 4/5：中高市值10~15 档】2026-12-21 用户裁定「『从最高点下跌止损臂』中的市值，依然改成买入后最高市值，而不是当前市值，也把这一个卖出臂，拆分成多个」——分档基准=买入后最高市值 mcapPeakBnb（FA 持仓期峰市值，T107 键），中高市值10~15 档自峰回撤 drawdownFromHighestSinceLastBuy <= -40% → 确认窗 1500ms·3tick·上限 60s 后全清（全策略可用：不限定买入点类型；priority 0 / cards:'all'）。原 T360 五档 OR 单腿 profitLockExit 拆成五条互斥卖腿之一（逐帧等价）。门层分档豁免按 mcapPeakBnb：<15 低两档任何过滤门不拦（exempt=profit_lock）；≥15 高三档仅币龄 tokenAgeSec ≤90s 时豁免 famous/smart/machine 三在场门（late_pit 的 famous/smart 拦截保留）。条件引用 mcapPeakBnb + drawdownFromHighestSinceLastBuy → sell-gate-layer / classifyExitKind 按签名识别（归 mm_exit）。"
+      },
+      {
+        "id": "profitLockExitLow",
+        "name": "高点回撤锁利-低市值10以下-即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "mcapPeakBnb < 10 AND drawdownFromHighestSinceLastBuy <= -45",
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T440 高点回撤锁利拆分腿 5/5：低市值<10 档】2026-12-21 用户裁定「『从最高点下跌止损臂』中的市值，依然改成买入后最高市值，而不是当前市值，也把这一个卖出臂，拆分成多个」——分档基准=买入后最高市值 mcapPeakBnb（FA 持仓期峰市值，T107 键），低市值<10 档自峰回撤 drawdownFromHighestSinceLastBuy <= -45% → 确认窗 1500ms·3tick·上限 60s 后全清（全策略可用：不限定买入点类型；priority 0 / cards:'all'）。原 T360 五档 OR 单腿 profitLockExit 拆成五条互斥卖腿之一（逐帧等价）。门层分档豁免按 mcapPeakBnb：<15 低两档任何过滤门不拦（exempt=profit_lock）；≥15 高三档仅币龄 tokenAgeSec ≤90s 时豁免 famous/smart/machine 三在场门（late_pit 的 famous/smart 拦截保留）。条件引用 mcapPeakBnb + drawdownFromHighestSinceLastBuy → sell-gate-layer / classifyExitKind 按签名识别（归 mm_exit）。"
+      },
+      {
+        "id": "premiseFailExit",
+        "name": "早买前提失效-超时全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "entryPremiseFailed == 1",
+        "bypassDebounce": true,
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T367 早买前提失效因子卖腿】condition = entryPremiseFailed == 1：FA 因子（buildFactorMap 现算）= 早买待确认仓位（买入点类型带 premise，如 mm_early_confirm）∧ 未确认 ∧（now 严格超过 sinceMs+timeoutMs ∨ 确认腿在确认帧门拒置 failed）→ 1；无前提 / 已确认 / 未超时 = 0。经正常卖信号链路全清（卖点类型归类 + 卖出过滤门恒算 + 信号 metadata 留痕，condition 与因子 chips 在信号页可查）；bypassDebounce 立即卖、cards:all 全清、无冷却（被拦/失败下个 tick 或 1s 时限扫描重试）。卖出成功按签名撤回本轮已完成交易对并复位入场锚（前提没成立=这一轮不算数）。替代原引擎硬出口 premiseExit（T319 续二 落地、T367 退役）；确认判据由 mm_early_confirm.premise.confirmCondition 覆盖（T367 普通做市币判据去掉 tradedBlkCount>=8 与 minMaxBlockSpan>=8；T418 再放宽 act>=2.1 / tps>=1.3 / gap>=75 / curVs>=75）。"
+      },
+      {
+        "id": "dipBounceExit",
+        "name": "波段坑位反弹-回撤止盈即刻全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "boughtByPointType == 'late_pit_shakeout_reclaim' AND (drawdownFromHighestSinceLastBuy <= -10 OR realHoldDuration >= 1800)",
+        "bypassDebounce": true,
+        "cooldownSec": null,
+        "maxExecutions": null,
+        "description": "【T387 波段做市买入臂专属回撤止盈腿】仅 boughtByPointType == 'late_pit_shakeout_reclaim' 生效：自买入后最高点回撤 >= 10%（drawdownFromHighestSinceLastBuy <= -10，峰值含买入价——未涨过时等价 -10% 硬止损，涨过后等价 10% 移动止盈）或持有 >= 1800s（realHoldDuration >= 1800）→ 立即全清。bypassDebounce 立即卖、cards:all 全清、无冷却。sell-gate-layer 按签名豁免 famous/smart/machine/recovery 四个在场门（exempt=dip_bounce_exit），退出不被在场证据拖延。"
+      },
+      {
+        "id": "mmStrongShapeLostExit",
+        "name": "强势做市币形态失位-持续破位全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "boughtByPointType == 'market_maker_rhythm_pit' AND mmShapeBrokenStrictSec >= 5 AND (profitPercent <= 20 OR drawdownFromHighestSinceLastBuy <= -10)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "【T399 强势做市币形态失位卖腿】仅 boughtByPointType == market_maker_rhythm_pit 生效：强势做市币严格形态线（blockGapLe1Pct16>=75 / tradesPerSecSinceLaunch>=1.25 / actTotalBnb>=1.0 / bundle2WalletBnbSharePct>=50 / WinPct>=50 / currentVsLaunchPct>=75）连续破位 >=5 秒（FA mmShapeBrokenStrictSec）且（浮盈 <=20% 或 自最高点回撤 >=10%）→ 立即全清（bypassDebounce、cards:all、冷却 10s）。失去做市币形态后不再等浮亏扩大/强下跌趋势门，提前离场。五窗引擎 A/B（t398 基线，sell-only）：Δ净 +0.5562B / ΔROI +0.29pt / 5/5 窗正；案源 t398-w0 MiMo 0x5925b973 11:30:00 严格破位 37s 时 +55.4% 全清（原 −48.8%）。"
+      },
+      {
+        "id": "mmInnerTradesExit",
+        "name": "强势做市币-内盘交易次数过多全清",
+        "action": "sell",
+        "priority": 1,
+        "condition": "boughtByPointType == 'market_maker_rhythm_pit' AND sinceLaunchTrades >= 120",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "【T409 快出内盘强势做市币·内盘交易次数过多全清】仅 boughtByPointType == market_maker_rhythm_pit（T409 拆分后的快出内盘高 curVs 臂）生效：全史内盘成交笔数 sinceLaunchTrades >= 120 → 立即全清（bypassDebounce、cards:all、冷却 10s）。语义=该臂初衷是「爆拉快速出内盘、不在底部区间停留」；内盘交易次数越攒越多说明拉盘势头耗尽/不是快出内盘票，离场。快出内盘票毕业早（T405 标定四只毕业时笔数 79~184，galaxycoin 82 / C20BNB 79 不触达，牛回 132 / who 184 触达）；182 tick 路径标定 K=100/120/140 待引擎 A/B 定线，首版 K=120。追加在卖腿数组末位（index 21 → 位置 id sell_21_1；既有位置 id 零漂移）。"
+      },
+      {
+        "id": "entrySmallSellBundleExit",
+        "name": "买入后小额捆绑砸盘-回撤确认全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "【T443 买入后小额捆绑砸盘确认离场腿】买入后同一 block 内 ≥10 个卖方钱包各卖 0.015~0.15 BNB 且 ≥80% 卖方此前无本票买入记录（马甲/分发特征；FakeCZ 案 10 钱包含 9 个无前买马甲）→ 事件成立；事件完成后 30 秒内持仓期最高点回撤 ≥20%（secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20）→ 立即全清（cards:all、bypassDebounce、P0、冷却 10s）。sell-gate-layer 按签名豁免 famous/smart/machine/recovery 四个在场门（exempt=small_sell_bundle_exit）。"
+      },
+      {
+        "id": "highProfitNoBackingExit",
+        "name": "高点无背书止盈-全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 2,
+        "condition": "peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "【P-20261222-0406 高点无背书止盈腿】peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47：持仓期可靠价峰值浮盈曾达 >=180%（running max）∧ 币龄 >=30s ∧ famous 名单钱包全史累计买入 <0.47 BNB（无 famous 背书）→ 立即全清落袋（cards:all、bypassDebounce、P2、冷却 10s）。语义=「曾达高点+币龄到即落袋 / 无 famous 背书」；peakProfitPct 为 running max（曾达即成立，可在峰后回落跨 age 线时触发，不是最高点卖），当前浮盈仍可低于 180%。famous 背书 >=0.47 BNB 的票不触发（保护背书大赢家，继续交现行卖腿体系）。本腿是普通卖腿，受卖出门层管辖（SPT8 卖出点位类型 + 卖出门层 famous_hold/smart_hold/recovery_hold 等在场门照常生效，无签名豁免）；被门拦按腿冷却 10s 重试。零新 FA 键；追加卖腿数组末位。注意：只看 famous 背书额度（FA 无 smartLifetimeBuyBnb 键，不约束聪明钱）；famousLifetimeBuyBnb 属 wallet 段（实盘价格段首次 factorsUpdated 滞后一 tick）；名单缺失/schema 失败→键恒 0→<0.47 对所有 peak>=180 持仓成立（失败方向=广泛止盈，大赢家保护失效）。"
+      },
       {
         "id": "rsiUptrendExhaust",
         "name": "上涨后缩量滞涨/反转立即全清（RSI 卖点）",
