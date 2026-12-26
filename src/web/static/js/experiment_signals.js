@@ -2404,7 +2404,7 @@ class ExperimentSignals {
       // 2px 表面缝分隔相邻段；极窄段保留至少 1px 可见
       const gap = (x1 - x0) > 4 ? 1 : 0;
       ctx.fillRect(x0 + gap, top, Math.max(1, x1 - x0 - gap * 2), bottom - top);
-      if ((x1 - x0) > 62) {
+      if ((x1 - x0) > 36) {
         ctx.font = '11px system-ui, -apple-system, sans-serif';
         ctx.fillStyle = '#e5e7eb';
         ctx.textBaseline = 'alphabetic';
