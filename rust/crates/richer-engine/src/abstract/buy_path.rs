@@ -1328,9 +1328,17 @@ impl AbstractEngine {
                 self.log_info("BuyEval", &msg);
                 return TradeOutcome::fail("未归入任何点位类型（丢弃不交易）");
             }
-            let point_type_policy = match &pt_info {
-                Some(info) => info.policy.clone(),
-                None => JsVal::Null,
+            let gate_observe_only = matches!(
+                self.ws_merged.get("gateLayerObserveOnly"),
+                Some(serde_json::Value::Bool(true))
+            );
+            let point_type_policy = if gate_observe_only {
+                crate::r#abstract::gate_orchestrator::observe_only_policy()
+            } else {
+                match &pt_info {
+                    Some(info) => info.policy.clone(),
+                    None => JsVal::Null,
+                }
             };
             let point_type_info_js = match &pt_info {
                 Some(info) => info.to_js_val(),

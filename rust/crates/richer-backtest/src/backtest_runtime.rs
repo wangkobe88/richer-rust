@@ -1524,10 +1524,18 @@ impl BacktestRuntime {
                     .fa
                     .fa_state_jsval(token_address)
                     .unwrap_or(JsVal::Null);
-                let policy = pt_info
-                    .as_ref()
-                    .map(|p| p.policy.clone())
-                    .unwrap_or(JsVal::Null);
+                let gate_observe_only = matches!(
+                    self.init.ws_cfg_raw.get("gateLayerObserveOnly"),
+                    Some(Value::Bool(true))
+                );
+                let policy = if gate_observe_only {
+                    richer_engine::r#abstract::gate_orchestrator::observe_only_policy()
+                } else {
+                    pt_info
+                        .as_ref()
+                        .map(|p| p.policy.clone())
+                        .unwrap_or(JsVal::Null)
+                };
                 let gl_ctx = GateLayerContext {
                     anchor_ms: Some(now_ts),
                     fire_price_bnb: Some(fire_price_bnb),
@@ -1580,10 +1588,7 @@ impl BacktestRuntime {
                         return Ok(());
                     }
                 };
-                if matches!(
-                    self.init.ws_cfg_raw.get("gateLayerObserveOnly"),
-                    Some(Value::Bool(true))
-                ) {
+                if gate_observe_only {
                     outcome = mark_gate_observe_only(outcome);
                 }
                 // effects: metadata → status failed → FA projection

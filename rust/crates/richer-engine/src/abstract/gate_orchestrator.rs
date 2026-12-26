@@ -200,6 +200,24 @@ pub struct GateLayerOutcome {
     pub meta_update: Option<JsVal>,
 }
 
+/// 门层观察模式激活策略：FP 全部臂（regular + 全部显式激活臂）都算，AF1/作弊/BP 全开，
+/// 让信号页能看到所有因子门在这个场景上的命中情况。
+pub fn observe_only_policy() -> JsVal {
+    let mut seen = std::collections::HashSet::new();
+    let arms: Vec<JsVal> = richer_analysis::factor_checks::arm_codes()
+        .into_iter()
+        .filter(|c| seen.insert(*c))
+        .map(JsVal::str)
+        .collect();
+    JsVal::object_pairs([
+        ("factorCheckArms", JsVal::str("all")),
+        ("factorCheckArmActivate", JsVal::array(arms)),
+        ("actFront", JsVal::str("active")),
+        ("cheatCheck", JsVal::str("active")),
+        ("buyPoint", JsVal::str("full")),
+    ])
+}
+
 /// 门层观察模式：保留统一门层的全部计算结果/门行（gateLayer 原 pass/primary/rows 如实留痕），
 /// 但把决策改为放行、清掉 failed 状态更新与 FA 归因投影，并写入 observeOnly 标记供信号页识别。
 pub fn mark_gate_observe_only(mut outcome: GateLayerOutcome) -> GateLayerOutcome {
