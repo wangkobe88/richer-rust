@@ -2306,13 +2306,21 @@ class ExperimentSignals {
     this._lifecycleSignals = sigs;
     const start = axisStart;
     const end = axisEnd;
-    const segs = rawSegs
-      .map((s) => {
+    // 分类段只在有 tick 的区块观察：相邻段之间的空区块时间（endTime → 下一段 startTime）
+    // 类别状态延续上一段（状态机未观察到切换）。显示区间延展到下一段起点（左闭右开），
+    // 色带与 hover 查段不留时间缝隙——否则落在空区块时间里的信号（如买入点位）会无类别；
+    // 段原始 endTime/endBlock 保留（段表/悬停文案仍按原始段展示）。
+    const sortedRaw = rawSegs.slice().sort((a, b) => a.startTime - b.startTime);
+    const segs = sortedRaw
+      .map((s, i) => {
+        const next = sortedRaw[i + 1];
         const rawEnd = s.endTime == null ? end : s.endTime;
-        return { ...s, rawEnd, displayStart: Math.max(start, s.startTime), displayEnd: Math.min(end, rawEnd) };
+        const coverEnd = next
+          ? (Number.isFinite(next.startTime) && next.startTime > s.startTime ? next.startTime : rawEnd)
+          : Math.max(rawEnd, end);
+        return { ...s, rawEnd, displayStart: Math.max(start, s.startTime), displayEnd: Math.min(end, coverEnd) };
       })
-      .filter(s => Number.isFinite(s.displayStart) && Number.isFinite(s.displayEnd) && s.displayEnd > s.displayStart)
-      .sort((a, b) => a.startTime - b.startTime);
+      .filter(s => Number.isFinite(s.displayStart) && Number.isFinite(s.displayEnd) && s.displayEnd > s.displayStart);
     const rsiInWindow = rsiSeries.filter(p => p.t >= start && p.t <= end);
     if (!segs.length && !rsiInWindow.length) {
       showEmpty('当前展示窗口内没有分类段或 RSI 点位');
