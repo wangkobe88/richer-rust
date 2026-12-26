@@ -606,6 +606,8 @@ pub struct BacktestRuntime {
     lifecycle_pending: Vec<LifecycleSegment>,
     /// 生命周期表达式引用的因子键并集（持仓期逐块推进只物化这些键）。
     lifecycle_needed_keys: Vec<String>,
+    /// 所有策略 id（`do_evaluate_buy_path` 初始化 strategy_executions 用；预计算避免每次分配）。
+    strategy_ids: Vec<String>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -660,6 +662,12 @@ impl BacktestRuntime {
         } else {
             None
         };
+        let strategy_ids: Vec<String> = init
+            .strategy_engine
+            .strategies()
+            .iter()
+            .map(|s| s.id.js_to_string())
+            .collect();
         Ok(Self {
             init,
             exec,
@@ -696,6 +704,7 @@ impl BacktestRuntime {
             lifecycle_run_id: None,
             lifecycle_pending: Vec::new(),
             lifecycle_needed_keys: Vec::new(),
+            strategy_ids,
         })
     }
 
@@ -922,6 +931,20 @@ impl BacktestRuntime {
                 richer_strategy::strategy::point_type::point_type_runtime(),
                 tt,
             ),
+        }
+    }
+
+    /// 复现 `do_evaluate_buy_path` 第 1 步：token 的 strategy_executions 为空时初始化
+    /// （与完整评估路径逐字同序，供被预筛跳过的 fire 保持状态一致）。
+    fn ensure_strategy_executions(&self, state: &mut ReplayState, token_address: &str) {
+        let empty = state
+            .get_pool_token(token_address, Some("bsc"))
+            .map(|t| t.strategy_executions.is_empty())
+            .unwrap_or(false);
+        if empty {
+            state
+                .token_pool
+                .init_strategy_executions(token_address, Some("bsc"), &self.strategy_ids);
         }
     }
 
@@ -1239,24 +1262,7 @@ impl BacktestRuntime {
         state: &mut ReplayState,
     ) -> Result<(), String> {
         // 1. init strategy executions when empty
-        if state
-            .get_pool_token(token_address, Some("bsc"))
-            .map(|t| t.strategy_executions.is_empty())
-            .unwrap_or(false)
-        {
-            let ids: Vec<String> = self
-                .init
-                .strategy_engine
-                .strategies()
-                .iter()
-                .map(|s| s.id.js_to_string())
-                .collect();
-            let clk = CtxClock { clock: &*ctx.clock, site: ClockSite::TokenPoolScanNow };
-            state
-                .token_pool
-                .init_strategy_executions(token_address, Some("bsc"), &ids);
-            let _ = clk;
-        }
+        self.ensure_strategy_executions(state, token_address);
         // 2. exclude ids
         let mut excl: Vec<String> = Vec::new();
         if self.init.signal_gate_real {
@@ -3730,8 +3736,57 @@ impl LoopRuntime for BacktestRuntime {
                         KnownKeys::Set(key_set),
                     );
                     if !possible {
-                        self.buy_skipped_cheap += 1;
-                        return;
+                        if cheap_token_type.is_some() {
+                            // 无 tokenType 的旧预筛是否本会放行？只有旧预筛会放行时，
+                            // 原路径才会做完整触发构建并进入 evaluate_buy_path；
+                            // 这里必须复现那些对外部状态可见的副作用，否则后续
+                            // 因子值（market snapshot 分钟桶 memo 等）会漂移。
+                            let old_fr = adapter_for_frame(&cf);
+                            let old_key_set_owned;
+                            let old_key_set: &FactorKeySet =
+                                match self.cheap_key_set.as_ref() {
+                                    Some(s) => s,
+                                    None => {
+                                        old_key_set_owned = FactorKeySet::from_strings(
+                                            cheap.iter().cloned(),
+                                        );
+                                        &old_key_set_owned
+                                    }
+                                };
+                            let old_possible = self.init.strategy_engine.may_trigger(
+                                &old_fr,
+                                fire_ts,
+                                Some(&token_js),
+                                Some("buy"),
+                                opts.as_ref(),
+                                KnownKeys::Set(old_key_set),
+                            );
+                            if old_possible {
+                                let trigger_keys = self
+                                    .init
+                                    .buy_trigger_keys
+                                    .as_deref()
+                                    .unwrap_or(&[]);
+                                let can_skip = ctx.fa.replicate_skipped_trigger_build(
+                                    token_address,
+                                    fire_ts,
+                                    trigger_keys,
+                                );
+                                if can_skip {
+                                    self.ensure_strategy_executions(state, token_address);
+                                    ctx.fa.clear_buy_fire(token_address);
+                                    self.buy_skipped_cheap += 1;
+                                    return;
+                                }
+                                // 形状不满足快路径（有持仓/非快键/cheat 锚）：落入原完整构建
+                            } else {
+                                self.buy_skipped_cheap += 1;
+                                return;
+                            }
+                        } else {
+                            self.buy_skipped_cheap += 1;
+                            return;
+                        }
                     }
                 }
             }

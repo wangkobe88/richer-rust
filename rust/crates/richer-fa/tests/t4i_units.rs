@@ -1235,6 +1235,7 @@ fn t4i_sparse_activity_and_chg_subset_match_full() {
         json!({"ts": now + 1_000.0, "w": "0xa1", "buy": true, "bnb": 0.6, "bn": 10, "li": 1}),
     ];
     let rel = vec![
+        json!({"ts": T0 + 20_000.0, "price": 2.5e-9, "blk": 0}),
         json!({"ts": T0 + 60_000.0, "price": 2e-9, "blk": 1}),
         json!({"ts": T0 + 70_000.0, "price": 1e-9, "blk": 2}),
         json!({"ts": T0 + 65_000.0, "price": 3e-9, "blk": 3}),
@@ -1248,6 +1249,8 @@ fn t4i_sparse_activity_and_chg_subset_match_full() {
         "tradesPerSecSinceLaunch", "actTotalBnb30s", "chg5Pct", "max10sDropPct",
         "actTotalBnb", "actTotalBnb15s", "actTotalBnb60s", "actTotalBnb90s",
         "actTotalBnb300s", "actTotalBnb60Ex15", "buyTickBnb", "chg10Pct", "chg30Pct",
+        "actTrades", "actTradesPerSec", "actTradesPerSec30s", "actAvgTradeBnb",
+        "priceMa60SlopePct",
     ];
     let req: Vec<String> = keys.iter().map(|k| (*k).to_string()).collect();
     let sub = fa

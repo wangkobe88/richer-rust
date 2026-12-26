@@ -856,6 +856,51 @@ fn t4g_post_peak_accumulators_and_pure() {
 }
 
 #[test]
+fn t4g_replicate_skipped_trigger_build_reproduces_market_memo_side_effect() {
+    let cfg = FaConfig {
+        factor_params: FactorParams { market_min_cohort: 1.0, ..Default::default() },
+        ..Default::default()
+    };
+    let shared = Arc::new(Mutex::new(SharedFaState::default()));
+    FactorAggregator::set_market_feed_enabled(&shared, true);
+    let mut fa = FactorAggregator::new_simple(cfg, Arc::clone(&shared));
+    register_at(&mut fa, "a", TM - 1000.0, 1e9);
+    for t in [
+        mk_tick("a", "buy", Some("Wa"), 1e-8, 0.3, 10.0, Some(10), TM + 1000.0, Some(1)),
+        mk_tick("a", "buy", Some("Wb"), 1.2e-8, 0.5, 10.0, Some(11), TM + 2000.0, Some(1)),
+    ] {
+        fa.process_tick(&t, ProcessOptions { emit_factors: false, defer_wallet: false }).unwrap();
+    }
+    // 非快键 → 不可跳过
+    assert!(!fa.replicate_skipped_trigger_build(
+        "a",
+        TM + 5000.0,
+        &["notAFastFactorKey".to_string()]
+    ));
+    // 快键（不含 market 键）→ 可跳过但不触碰 snapshot
+    assert!(fa.replicate_skipped_trigger_build(
+        "a",
+        TM + 5000.0,
+        &["currentVsLaunchPct".to_string()]
+    ));
+    // 含 market 键 → 在 TM+5000 冻结分钟桶 memo（等价于真实触发构建触发的副作用）
+    assert!(fa.replicate_skipped_trigger_build(
+        "a",
+        TM + 5000.0,
+        &["marketTotalBnb10m".to_string()]
+    ));
+    // 同分钟后续新 tick 不再改变快照（证明 memo 已在 TM+5000 写入）
+    let extra = mk_tick("a", "buy", Some("Wc"), 1e-8, 9.0, 10.0, Some(12), TM + 6000.0, Some(1));
+    fa.process_tick(&extra, ProcessOptions { emit_factors: false, defer_wallet: false }).unwrap();
+    let snap = fa.compute_market_snapshot(TM + 7000.0).expect("snap");
+    assert_eq!(snap.trade_count, 2.0);
+    close(snap.flow_buy_bnb, 0.8);
+    // 下个分钟桶恢复刷新
+    let next = fa.compute_market_snapshot(TM + MIN + 1000.0).unwrap();
+    assert_eq!(next.trade_count, 3.0);
+}
+
+#[test]
 fn t4g_market_regime_core_and_defer_memo() {
     let cfg = FaConfig {
         factor_params: FactorParams { market_min_cohort: 1.0, ..Default::default() },

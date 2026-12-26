@@ -442,6 +442,61 @@ impl FactorAggregator {
         }
     }
 
+    /// 复现一次「本会执行的 `build_trigger_factor_map`」对外部共享状态的全部
+    /// 副作用，以便调用方跳过完整构建而不改变后续因子取值。当前已知副作用：
+    /// - `market::get_market_snapshot` 的分钟桶 memo（首次调用写入）；
+    /// - `cheat_gate_price_anchor` 的 min_vs_launch 更新（锚点存在时）。
+    /// 返回 `true` 表示副作用已复现、可安全跳过；`false` 表示形状不满足快路径
+    /// （有持仓 / 键非快键 / 存在 cheat 锚点），调用方必须执行真实构建。
+    pub fn replicate_skipped_trigger_build(
+        &mut self,
+        token: &str,
+        now_ms: TimeMs,
+        needed_keys: &[String],
+    ) -> bool {
+        if !self.states.contains_key(token) {
+            return true; // build_trigger_factor_map 对未知 state 直接返回 None
+        }
+        let mut key_set = crate::keys::FastKeySet::with_capacity(needed_keys.len());
+        let mut can_subset = true;
+        for k in needed_keys {
+            if !key_set.insert_if_fast(k.as_str()) {
+                can_subset = false;
+            }
+        }
+        let no_positions = self
+            .states
+            .get(token)
+            .map(|s| s.position_count() == 0)
+            .unwrap_or(false);
+        if !(no_positions && can_subset) {
+            return false;
+        }
+        let token_addr = self
+            .states
+            .get(token)
+            .map(|s| s.token_address.clone())
+            .unwrap_or_default();
+        let need_market = crate::market::MARKET_SNAPSHOT_FACTOR_KEYS
+            .iter()
+            .any(|k| key_set.contains_key(k));
+        let shared_guard = crate::lock_shared(&self.shared);
+        let has_cheat_anchor = shared_guard
+            .cheat_gate_price_anchor
+            .as_ref()
+            .map_or(false, |m| m.contains_key(&token_addr));
+        if has_cheat_anchor {
+            // 锚点更新逻辑依赖 launch anchor 计算；交给调用方做真实构建。
+            return false;
+        }
+        drop(shared_guard);
+        if need_market {
+            let mut shared_guard = crate::lock_shared(&self.shared);
+            let _ = crate::market::get_market_snapshot(&mut shared_guard, now_ms, &self.fp);
+        }
+        true
+    }
+
     /// 生命周期分类专用：只物化 `needed_keys` 引用的因子子集（当前块因子，无前视；
     /// 不走 preFilter 跳过计数、不影响 should_skip_tick_build 语义）。
     pub fn build_lifecycle_factor_map(

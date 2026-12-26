@@ -293,6 +293,69 @@ pub(crate) fn chg_of_windows_raw(arr: &[Value], wins: &[f64]) -> Vec<Option<f64>
     out
 }
 
+/// 直接从原始 `_relPriceTrend` 一次扫描计算 chg 窗口与 priceMa60SlopePct
+/// （不物化 pairs Vec，语义与 `parse_rel_cache + chg_of_window_pairs +
+/// price_ma_slope_of_pairs` 逐位一致：prev 取「最后一个 ts<=cutoff」的 price，
+/// 无命中回落首元素 price；MA 窗口按末元素 ts 锚定）。
+pub(crate) fn chg_windows_and_ma60_raw(
+    arr: &[Value],
+    wins: &[f64],
+    need_ma60: bool,
+) -> (Vec<Option<f64>>, Option<f64>) {
+    let mut out = vec![None; wins.len()];
+    if arr.is_empty() {
+        return (out, None);
+    }
+    let (last_ts, last_price) = rel_ts_price_of(&arr[arr.len() - 1]);
+    if !(last_price > 0.0) {
+        return (out, None);
+    }
+    let cutoffs: Vec<f64> = wins.iter().map(|w| last_ts - w * 1000.0).collect();
+    let mut prevs = vec![0.0f64; wins.len()];
+    let mut filled = vec![false; wins.len()];
+    let mut sum_now = 0.0f64;
+    let mut n_now = 0i64;
+    let mut sum_prev = 0.0f64;
+    let mut n_prev = 0i64;
+    let t = last_ts;
+    for v in arr {
+        let (ts, price) = rel_ts_price_of(v);
+        for j in 0..wins.len() {
+            if ts <= cutoffs[j] {
+                prevs[j] = price;
+                filled[j] = true;
+            }
+        }
+        if ts > t - 60000.0 {
+            sum_now += price;
+            n_now += 1;
+        }
+        if ts > t - 120000.0 && ts <= t - 60000.0 {
+            sum_prev += price;
+            n_prev += 1;
+        }
+    }
+    let first_price = rel_ts_price_of(&arr[0]).1;
+    for j in 0..wins.len() {
+        let prev = if filled[j] { prevs[j] } else { first_price };
+        if prev > 0.0 {
+            out[j] = Some(round_fixed((last_price / prev - 1.0) * 100.0, 2));
+        }
+    }
+    let ma = if need_ma60 && n_now > 0 && n_prev > 0 {
+        let ma_now = sum_now / (n_now as f64);
+        let ma_prev = sum_prev / (n_prev as f64);
+        if ma_prev > 0.0 {
+            Some(round_fixed((ma_now / ma_prev - 1.0) * 100.0, 2))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    (out, ma)
+}
+
 /// `_chgOfWindow(arr, winSec)` (JS L362–374).
 pub fn chg_of_window(arr: &[Value], win_sec: f64) -> Option<f64> {
     let pairs = extract_rel_pairs(arr);
@@ -582,5 +645,63 @@ pub fn crash_rise_factors(
         crash_speed_pct_per_sec: crash_speed,
         rise_pct_5m,
         rise_vel_5m,
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn raw_fast_path_matches_pairs_reference() {
+        let mut cases: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!({"ts": 1000.0, "price": 2.0})],
+            vec![json!({"ts": 1000.0, "price": 2.0}), json!({"ts": 2000.0, "price": 0.0})],
+            // out-of-order ts, zero/negative prices, missing price
+            vec![
+                json!({"ts": 50000.0, "price": 1.0}),
+                json!({"ts": 15000.0, "price": 2.0}),
+                json!({"ts": 30000.0, "price": -1.0}),
+                json!({"ts": 70000.0, "price": 3.0}),
+                json!({"ts": 90000.0, "price": 4.0}),
+            ],
+            vec![
+                json!({"ts": 0.0, "price": 1.0}),
+                json!({"ts": 60000.0, "price": 2.0}),
+                json!({"ts": 60001.0, "price": 3.0}),
+                json!({"ts": 120000.0, "price": 4.0}),
+                json!({"ts": 180000.0, "price": 5.0}),
+            ],
+        ];
+        // synthetic pseudo-random sequences (sorted + slightly jittered)
+        let mut seed: u64 = 0x12345678;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ((seed >> 33) as f64) / ((1u64 << 31) as f64)
+        };
+        for _ in 0..20 {
+            let n = 1 + (next() * 30.0) as usize;
+            let mut arr = Vec::new();
+            let mut ts = 1_000_000.0;
+            for _ in 0..n {
+                ts += next() * 20000.0;
+                let price = if next() < 0.1 { 0.0 } else { 0.5 + next() * 5.0 };
+                arr.push(json!({"ts": ts, "price": price}));
+            }
+            cases.push(arr);
+        }
+        let wins = [5.0f64, 10.0, 30.0];
+        for arr in cases {
+            let cache = parse_rel_cache(&arr, false);
+            let (vals, ma) = chg_windows_and_ma60_raw(&arr, &wins, true);
+            for (j, w) in wins.iter().enumerate() {
+                let expect = chg_of_window_pairs(&cache.pairs, *w);
+                assert_eq!(vals[j], expect, "chg win={w} arr={arr:?}");
+            }
+            assert_eq!(ma, price_ma_slope_of_pairs(&cache.pairs), "ma arr={arr:?}");
+        }
     }
 }

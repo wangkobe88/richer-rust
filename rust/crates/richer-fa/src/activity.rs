@@ -156,22 +156,20 @@ pub(crate) struct ActEv<'a> {
 }
 
 /// Keys whose computation reads event wallets (activity distinct sets + split).
+/// 纯计数键（actTrades/actAvgTradeBnb/actTradesPerSec/actTradesPerSec30s）
+/// 不需要钱包集合：不在此列表里（避免每 tick 白建三个 HashSet 与解析 w 字段）。
 pub(crate) fn activity_needs_wallet<S: crate::keys::KeyLookup>(
     needed: Option<&S>,
 ) -> bool {
     match needed {
         None => true,
         Some(set) => [
-            "actTrades",
             "actTraders",
             "actBuyers",
             "actSellers",
             "actNewTraders",
             "actTradersPerBnb",
             "actNewTradersRatio",
-            "actAvgTradeBnb",
-            "actTradesPerSec",
-            "actTradesPerSec30s",
             "splitBuyBnb90",
             "splitBuyWallets90",
             "splitBuySharePct90",
@@ -275,6 +273,15 @@ pub(crate) const PURE_TOTAL_ACTIVITY_KEYS: [&str; 8] = [
     "actTotalBnb300s",
     "actTotalBnb60Ex15",
     "actTotalBnb90Ex60",
+];
+
+/// 纯计数类活动键（只需事件 ts 计数，不需要钱包集合/HashSet）：与 PURE 合计键
+/// 一并可走 `activity_sparse_raw` 单遍原始扫描路径（生命周期分类热点）。
+pub(crate) const SPARSE_TRADE_COUNT_KEYS: [&str; 4] = [
+    "actTrades",
+    "actTradesPerSec",
+    "actAvgTradeBnb",
+    "actTradesPerSec30s",
 ];
 
 /// Direct `buyTickBnb` computation without materializing the parsed event ring.
@@ -386,8 +393,15 @@ pub(crate) fn activity_sparse_raw(
     let need_pure = needed
         .iter()
         .any(|k| PURE_TOTAL_ACTIVITY_KEYS.contains(k));
-    let need_bnb = need_pure;
-    let need_buy = need_cutoff;
+    let need_avg = needed.iter().any(|k| *k == "actAvgTradeBnb");
+    let need_trades = needed
+        .iter()
+        .any(|k| matches!(*k, "actTrades" | "actTradesPerSec" | "actAvgTradeBnb"));
+    let need_trades30 = needed.iter().any(|k| *k == "actTradesPerSec30s");
+    let need_bnb = need_pure || need_avg;
+    let need_buy = need_cutoff || need_avg;
+    let mut trades = 0i64;
+    let mut t30_trades = 0i64;
     let cutoff = now - fp.activity_win_ms;
     let w15 = now - 15000.0;
     let w30 = now - 30000.0;
@@ -441,6 +455,9 @@ pub(crate) fn activity_sparse_raw(
                     t60 += e_bnb;
                     if e_ts >= w30 {
                         t30 += e_bnb;
+                        if need_trades30 {
+                            t30_trades += 1;
+                        }
                         if e_ts >= w15 {
                             t15 += e_bnb;
                         }
@@ -448,11 +465,16 @@ pub(crate) fn activity_sparse_raw(
                 }
             }
         }
-        if need_cutoff && e_ts >= cutoff {
-            if e_buy {
-                buy_bnb += e_bnb;
-            } else {
-                sell_bnb += e_bnb;
+        if e_ts >= cutoff {
+            if need_trades {
+                trades += 1;
+            }
+            if need_buy {
+                if e_buy {
+                    buy_bnb += e_bnb;
+                } else {
+                    sell_bnb += e_bnb;
+                }
             }
         }
         if need_buy_tick {
@@ -477,6 +499,28 @@ pub(crate) fn activity_sparse_raw(
             "actTotalBnb300s" => out.act_total_bnb300s = t300,
             "actTotalBnb60Ex15" => out.act_total_bnb60_ex15 = t60 - t15,
             "actTotalBnb90Ex60" => out.act_total_bnb90_ex60 = t90 - t60,
+            "actTrades" => out.act_trades = trades,
+            "actAvgTradeBnb" => {
+                out.act_avg_trade_bnb = if trades > 0 {
+                    Some(crate::util::round_fixed(total10 / trades as f64, 4))
+                } else {
+                    None
+                }
+            }
+            "actTradesPerSec" => {
+                out.act_trades_per_sec = if fp.activity_win_ms > 0.0 {
+                    crate::util::round_fixed(
+                        trades as f64 * 1000.0 / fp.activity_win_ms,
+                        4,
+                    )
+                } else {
+                    0.0
+                }
+            }
+            "actTradesPerSec30s" => {
+                out.act_trades_per_sec30s =
+                    crate::util::round_fixed(t30_trades as f64 * 1000.0 / 30000.0, 4)
+            }
             _ => {}
         }
     }
@@ -555,6 +599,24 @@ pub(crate) fn activity_factors_view<S: crate::keys::KeyLookup>(
         Some(set) => ["splitBuyBnb90", "splitBuyWallets90", "splitBuySharePct90"]
             .iter()
             .any(|k| set.has_key(k)),
+    };
+    // 钱包集合只在真正需要 distinct 计数（traders/buyers/sellers/new/split）
+    // 时构建；只要 10s 计数（actTrades/actTradesPerSec/actAvgTradeBnb）时不建。
+    let need_wallet_sets = match needed {
+        None => true,
+        Some(set) => [
+            "actTraders",
+            "actBuyers",
+            "actSellers",
+            "actNewTraders",
+            "actTradersPerBnb",
+            "actNewTradersRatio",
+            "splitBuyBnb90",
+            "splitBuyWallets90",
+            "splitBuySharePct90",
+        ]
+        .iter()
+        .any(|k| set.has_key(k)),
     };
 
     let mut buy_bnb = 0.0f64;
@@ -662,6 +724,9 @@ pub(crate) fn activity_factors_view<S: crate::keys::KeyLookup>(
             continue;
         }
         trades += 1;
+        if !need_wallet_sets {
+            continue;
+        }
         let raw_w = &e.w;
         if raw_w.is_null() {
             continue;

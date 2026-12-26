@@ -903,8 +903,8 @@ pub(crate) fn build_subset_factor_map_inner(
     let need_wf = need_any(&T4C_WINDOW_FLOOR_FACTOR_KEYS);
     let need_tcog = need_any(&T4C_TREND_COG_FACTOR_KEYS);
     let need_rel_pairs = need("chg5Pct") || need("chg10Pct") || need("chg30Pct") || need("priceMa60SlopePct");
-    let need_chg_only = need_rel_pairs && !need_wf && !need_tcog && !need("priceMa60SlopePct");
-    let rel_cache = if need_wf || need_tcog || (need_rel_pairs && !need_chg_only) {
+    let fast_rel_raw = need_rel_pairs && !need_wf && !need_tcog;
+    let rel_cache = if need_wf || need_tcog {
         crate::momentum::parse_rel_cache(&state._rel_price_trend, false)
     } else {
         crate::momentum::RelCache { pairs: Vec::new(), blks: Vec::new() }
@@ -988,14 +988,14 @@ pub(crate) fn build_subset_factor_map_inner(
     }
 
     // ── momentum / trend cognition / traded block windows ──
-    let rel_pairs: &[(f64, f64)] = if need_rel_pairs && !need_chg_only {
-        &rel_cache.pairs
-    } else {
-        &[]
-    };
-    if need_chg_only {
+    if fast_rel_raw {
+        // 只需 chg / priceMa60SlopePct 时不物化 pairs Vec：原始数组一次扫描算齐。
         let wins = [5.0f64, 10.0, 30.0];
-        let vals = crate::momentum::chg_of_windows_raw(&state._rel_price_trend, &wins);
+        let (vals, ma60) = crate::momentum::chg_windows_and_ma60_raw(
+            &state._rel_price_trend,
+            &wins,
+            need("priceMa60SlopePct"),
+        );
         if need("chg5Pct") {
             factors.fields.insert("chg5Pct".into(), opt_num(vals[0]));
         }
@@ -1005,7 +1005,11 @@ pub(crate) fn build_subset_factor_map_inner(
         if need("chg30Pct") {
             factors.fields.insert("chg30Pct".into(), opt_num(vals[2]));
         }
-    } else {
+        if need("priceMa60SlopePct") {
+            factors.fields.insert("priceMa60SlopePct".into(), opt_num(ma60));
+        }
+    } else if need_rel_pairs {
+        let rel_pairs: &[(f64, f64)] = &rel_cache.pairs;
         if need("chg5Pct") {
             factors.fields.insert(
                 "chg5Pct".into(),
@@ -1024,12 +1028,12 @@ pub(crate) fn build_subset_factor_map_inner(
                 opt_num(crate::momentum::chg_of_window_pairs(rel_pairs, 30.0)),
             );
         }
-    }
-    if need("priceMa60SlopePct") {
-        factors.fields.insert(
-            "priceMa60SlopePct".into(),
-            opt_num(crate::momentum::price_ma_slope_of_pairs(rel_pairs)),
-        );
+        if need("priceMa60SlopePct") {
+            factors.fields.insert(
+                "priceMa60SlopePct".into(),
+                opt_num(crate::momentum::price_ma_slope_of_pairs(rel_pairs)),
+            );
+        }
     }
     if need("minMaxBlockSpan") {
         let v = block_rise_leg_factors(state).min_max_block_span;
@@ -1109,6 +1113,7 @@ pub(crate) fn build_subset_factor_map_inner(
             && act_keys.iter().all(|k| {
                 *k == "buyTickBnb"
                     || crate::activity::PURE_TOTAL_ACTIVITY_KEYS.contains(k)
+                    || crate::activity::SPARSE_TRADE_COUNT_KEYS.contains(k)
             })
         {
             let a = crate::activity::activity_sparse_raw(state, now_ms, fp, &act_keys);

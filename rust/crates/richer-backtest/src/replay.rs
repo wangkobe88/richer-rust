@@ -145,6 +145,16 @@ pub trait LoopFa {
     fn set_pre_filter(&mut self, ranges: Option<Vec<FaAgeRange>>);
     fn set_burst_crew_ring_enabled(&mut self, on: bool);
     fn get_factor_keys(&mut self, now_ms: f64) -> Vec<String>;
+    /// 复现被跳过的完整触发因子构建对共享状态的副作用（market snapshot memo 等）。
+    /// 默认 false：未实现该 seam 的测试实现一律不跳过、走原完整构建。
+    fn replicate_skipped_trigger_build(
+        &mut self,
+        _token: &str,
+        _now_ms: f64,
+        _needed_keys: &[String],
+    ) -> bool {
+        false
+    }
     // ── T5/T6 FA mutation seams (defaults neutral for scripted T4 fakes) ──
     fn mark_buy_fire(&mut self, _token: &str, _fire_price_bnb: f64) {}
     fn clear_buy_fire(&mut self, _token: &str) {}
@@ -371,6 +381,15 @@ impl LoopFa for RichFa {
 
     fn should_skip_tick_build(&mut self, token: &str, now_ms: f64) -> bool {
         self.inner.should_skip_tick_build(token, now_ms)
+    }
+    fn replicate_skipped_trigger_build(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: &[String],
+    ) -> bool {
+        self.inner
+            .replicate_skipped_trigger_build(token, now_ms, needed_keys)
     }
 
     fn get_state(&self, token: &str) -> Option<FaStateView> {
