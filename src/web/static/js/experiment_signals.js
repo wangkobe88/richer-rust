@@ -4775,6 +4775,12 @@ class ExperimentSignals {
 
     // 从 metadata 中获取策略信息
     const metadata = signal.metadata || {};
+    // 旧信号（修复前落库）trendFactors 未带 tokenType：用信号时刻的 tokenLifecycle 回填展示值
+    if (metadata.tokenLifecycle && typeof metadata.tokenLifecycle === 'object'
+        && metadata.trendFactors && typeof metadata.trendFactors === 'object'
+        && metadata.trendFactors.tokenType == null && metadata.tokenLifecycle.tokenType != null) {
+      metadata.trendFactors.tokenType = metadata.tokenLifecycle.tokenType;
+    }
     const strategyName = metadata.strategyName || signal.strategyName || signal.reason || '策略信号';
     const strategyId = metadata.strategyId || signal.strategyId || null;
     const executionReason = signal.execution_reason || metadata.execution_reason || metadata.tradeResult?.reason || '';
@@ -4942,6 +4948,31 @@ class ExperimentSignals {
           </div>
         </div>
       `;
+    }
+
+    // 🏷 代币分类（生命周期类别）卡：纯条件包（无 pointType 模块）也展示信号时刻的 tokenLifecycle；
+    // 旧信号无 trendFactors.tokenType 快照时上面已用元数据回填展示值。
+    let tokenLifecycleHtml = '';
+    {
+      const lc = metadata.tokenLifecycle;
+      if (lc && typeof lc === 'object' && (lc.tokenType || lc.label)) {
+        const lcLabel = lc.label || lc.tokenType || '—';
+        const lcType = lc.tokenType || '—';
+        const lcFamily = lc.family || '—';
+        const lcRule = lc.rule || '—';
+        const lcSince = lc.sinceBlock != null ? lc.sinceBlock : '—';
+        const lcDwell = lc.dwellBlocks != null ? lc.dwellBlocks : '—';
+        const lcVersion = lc.version || '—';
+        tokenLifecycleHtml = `
+        <div class="mt-2 p-3 bg-sky-50 rounded-lg border border-sky-200">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-sky-900 font-semibold text-sm">🏷️ 代币分类（生命周期类别）</span>
+            <span class="text-xs px-2 py-0.5 bg-sky-200 text-sky-900 rounded-full">${this._escapeHtml(String(lcLabel))}（${this._escapeHtml(String(lcType))}）</span>
+          </div>
+          <div class="text-xs text-sky-800">family=${this._escapeHtml(String(lcFamily))} · 规则 ${this._escapeHtml(String(lcRule))} · 自区块 ${this._escapeHtml(String(lcSince))} · 驻留 ${this._escapeHtml(String(lcDwell))} 块 · 分类版本 ${this._escapeHtml(String(lcVersion))}</div>
+        </div>
+      `;
+      }
     }
 
     // 观察信号信息块（2026-10-23 ₿DOG 案）：触发原因/市值/序号 + 手工买入入口
@@ -6250,6 +6281,8 @@ class ExperimentSignals {
       ${blockedInfoHtml}
 
       ${strategyInfoHtml}
+
+      ${tokenLifecycleHtml}
 
       ${observationInfoHtml}
 

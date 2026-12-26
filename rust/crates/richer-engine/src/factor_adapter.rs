@@ -102,6 +102,30 @@ pub fn inject_rsi_into_jsval(
     JsVal::Object(std::sync::Arc::new(entries))
 }
 
+/// 给因子 JsVal 对象同时附加 RSI 合成因子与 `tokenType`（信号 metadata/条件共用）。
+pub fn inject_synthetic_into_jsval(
+    factors: &richer_strategy::strategy::value::JsVal,
+    token_type: Option<&str>,
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> richer_strategy::strategy::value::JsVal {
+    use richer_strategy::strategy::value::JsVal;
+    let with_rsi = inject_rsi_into_jsval(factors, snapshot);
+    let Some(tt) = token_type else {
+        return with_rsi;
+    };
+    let JsVal::Object(arc) = &with_rsi else {
+        return with_rsi;
+    };
+    let mut entries = arc.as_ref().clone();
+    let val = JsVal::String(tt.to_string());
+    if let Some(pos) = entries.iter().position(|(key, _)| key == "tokenType") {
+        entries[pos].1 = val;
+    } else {
+        entries.push(("tokenType".to_string(), val));
+    }
+    JsVal::Object(std::sync::Arc::new(entries))
+}
+
 /// Counter proving "exactly one conversion per evaluation frame".
 ///
 /// `begin_frame` starts a frame; `adapter_for_frame_counted` records one

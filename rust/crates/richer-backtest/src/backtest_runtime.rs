@@ -1393,7 +1393,12 @@ impl BacktestRuntime {
             && !self.init.write_normal_signals;
 
         // 12. signal construction / insert
-        let factors_val = factor_map_to_jsval(factors_ref);
+        // 合成因子（tokenType + RSI 系列）进入信号因子快照/trendFactors，信号卡才能展示实际分类与 RSI 值
+        let factors_val = richer_engine::factor_adapter::inject_synthetic_into_jsval(
+            &factor_map_to_jsval(factors_ref),
+            lifecycle_token_type.as_deref(),
+            rsi_snapshot.as_ref(),
+        );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let mut metadata = Map::new();
         metadata.insert("price".into(), Value::from(latest_price));
@@ -3003,7 +3008,18 @@ impl BacktestRuntime {
         let (sell_pct, card_trade) =
             sell_card_sizing(self.cards_enabled, cards_val.as_ref(), token_cards);
 
-        let factors_val = factor_map_to_jsval(factors);
+        let rsi_snapshot = ctx.fa.rsi_factors(&addr);
+        let lifecycle_meta = self.token_lifecycle_meta(&addr);
+        let token_type = lifecycle_meta
+            .as_ref()
+            .and_then(|m| m.get("tokenType"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let factors_val = richer_engine::factor_adapter::inject_synthetic_into_jsval(
+            &factor_map_to_jsval(factors),
+            token_type.as_deref(),
+            rsi_snapshot.as_ref(),
+        );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let strategy_js = JsVal::from_json_value(strategy_val);
         let mut metadata = Map::new();
@@ -3023,6 +3039,9 @@ impl BacktestRuntime {
             hold_duration.map(Value::from).unwrap_or(Value::Null),
         );
         metadata.insert("trendFactors".into(), trend_factors);
+        if let Some(lc) = &lifecycle_meta {
+            metadata.insert("tokenLifecycle".into(), lc.clone());
+        }
         if is_stall_sell_leg(Some(&strategy_js)) {
             if let Some(sc) = stall_trigger_context(Some(&factors_val), Some(&strategy_js)) {
                 metadata.insert("stallClose".into(), jsval_to_json(&sc));
@@ -4345,13 +4364,28 @@ impl LoopRuntime for BacktestRuntime {
         metadata.insert("reason".into(), Value::String("回放结束强平".into()));
         metadata.insert("strategyId".into(), Value::String("force_sell".into()));
         metadata.insert("strategyName".into(), Value::String("回放结束强平".into()));
-        let factors_val = request
+        let base_factors_val = request
             .factors
             .as_ref()
             .map(|f| factor_map_to_jsval(f))
             .unwrap_or(JsVal::Object(Arc::new(Vec::new())));
+        let rsi_snapshot = ctx.fa.rsi_factors(&addr);
+        let lifecycle_meta = self.token_lifecycle_meta(&addr);
+        let token_type = lifecycle_meta
+            .as_ref()
+            .and_then(|m| m.get("tokenType"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let factors_val = richer_engine::factor_adapter::inject_synthetic_into_jsval(
+            &base_factors_val,
+            token_type.as_deref(),
+            rsi_snapshot.as_ref(),
+        );
         let trend = build_factor_values_for_time_series(&factors_val);
         metadata.insert("trendFactors".into(), trend);
+        if let Some(lc) = &lifecycle_meta {
+            metadata.insert("tokenLifecycle".into(), lc.clone());
+        }
         let symbol = if request.symbol.is_empty() {
             addr.clone()
         } else {

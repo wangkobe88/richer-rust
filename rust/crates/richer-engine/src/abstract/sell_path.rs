@@ -913,7 +913,15 @@ impl AbstractEngine {
         let map = self.ports.fa.build_factor_map(token_address, now_ms)?;
         let base = factor_map_to_jsval(&map);
         let rsi = self.ports.fa.rsi_factors(token_address);
-        Some(crate::factor_adapter::inject_rsi_into_jsval(&base, rsi.as_ref()))
+        let token_type = self
+            .token_lifecycle_tracker
+            .get(token_address)
+            .map(|st| st.token_type.clone());
+        Some(crate::factor_adapter::inject_synthetic_into_jsval(
+            &base,
+            token_type.as_deref(),
+            rsi.as_ref(),
+        ))
     }
 
     /// External trailing exit emit helper (§6.8).

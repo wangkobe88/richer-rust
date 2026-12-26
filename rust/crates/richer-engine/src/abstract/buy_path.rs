@@ -551,19 +551,23 @@ impl AbstractEngine {
         self.metrics.last_factors_updated_at = Some(now);
         self.metrics.factors_updated_count += 1;
 
-        // RSI 合成因子注入（固定块 RSI / 动态生命周期 RSI / 量能 / 背离）：
-        // 与 tokenType 同款，不写回 FA 490 因子表，评估前在这里统一附加。
-        let rsi_snapshot = self.ports.fa.rsi_factors(token_address);
-        let rsi_factors_owned = crate::factor_adapter::inject_rsi_into_jsval(
-            factors,
-            rsi_snapshot.as_ref(),
-        );
-        let factors = &rsi_factors_owned;
-
         // 2b. 代币生命周期分类：每个新区块推进一次（同块/迟到旧块由 tracker 保持）
         if self.token_lifecycle_config.is_some() {
             self.observe_token_lifecycle_for_tick(token_address, tick, factors);
         }
+
+        // RSI/tokenType 合成因子注入（不写回 FA 490 因子表，评估/信号 metadata 共用）
+        let rsi_snapshot = self.ports.fa.rsi_factors(token_address);
+        let token_type = self
+            .token_lifecycle_tracker
+            .get(token_address)
+            .map(|st| st.token_type.clone());
+        let rsi_factors_owned = crate::factor_adapter::inject_synthetic_into_jsval(
+            factors,
+            token_type.as_deref(),
+            rsi_snapshot.as_ref(),
+        );
+        let factors = &rsi_factors_owned;
 
         // 3. token pool lookup
         let token = match self.get_token(token_address).cloned() {
@@ -1213,6 +1217,9 @@ impl AbstractEngine {
                 for (k, v) in f {
                     meta.insert(k.clone(), v.clone());
                 }
+            }
+            if let Some(lc) = self.token_lifecycle_meta(token_address) {
+                meta.insert("tokenLifecycle".into(), lc);
             }
             let signal_row = TradeSignal::new_basic(
                 self.ports.ids.uuid_v4(),
