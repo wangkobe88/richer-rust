@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "第一版 RSI 点位策略（代币类型 + 点位指标；过滤/因子门全关）：买入=持续下跌后的缩量企稳/RSI 底背离 + 下跌后小反弹（RSI 回升）；卖出=持续上涨后的缩量滞涨/反转（无止损）",
+  "description": "第一版 RSI 点位策略（代币类型 + 点位指标；过滤/因子门全关）：买入必须属于已分类可交易类别（强/后段/普通/早段做市、弱形态做市、热门；排除高热/弱庄/冷门/未分类 other）；买点=持续下跌后的缩量企稳/RSI 底背离 + 下跌后小反弹；卖出=持续上涨后的缩量滞涨/反转（无止损）",
   "version": 1,
   "definition": {
     "modules": {},
@@ -9,7 +9,7 @@
       {
         "action": "buy",
         "priority": 20,
-        "condition": "tokenType IS NOT NULL AND tokenType != \"hot\" AND tokenType != \"weak_zhuang\" AND tokenType != \"cold\" AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))",
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": null,
@@ -19,7 +19,7 @@
       {
         "action": "buy",
         "priority": 21,
-        "condition": "tokenType IS NOT NULL AND tokenType != \"hot\" AND tokenType != \"weak_zhuang\" AND tokenType != \"cold\" AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": null,
