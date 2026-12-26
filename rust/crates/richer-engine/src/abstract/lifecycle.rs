@@ -2753,6 +2753,18 @@ impl AbstractEngine {
         self.token_lifecycle_tracker.metadata_for(token)
     }
 
+    /// 给因子结果附上当前 token 的生命周期 `tokenType`（买入腿条件可引用）。
+    pub fn with_lifecycle_token_type(
+        &self,
+        token: &str,
+        fr: FactorResults,
+    ) -> FactorResults {
+        match self.token_lifecycle_tracker.get(token) {
+            Some(st) => fr.with_token_type(&st.token_type),
+            None => fr,
+        }
+    }
+
     /// 只记录最新 tick 的 (区块,时刻)（轻量，不物化因子）。
     pub fn note_token_lifecycle_tick(&mut self, token: &str, block: i64, ts: f64) {
         if self.token_lifecycle_config.is_none() || block <= 0 {

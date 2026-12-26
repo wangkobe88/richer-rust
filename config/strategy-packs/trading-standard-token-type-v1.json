@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-token-type-v1",
-  "description": "第一个版本·使用 tokenType 的 pointType 策略（tokenLifecycle v1 + pointType conditionV2；基底=trading-standard-v1 有效腿：买 13 腿 / 卖 40 腿；pointType 判据按代币生命周期类别 tokenType 分流，点位条件只保留点位本身要求；实验需同时配置 config.tokenLifecycle）。",
+  "description": "第一个版本·使用 tokenType 的 pointType 策略（tokenLifecycle v1 + pointType conditionV2；基底=trading-standard-v1 有效腿：买 13 腿 / 卖 40 腿；买腿触发条件=conditionV2（tokenType 类别 + 点位本身要求），实验需同时配置 config.tokenLifecycle）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -9,7 +9,7 @@
         "action": "buy",
         "priority": 20,
         "pointType": "market_maker_rhythm_pit",
-        "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72)) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)",
+        "condition": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -29,7 +29,7 @@
         "action": "buy",
         "priority": 26,
         "pointType": "market_maker_regular_pit",
-        "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8",
+        "condition": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -49,7 +49,7 @@
         "action": "buy",
         "priority": 27,
         "pointType": "high_hold_retail",
-        "condition": "tokenAgeSec >= 180 AND minMcap180s >= 10 AND relTrades180s >= 6 AND marketCap <= 25 AND holdersExDust >= 15 AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7",
+        "condition": "tokenType == \"high_hold\" AND relTrades180s >= 6 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -69,7 +69,7 @@
         "action": "buy",
         "priority": 29,
         "pointType": "mm_early_confirm",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5",
+        "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -89,7 +89,7 @@
         "action": "buy",
         "priority": 31,
         "pointType": "market_maker_late_pit",
-        "condition": "tokenAgeSec >= 120 AND tokenAgeSec < 450 AND lifetimeTradeVolumeBnb >= 4.8 AND actTotalBnb >= 2.5 AND actTotalBnb30s >= 2.5 AND actTotalBnb60s >= 4 AND actTradesPerSec >= 2.5 AND actTradesPerSec30s >= 1.5 AND blockGapLe1Pct16 >= 80 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300",
+        "condition": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -109,7 +109,7 @@
         "action": "buy",
         "priority": 24,
         "pointType": "mm_early_organic_momentum",
-        "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450",
+        "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -129,7 +129,7 @@
         "action": "buy",
         "priority": 25,
         "pointType": "high_momentum_cool_turnover",
-        "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42",
+        "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -149,7 +149,7 @@
         "action": "buy",
         "priority": 33,
         "pointType": "early_pullback_hold_refined",
-        "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1",
+        "condition": "tokenType == \"pullback_hold\" AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -169,7 +169,7 @@
         "action": "buy",
         "priority": 34,
         "pointType": "early_pullback_hold_refined",
-        "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1 AND rebought IS NULL AND boughtByPointType != 'early_pullback_hold_refined'",
+        "condition": "tokenType == \"pullback_hold\" AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1 AND rebought IS NULL AND boughtByPointType != 'early_pullback_hold_refined'",
         "maxExecutions": 1,
         "buyPhase": "repeat",
         "signalGate": {
@@ -189,7 +189,7 @@
         "action": "buy",
         "priority": 39,
         "pointType": "mm_early_absorption_rebound",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5",
+        "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -209,7 +209,7 @@
         "action": "buy",
         "priority": 40,
         "pointType": "mm_early_sellpoint",
-        "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50",
+        "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {
@@ -229,7 +229,7 @@
         "action": "buy",
         "priority": 30,
         "pointType": "epr_absorption",
-        "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0",
+        "condition": "tokenType == \"pullback_hold\" AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0",
         "maxExecutions": null,
         "buyPhase": "first",
         "signalGate": {

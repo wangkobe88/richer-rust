@@ -200,7 +200,10 @@ impl AbstractEngine {
             }
         };
         // 3. T203d leg condition gate (AST direct)
-        let factor_results = FactorResults::from_js_value(&factors.to_js_value());
+        let factor_results = self.with_lifecycle_token_type(
+            token_address,
+            FactorResults::from_js_value(&factors.to_js_value()),
+        );
         let passes = if strategy.condition_text.trim().is_empty() {
             true
         } else {

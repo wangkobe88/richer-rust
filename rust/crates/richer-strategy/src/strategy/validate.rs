@@ -82,6 +82,14 @@ fn str_nonempty_trimmed(v: &JsVal) -> bool {
 
 /// `validateLegs(side, legs)` — `side` may be any JS value for error fidelity.
 pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets) -> ValidationOutcome {
+    // tokenType 是实验级生命周期分类器产出的特殊因子（启用 tokenLifecycle 时注入
+    // FactorResults；未启用时求值恒 false fail-closed），允许出现在条件串里。
+    let fa_with_token_type = {
+        let mut k = key_sets.fa.clone();
+        k.insert_str("tokenType");
+        k
+    };
+
     let is_buy = matches!(side, JsVal::String(s) if s == "buy");
     let is_sell = matches!(side, JsVal::String(s) if s == "sell");
     if !is_buy && !is_sell {
@@ -284,7 +292,7 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
                                 e.message()
                             )),
                             Ok(ast) => {
-                                let v = evaluator.validate_condition(&ast, &key_sets.fa);
+                                let v = evaluator.validate_condition(&ast, &fa_with_token_type);
                                 if !v.valid {
                                     errors.push(format!(
                                         "腿[{}] signalGate.recheckCondition {}",
@@ -310,10 +318,10 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
                 | "narrativeCallCondition"
                 | "narrativePrefetchCondition"
                 | "narrativeTriggerCondition"
-                | "cheatCheckCondition" => &key_sets.fa,
+                | "cheatCheckCondition" => &fa_with_token_type,
                 "preBuyCheckCondition" | "repeatBuyCheckCondition" => &key_sets.pre_buy,
                 "gmgnCheckCondition" => &key_sets.gmgn,
-                _ => &key_sets.fa,
+                _ => &fa_with_token_type,
             };
             match evaluator.parse_condition(s) {
                 Err(e) => errors.push(format!(

@@ -214,6 +214,19 @@ impl StrategyEngine {
         pre_buy_available_factor_ids: Option<&FactorKeySet>,
         gmgn_available_factor_ids: Option<&FactorKeySet>,
     ) -> Result<Strategy, StrategyError> {
+        // tokenType 为实验级生命周期分类器特殊因子（启用时注入；未启求值 fail-closed）
+        let fa_ext;
+        let available_factor_ids = match available_factor_ids {
+            Some(f) => {
+                fa_ext = {
+                    let mut k = f.clone();
+                    k.insert_str("tokenType");
+                    k
+                };
+                Some(&fa_ext)
+            }
+            None => None,
+        };
         let prop = |key: &str| -> Result<JsVal, StrategyError> { checked_prop(config, key) };
         // 1..5 required fields
         let id = prop("id")?;

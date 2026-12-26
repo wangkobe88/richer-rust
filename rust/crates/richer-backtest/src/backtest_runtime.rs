@@ -879,6 +879,21 @@ impl BacktestRuntime {
         }
     }
 
+    /// 取当前 token 的生命周期 tokenType（懒推进分类后用当前因子结果返回）。
+    fn lifecycle_token_type_for_eval(
+        &mut self,
+        factors: &richer_strategy::FactorResults,
+        token: &str,
+    ) -> Option<String> {
+        if self.lifecycle_config.is_none() {
+            return None;
+        }
+        self.ensure_lifecycle_for_eval(factors, token);
+        self.lifecycle_tracker
+            .get(token)
+            .map(|s| s.token_type.clone())
+    }
+
     /// Preload token_profiles rows (already fetched for `tokens`) into the
     /// runtime's TPA service cache (JS `preloadTokenProfiles` per-chunk effect).
     pub fn preload_tpa_token_profile_rows(
@@ -1211,8 +1226,12 @@ impl BacktestRuntime {
             Some(EvalOptions::with_exclude_ids(excl.clone()))
         };
 
-        // 3. strategy eval (fresh adapter frame)
-        let factor_results = adapter_for_frame(factors);
+        // 3. strategy eval (fresh adapter frame + 当前生命周期 tokenType 因子)
+        let mut factor_results = adapter_for_frame(factors);
+        let lifecycle_token_type = self.lifecycle_token_type_for_eval(&factor_results, token_address);
+        if let Some(tt) = lifecycle_token_type.as_deref() {
+            factor_results = factor_results.with_token_type(tt);
+        }
         let strategy: Strategy = {
             let token_js = self.eligibility_token_jsval(token_address, token);
             match self.init.strategy_engine.evaluate(
@@ -1241,7 +1260,11 @@ impl BacktestRuntime {
         let mut factors_current_owned: Option<FactorMap> = None;
         if trigger_only {
             if let Some(full) = ctx.fa.build_factor_map(token_address, now_ts) {
-                factor_results_current = adapter_for_frame(&full);
+                let full_fr = adapter_for_frame(&full);
+                factor_results_current = match lifecycle_token_type.as_deref() {
+                    Some(tt) => full_fr.with_token_type(tt),
+                    None => full_fr,
+                };
                 factors_current_owned = Some(full);
             }
         }
@@ -2414,7 +2437,10 @@ impl BacktestRuntime {
         else {
             return true;
         };
-        let fr = adapter_for_frame(&fm);
+        let mut fr = adapter_for_frame(&fm);
+        if let Some(tt) = self.lifecycle_token_type_for_eval(&fr, token_address) {
+            fr = fr.with_token_type(&tt);
+        }
         // 3. T203d leg condition gate (AST direct; false/err skips without burning budget)
         let passes = if strategy.condition_text.trim().is_empty() {
             true

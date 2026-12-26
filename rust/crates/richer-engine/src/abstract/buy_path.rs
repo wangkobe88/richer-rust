@@ -774,7 +774,10 @@ impl AbstractEngine {
                     }
                     None => sg_excl.clone(),
                 };
-                let fr = factor_results_from_jsval(factors);
+                let fr = self.with_lifecycle_token_type(
+                    token_address,
+                    factor_results_from_jsval(factors),
+                );
                 let token_js = pool_token_to_jsval(&token);
                 let eopts = EvalOptions {
                     exclude_strategy_ids: Some(
@@ -980,7 +983,10 @@ impl AbstractEngine {
         let strategy_js: JsVal = if let Some(r) = resume {
             r.strategy.clone()
         } else {
-            let fr = factor_results_from_jsval(factors);
+            let fr = self.with_lifecycle_token_type(
+                token_address,
+                factor_results_from_jsval(factors),
+            );
             let token_js = pool_token_to_jsval(&token);
             let eopts = excl.as_ref().map(|ids| EvalOptions {
                 exclude_strategy_ids: Some(

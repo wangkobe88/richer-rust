@@ -220,6 +220,10 @@ pub fn build_backtest_strategy_bundle_with_registry(
         let keys = ConditionEvaluator::collect_factor_keys(ConditionInput::Ast(s.condition.as_ref()));
         if let Ok(keys) = keys {
             for k in keys {
+                // tokenType 是生命周期特殊因子，不属于 FA 键集；不送 FA 物化
+                if k == "tokenType" {
+                    continue;
+                }
                 if !trigger_keys.contains(&k) {
                     trigger_keys.push(k);
                 }
