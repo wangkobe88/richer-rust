@@ -3541,7 +3541,7 @@ impl LoopRuntime for BacktestRuntime {
         block_number: i64,
         tick_ts: f64,
         ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
+        _state: &mut ReplayState,
     ) {
         let Some(cfg) = self.lifecycle_config.clone() else {
             return;
@@ -3549,19 +3549,8 @@ impl LoopRuntime for BacktestRuntime {
         if block_number <= 0 {
             return;
         }
-        let newer = match self.lifecycle_last.get(token_address).copied() {
-            Some((last_block, _)) => block_number > last_block,
-            None => true,
-        };
-        if newer {
-            self.lifecycle_last
-                .insert(token_address.to_string(), (block_number, tick_ts));
-        }
-        // 尚未持仓的 token：只记录最新 tick，等买入评估时再懒分类；
-        // 已持仓 token：买入后仍要持续生成分类（每新区块用当前因子推进）。
-        if !state.holdings.contains_key(token_address) {
-            return;
-        }
+        // 每个 token 每个新区块都用当前因子推进（买入前/持仓期/卖出后都完整留段；
+        // 只物化生命周期表达式引用的因子子集，未持仓走 FastKeySet 快路径）。
         if let Some(st) = self.lifecycle_tracker.get(token_address) {
             if block_number <= st.last_block {
                 return;
@@ -3578,6 +3567,8 @@ impl LoopRuntime for BacktestRuntime {
         let st = self.lifecycle_tracker.observe(token_address, &cfg, block_number, &fr);
         self.lifecycle_segments
             .observe(token_address, block_number, tick_ts.round() as i64, &st);
+        self.lifecycle_last
+            .insert(token_address.to_string(), (block_number, tick_ts));
         let completed = self.lifecycle_segments.take_completed();
         self.lifecycle_pending.extend(completed);
     }
