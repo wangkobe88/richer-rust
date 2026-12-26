@@ -1,5 +1,5 @@
-//! trading-standard-rsi-v1 策略包 v8 结构校验（零 DB / 零网络）：
-//! market_maker_early 停交易（移除买腿）+ 五类别买腿条件含 uniqueTraderCount / tailBuy* 过滤。
+//! trading-standard-rsi-v1 策略包 v9 结构校验（零 DB / 零网络）：
+//! market_maker_early 停交易（移除买腿）+ 五类别买腿条件含 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct 过滤。
 
 use std::path::PathBuf;
 
@@ -34,6 +34,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         assert!(
             c.contains("(tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)"),
             "tailBuyShare4s 过滤: {c}"
+        );
+        assert!(
+            c.contains("(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)"),
+            "fallLegMaxDrop3sPct 过滤（不接急跌）: {c}"
         );
     }
     assert_eq!(
