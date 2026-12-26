@@ -87,6 +87,9 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
     let fa_with_token_type = {
         let mut k = key_sets.fa.clone();
         k.insert_str("tokenType");
+        for key in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+            k.insert_str(key);
+        }
         k
     };
 

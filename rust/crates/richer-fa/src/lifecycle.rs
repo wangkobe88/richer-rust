@@ -141,6 +141,16 @@ impl FactorAggregator {
         self.states.get_mut(token)
     }
 
+    /// 当前代币的 RSI/量能/背离因子快照（合成因子，不进入全量因子表）。
+    pub fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        self.states.get(token).map(|s| s.rsi.snapshot())
+    }
+
+    /// 当前代币的 RSI tracker 只读视图（图表回放/诊断）。
+    pub fn rsi_tracker(&self, token: &str) -> Option<&richer_core::rsi::RsiTracker> {
+        self.states.get(token).map(|s| &s.rsi)
+    }
+
     /// JS `_perTokenLaunch(state)`.
     pub fn per_token_launch(&self, state: &TokenState) -> Option<f64> {
         if self.ignore_launch_price_bnb {

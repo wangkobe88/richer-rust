@@ -604,6 +604,11 @@ impl FactorAggregator {
                 traded_block_chains_by_token
                     .insert(token_address.clone(), state._traded_block_prices.clone());
             }
+            // 生命周期 RSI/量能/背离状态：只在可靠价格分支推进（与 traded-block
+            // 收盘链同源；空块/尘 tick/迟到旧价不推进交易块）。
+            state
+                .rsi
+                .on_reliable_tick(price_bnb, bnb_amount, block_number, ts);
 
             // Step 34.2b–d: max5s/max10s latches + relPriceTrend prune.
             state._max5s_rise_pct =

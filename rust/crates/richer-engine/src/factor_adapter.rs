@@ -62,6 +62,46 @@ pub fn adapter_for_frame_with_token_type(
     FactorResults::Object(FactorObject::from_cow_entries(entries))
 }
 
+/// 给 `FactorResults` 附加 RSI 合成因子（None 快照 = 不注入）。
+pub fn with_rsi_factors(
+    fr: FactorResults,
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> FactorResults {
+    match snapshot {
+        Some(s) => fr.with_extra_numbers(s.pairs()),
+        None => fr,
+    }
+}
+
+/// 给因子 JsVal 对象附加 RSI 合成因子（live 条件/门层/信号 metadata 共用）。
+/// 非 Object 输入保持原值（调用方形状异常时不做兜底伪造）。
+pub fn inject_rsi_into_jsval(
+    factors: &richer_strategy::strategy::value::JsVal,
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> richer_strategy::strategy::value::JsVal {
+    use richer_strategy::strategy::value::JsVal;
+    let Some(snapshot) = snapshot else {
+        return factors.clone();
+    };
+    let JsVal::Object(arc) = factors else {
+        return factors.clone();
+    };
+    let pairs = snapshot.pairs();
+    let mut entries = arc.as_ref().clone();
+    for (k, v) in pairs {
+        let val = match v {
+            Some(n) => JsVal::Number(n),
+            None => JsVal::Null,
+        };
+        if let Some(pos) = entries.iter().position(|(key, _)| key == k) {
+            entries[pos].1 = val;
+        } else {
+            entries.push((k.to_string(), val));
+        }
+    }
+    JsVal::Object(std::sync::Arc::new(entries))
+}
+
 /// Counter proving "exactly one conversion per evaluation frame".
 ///
 /// `begin_frame` starts a frame; `adapter_for_frame_counted` records one

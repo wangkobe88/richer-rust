@@ -911,7 +911,9 @@ impl AbstractEngine {
     /// Build factors JsVal from FA at `now_ms` (wall/virtual clock injected).
     pub fn build_factors_jsval(&mut self, token_address: &str, now_ms: f64) -> Option<JsVal> {
         let map = self.ports.fa.build_factor_map(token_address, now_ms)?;
-        Some(factor_map_to_jsval(&map))
+        let base = factor_map_to_jsval(&map);
+        let rsi = self.ports.fa.rsi_factors(token_address);
+        Some(crate::factor_adapter::inject_rsi_into_jsval(&base, rsi.as_ref()))
     }
 
     /// External trailing exit emit helper (§6.8).

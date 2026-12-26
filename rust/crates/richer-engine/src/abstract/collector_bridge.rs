@@ -345,6 +345,9 @@ impl EngineFa for SharedEngineFa {
             .into_iter()
             .collect()
     }
+    fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        self.inner.borrow().rsi_factors(token)
+    }
     fn set_pre_filter(&mut self, ranges: Option<Vec<AgeRange>>) {
         richer_fa::FactorAggregator::set_pre_filter(&mut self.inner.borrow_mut(), ranges)
     }

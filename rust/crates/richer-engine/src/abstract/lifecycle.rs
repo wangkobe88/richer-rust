@@ -163,6 +163,10 @@ pub struct FaWalletState {
 /// (below); tests inject a deterministic scripted FA.
 pub trait EngineFa: PremiseState + HardExitView {
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap>;
+    /// 当前代币 RSI/量能/背离合成因子快照（默认 None：脚本桩不注入）。
+    fn rsi_factors(&self, _token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        None
+    }
     /// 生命周期分类专用：只物化 needed_keys 因子子集（默认回落全量）。
     fn build_lifecycle_factor_map(
         &mut self,
@@ -243,6 +247,9 @@ impl EngineFa for FactorAggregator {
     }
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap> {
         FactorAggregator::build_factor_map(self, token, now_ms)
+    }
+    fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        FactorAggregator::rsi_factors(self, token)
     }
     fn build_lifecycle_factor_map(
         &mut self,

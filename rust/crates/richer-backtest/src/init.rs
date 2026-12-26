@@ -212,7 +212,10 @@ pub fn build_backtest_strategy_bundle_with_registry(
     }
 
     // `_buyTriggerKeys` (union over loaded buy legs' condition AST keys).
+    // tokenType 与 RSI 合成键不由 FA 物化（评估前注入），不送 FA 触发子集；
+    // RSI 键补进 cheap 预筛键集（cheap 帧同样注入后可按 RSI 直接否决）。
     let mut trigger_keys: Vec<String> = Vec::new();
+    let mut synthetic_rsi_keys: Vec<String> = Vec::new();
     for s in strategy_engine.strategies() {
         if !s.is_buy() {
             continue;
@@ -220,8 +223,13 @@ pub fn build_backtest_strategy_bundle_with_registry(
         let keys = ConditionEvaluator::collect_factor_keys(ConditionInput::Ast(s.condition.as_ref()));
         if let Ok(keys) = keys {
             for k in keys {
-                // tokenType 是生命周期特殊因子，不属于 FA 键集；不送 FA 物化
                 if k == "tokenType" {
+                    continue;
+                }
+                if richer_core::rsi::is_synthetic_rsi_key(&k) {
+                    if !synthetic_rsi_keys.contains(&k) {
+                        synthetic_rsi_keys.push(k);
+                    }
                     continue;
                 }
                 if !trigger_keys.contains(&k) {
@@ -230,23 +238,28 @@ pub fn build_backtest_strategy_bundle_with_registry(
             }
         }
     }
-    let buy_trigger_keys = if trigger_keys.is_empty() {
-        None
-    } else {
-        Some(trigger_keys)
-    };
-    let trigger_cheap_keys = buy_trigger_keys.as_ref().and_then(|keys| {
-        let cheap: Vec<String> = richer_fa::TRIGGER_CHEAP_KEYS
+    let trigger_cheap_keys = {
+        let mut cheap: Vec<String> = richer_fa::TRIGGER_CHEAP_KEYS
             .iter()
-            .filter(|k| keys.iter().any(|x| x == **k))
+            .filter(|k| trigger_keys.iter().any(|x| x == **k))
             .map(|k| (*k).to_string())
             .collect();
+        for k in &synthetic_rsi_keys {
+            if !cheap.contains(k) {
+                cheap.push(k.clone());
+            }
+        }
         if cheap.is_empty() {
             None
         } else {
             Some(cheap)
         }
-    });
+    };
+    let buy_trigger_keys = if trigger_keys.is_empty() {
+        None
+    } else {
+        Some(trigger_keys)
+    };
 
     // `_sgExcludedIds`: signalGateReal=false excludes all signalGate legs.
     let sg_excluded_ids = if signal_gate_real {

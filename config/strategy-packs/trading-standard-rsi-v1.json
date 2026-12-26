@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "name": "trading-standard-rsi-v1",
+  "description": "第一版 RSI 点位策略（代币类型 + 点位指标；过滤/因子门全关）：买入=持续下跌后的缩量企稳/RSI 底背离 + 下跌后小反弹（RSI 回升）；卖出=持续上涨后的缩量滞涨/反转（无止损）",
+  "version": 1,
+  "definition": {
+    "modules": {},
+    "buyLegs": [
+      {
+        "action": "buy",
+        "priority": 20,
+        "condition": "tokenType IS NOT NULL AND tokenType != \"hot\" AND tokenType != \"weak_zhuang\" AND tokenType != \"cold\" AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "买入形态一（缩量下跌企稳 / RSI 底背离）：已持续下跌（10 交易块跌 ≥8% 或早段 5 块跌 ≥6%），量能收缩（近3块均量 ≤ 前5块 70%；早期 <7 块无数据时允许），块卖压不重且无连续卖块，价格基本稳住（较上块收盘 -1.5%~+1.5%）或下跌但 RSI 高于上一点位（看涨背离）；动态 RSI 低位（≤32；低价/早期放宽至 ≤45/48）。"
+      },
+      {
+        "action": "buy",
+        "priority": 21,
+        "condition": "tokenType IS NOT NULL AND tokenType != \"hot\" AND tokenType != \"weak_zhuang\" AND tokenType != \"cold\" AND (tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+        "maxExecutions": null,
+        "buyPhase": "first",
+        "signalGate": null,
+        "cards": 4,
+        "description": "买入形态二（下跌后小反弹 + RSI 回升）：已持续下跌（同形态一），当前较上块收盘小反弹 0~4%，动态 RSI 高于上一点位且仍处低位（正常 ≤35；低价/早期 ≤48），量能收缩（≤75%）且无大卖压/砸盘；不强求反转确认，买在刚转强的缩量反弹起点。"
+      }
+    ],
+    "sellLegs": [
+      {
+        "id": "rsiUptrendExhaust",
+        "name": "上涨后缩量滞涨/反转立即全清（RSI 卖点）",
+        "action": "sell",
+        "priority": 10,
+        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockBuyBnb <= 0.2 AND rsiLife >= 60) OR (profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev) OR (profitPercent >= 15 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "卖出（不走止损）：持续上涨后缩量滞涨（利润 ≥8%、10 交易块涨 ≥6%、量能收缩 ≤60%、当前块买盘 ≤0.2 BNB、RSI 高位 ≥60）或缩量反转（利润 ≥6% / ≥15% 档，量能收缩、价格较上块收盘下跌且 RSI 回落）→ 立即全清。"
+      }
+    ]
+  }
+}

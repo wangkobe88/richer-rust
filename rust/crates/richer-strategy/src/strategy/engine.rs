@@ -221,6 +221,9 @@ impl StrategyEngine {
                 fa_ext = {
                     let mut k = f.clone();
                     k.insert_str("tokenType");
+                    for key in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+                        k.insert_str(key);
+                    }
                     k
                 };
                 Some(&fa_ext)

@@ -753,6 +753,59 @@ impl FactorResults {
             _ => FactorResults::Object(FactorObject::from_entries(vec![kv])),
         }
     }
+
+    /// 返回附带一组合成数值因子（如 RSI 系列）的因子表副本：
+    /// `Some(v)` → Number(v)，`None` → Null（缺证据 fail-closed，IS NULL 可判）。
+    /// 已存在同名键就地覆盖，其余键保持原序，不写回原表。
+    pub fn with_extra_numbers<I>(&self, pairs: I) -> Self
+    where
+        I: IntoIterator<Item = (&'static str, Option<f64>)>,
+    {
+        let pairs: Vec<(&'static str, Option<f64>)> = pairs.into_iter().collect();
+        let to_val = |v: Option<f64>| match v {
+            Some(n) => JsValue::Number(n),
+            None => JsValue::Null,
+        };
+        match self {
+            FactorResults::Object(obj) => {
+                let mut entries: Vec<(String, JsValue)> = obj
+                    .iter()
+                    .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+                    .collect();
+                for (k, v) in pairs {
+                    let val = to_val(v);
+                    if let Some(pos) = entries.iter().position(|(key, _)| key == k) {
+                        entries[pos].1 = val;
+                    } else {
+                        entries.push((k.to_string(), val));
+                    }
+                }
+                FactorResults::Object(FactorObject::from_entries(entries))
+            }
+            FactorResults::Map(items) => {
+                let mut out = items.clone();
+                for (k, v) in pairs {
+                    let val = to_val(v);
+                    if let Some(pos) = out
+                        .iter()
+                        .position(|(key, _)| matches!(key, JsValue::String(s) if s == k))
+                    {
+                        out[pos].1 = val;
+                    } else {
+                        out.push((JsValue::String(k.to_string()), val));
+                    }
+                }
+                FactorResults::Map(out)
+            }
+            _ => {
+                let entries: Vec<(String, JsValue)> = pairs
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), to_val(v)))
+                    .collect();
+                FactorResults::Object(FactorObject::from_entries(entries))
+            }
+        }
+    }
 }
 
 /// JS `Set<JsValue>` used for `knownKeys` / `availableFactorIds` in the typed API.

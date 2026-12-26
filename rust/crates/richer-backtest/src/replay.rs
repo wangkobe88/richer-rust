@@ -112,6 +112,10 @@ pub trait LoopFa {
     fn register_token(&mut self, token: &str, info: &FaRegisterInfo, now_ms: f64);
     fn process_tick(&mut self, tick: &ReplayTick) -> Result<(), String>;
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap>;
+    /// 当前代币 RSI/量能/背离合成因子快照（脚本桩默认 None）。
+    fn rsi_factors(&self, _token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        None
+    }
     fn build_trigger_factor_map(
         &mut self,
         token: &str,
@@ -357,6 +361,10 @@ impl LoopFa for RichFa {
 
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap> {
         self.inner.build_factor_map(token, now_ms)
+    }
+
+    fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        self.inner.rsi_factors(token)
     }
 
     fn build_trigger_factor_map(

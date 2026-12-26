@@ -49,6 +49,10 @@ pub fn get_available_factor_ids_from(fa_keys: &FactorKeySet) -> FactorKeySet {
     for k in HARDCODED_AVAILABLE_FACTOR_IDS {
         out.insert_str(k);
     }
+    // 合成因子（RSI 系列等；不进入 FA 490 键集，评估前由状态快照注入）
+    for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+        out.insert_str(k);
+    }
     out
 }
 

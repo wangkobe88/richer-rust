@@ -13,7 +13,7 @@ use richer_core::sell_confirm_debouncer::SellLegOpts;
 use richer_core::fp_retry_tracker::{
     FpRegisterInput, FpRetryTracker, FpTickCheck,
 };
-use richer_engine::factor_adapter::{adapter_for_frame, adapter_for_frame_with_token_type};
+use richer_engine::factor_adapter::{adapter_for_frame, adapter_for_frame_with_token_type, with_rsi_factors};
 use richer_engine::ledger::sell_card_sizing;
 use richer_engine::token_pool::PoolToken;
 use richer_strategy::condition_evaluator::KnownKeys;
@@ -1279,7 +1279,8 @@ impl BacktestRuntime {
         };
 
         // 3. strategy eval (fresh adapter frame + 当前生命周期 tokenType 因子)
-        let mut factor_results = adapter_for_frame(factors);
+        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
+        let mut factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
         let lifecycle_token_type = self.lifecycle_token_type_for_eval(&factor_results, token_address);
         if let Some(tt) = lifecycle_token_type.as_deref() {
             factor_results = factor_results.with_token_type(tt);
@@ -1312,7 +1313,7 @@ impl BacktestRuntime {
         let mut factors_current_owned: Option<FactorMap> = None;
         if trigger_only {
             if let Some(full) = ctx.fa.build_factor_map(token_address, now_ts) {
-                let full_fr = adapter_for_frame(&full);
+                let full_fr = with_rsi_factors(adapter_for_frame(&full), rsi_snapshot.as_ref());
                 factor_results_current = match lifecycle_token_type.as_deref() {
                     Some(tt) => full_fr.with_token_type(tt),
                     None => full_fr,
@@ -2036,7 +2037,8 @@ impl BacktestRuntime {
         if state.selling_tokens.contains(token_address) {
             return TradeOutcome::fail("卖出执行中");
         }
-        let factor_results = adapter_for_frame(factors);
+        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
+        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
         let token_js = self.eligibility_token_jsval(token_address, token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,
@@ -2162,7 +2164,8 @@ impl BacktestRuntime {
         let Some(factors) = ctx.fa.build_factor_map(token_address, now_ts) else {
             return TradeOutcome::fail("无有效因子");
         };
-        let factor_results = adapter_for_frame(&factors);
+        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
+        let factor_results = with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref());
         let token_js = self.eligibility_token_jsval(token_address, &token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,
@@ -2489,7 +2492,8 @@ impl BacktestRuntime {
         else {
             return true;
         };
-        let mut fr = adapter_for_frame(&fm);
+        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
+        let mut fr = with_rsi_factors(adapter_for_frame(&fm), rsi_snapshot.as_ref());
         if let Some(tt) = self.lifecycle_token_type_for_eval(&fr, token_address) {
             fr = fr.with_token_type(&tt);
         }
@@ -2740,9 +2744,10 @@ impl BacktestRuntime {
             return PremiseVerdict::None;
         }
         let p = ctx.fa.get_entry_premise(token_address);
+        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
         let holds = match &p {
             Some(p) if !p.confirmed && !p.checking && !p.failed => {
-                let fr = adapter_for_frame(factors);
+                let fr = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
                 self.premise_eval.holds(
                     &p.confirm_type_id,
                     Some(&fr),
@@ -2806,7 +2811,8 @@ impl BacktestRuntime {
             .fa_state_jsval(&token.token)
             .unwrap_or(JsVal::Null);
         let factors_js = factor_map_to_jsval(factors);
-        let factor_results = adapter_for_frame(factors);
+        let rsi_snapshot = ctx.fa.rsi_factors(&token.token);
+        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
         let fire_price_bnb = factor_field_number(factors, "currentPriceBnb").unwrap_or(0.0);
         let by_type = self.init.premise_by_type.clone();
         let leg_ids = self.init.premise_leg_ids.clone();
@@ -3677,10 +3683,19 @@ impl LoopRuntime for BacktestRuntime {
             // cheap pre-screen
             if use_trigger_map {
                 if let Some(cheap) = self.init.trigger_cheap_keys.as_ref() {
+                    let fa_cheap: Vec<String> = cheap
+                        .iter()
+                        .filter(|k| !richer_core::rsi::is_synthetic_rsi_key(k))
+                        .cloned()
+                        .collect();
+                    if fa_cheap.is_empty() {
+                        // 只有合成键（RSI/tokenType）可用作预筛：无 FA 键则不做 cheap 构建，
+                        // 直接走下面完整触发因子构建（避免传入非法空键集合）。
+                    } else {
                     let cheap_factors = ctx.fa.build_trigger_factor_map(
                         token_address,
                         fire_ts,
-                        Some(cheap.as_slice()),
+                        Some(fa_cheap.as_slice()),
                     );
                     let Some(cf) = cheap_factors else {
                         return;
@@ -3703,7 +3718,11 @@ impl LoopRuntime for BacktestRuntime {
                     } else {
                         None
                     };
-                    let fr = adapter_for_frame_with_token_type(&cf, cheap_token_type);
+                    let cheap_rsi = ctx.fa.rsi_factors(token_address);
+                    let fr = with_rsi_factors(
+                        adapter_for_frame_with_token_type(&cf, cheap_token_type),
+                        cheap_rsi.as_ref(),
+                    );
                     let excl = if self.init.signal_gate_real {
                         self.signal_gate_excluded_ids(token_address, fire_ts)
                     } else {
@@ -3741,7 +3760,10 @@ impl LoopRuntime for BacktestRuntime {
                             // 原路径才会做完整触发构建并进入 evaluate_buy_path；
                             // 这里必须复现那些对外部状态可见的副作用，否则后续
                             // 因子值（market snapshot 分钟桶 memo 等）会漂移。
-                            let old_fr = adapter_for_frame(&cf);
+                            let old_fr = with_rsi_factors(
+                                adapter_for_frame(&cf),
+                                cheap_rsi.as_ref(),
+                            );
                             let old_key_set_owned;
                             let old_key_set: &FactorKeySet =
                                 match self.cheap_key_set.as_ref() {
@@ -3787,6 +3809,7 @@ impl LoopRuntime for BacktestRuntime {
                             self.buy_skipped_cheap += 1;
                             return;
                         }
+                    }
                     }
                 }
             }

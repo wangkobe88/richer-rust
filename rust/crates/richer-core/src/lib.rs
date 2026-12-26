@@ -19,6 +19,7 @@ pub mod launch_price;
 pub mod ordered;
 pub mod platforms;
 pub mod replay_yield;
+pub mod rsi;
 pub mod sell_confirm_debouncer;
 pub mod sell_debounce;
 pub mod tick_debouncer;

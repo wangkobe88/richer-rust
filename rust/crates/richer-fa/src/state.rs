@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
 use richer_core::jsnum::JsValue;
+use richer_core::rsi::RsiTracker;
 use serde_json::Value;
 
 use crate::cls_tracks::ClsTick;
@@ -127,6 +128,7 @@ define_token_state! {
     _organic_shape_last_eval_ms: Option<f64> = None,
     _traded_block_prices: Vec<TradedBlockPrice> = Vec::new(),
     _traded_block_count: i64 = 0,
+    rsi: RsiTracker = RsiTracker::default(),
     _max5s_rise_pct: f64 = 0.0,
     _max10s_drop_pct: f64 = 0.0,
     _early_buy_bnb: f64 = 0.0,
