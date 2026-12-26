@@ -13931,3 +13931,21 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **v8 买入腿分布（买信号，含被强制门拒）**：P25 popular 406、P24 suspected 269、P21 late 160、P22 regular 2、P20 strong 0、P23 early 0（已停用）；成交口径 829。每票成交买次数分布：1 次 302 票 / 2 次 118 票 / 3 次 97 票。
   - **强制门审核**：四窗 837 买信号 `factorCheck.gates` 均含 123 行（122 原门 + 1 enforced），`max_block_buy_circ_high` 门行 value 全非空；8 个 `maxBlockBuyCircPct > 62.8` 信号 100% 被拒（`gateLayer.primary=factor_gate_max_block_buy_circ_high`、`blocked=true`、`executed=false`、无后续成交；未命中最大 59.6），w0 本窗无一超线（最大 57.6）；其余 829 信号 `gateLayerObserveOnly=true` 观察放行（其他 122 门照算不拦）。
   - **4 案例终态（w0 新实验）**：c3 BNBMAS `0x6aa022ff…7777` 与 c4 医生小何 `0x9c405e09…7777` 零信号零成交（被买腿条件过滤）；c1 XMAS `0xd3979df8…7777` 与 c2 RKMONKEY `0x4858019b…7777` 仍各有 1 买 1 卖（未被本轮 4 项改动覆盖，属下一轮课题）。
+
+- **2026-12-26 RSI v9 四窗优化（popular famous 分类要求 + 新增庄自玩币类别 + 强制作弊门 wash_wallet_cluster + 全局可交易类别进入时长 12s）**
+  - **依据（v8 四窗静态分析）**：
+    - `0xa04f…` 无 famous 入场（`famousLifetimeBuyN=0/famousLifetimeBuyBnb=0/famousBuySharePct=0`）却判热门币买入；v8 popular 买臂 famous=0 组 109 笔 胜率 61.5% / ROI 2.63% vs famous≥1 组 290 笔 67.6% / 7.02%。
+    - `0x6498…` 买入前有 5.08B / 10.32B 超大额卖出，买信号 `factorCheck.primary=wash_wallet_cluster`（买笔占比 94.68% / 对倒 12 户）却在观察模式放行后硬止损；v8 四窗 wash_wallet_cluster 命中 6 笔 胜率 33.3% / ROI −14.75%，拦掉后整体 ROI 5.97%→6.12%。单看 `singleSellerBlockSellBnb`（0x6498=20.7）不具区分度（≥20 的 117 笔整体正收益），不单独按大卖额立门。
+    - `0xe9d7…` 16:33:34 进入 `suspected_market_maker`，16:33:39 即买入（进入后约 5.2s）；现有 `minDwellBlocks` 只限制进入后快速切走、不限制进入时长。按「连续处于可交易类别集合」重新分析（可交易类别=买腿 tokenType 引用集合 5 类；集合内切换不清零、离开集合重计时；先叠加前两项过滤剩 718 笔基线 胜率 67.1% / ROI 6.55%）：T≥8s 68.1%/7.74%，T≥9s 68.3%/7.98%，T≥12s 69.8%/**8.32%**（411 笔，四窗 ROI 全部改善：9.31/7.72/6.43/8.72），T≥14s 69.8%/8.19%，T≥17s 70.7%/8.19%，T≥25s 71.2%/8.44%（仅 313 笔、高原结束回落）。选 **12s**（11~17s 高原起点、4/4 窗 ROI 改善、保留 57% 买入）。
+  - **代码**：`ecf3b03`（为按类进入确认写的 `minEnterSec`，本轮配置未启用默认 0）；`b4e0ae7` 实现本轮实际口径：`TokenLifecycleConfig.minTradableAgeSec`（顶层非负有限数，默认 0）+ `StrategyEngine::buy_token_type_ids()` 从买腿 condition 自动提取可交易类别集合；`TokenLifecycleTracker` 新增 `tradable_types/tradable_since_ms`，`observe_ref_at` 维护「连续处于可交易类别集合」起点（集合内切类不清零、离开集合清除）；回测 `do_evaluate_buy_path` 与 live `on_factors_updated`/`evaluate_buy_path_inner` 在买腿评估前检查当前可交易类别进入时长，不足阈值直接跳过（不写信号/不耗尽 maxTriggers 触发次数）；单测 `token_lifecycle::tests::tradable_clock_is_continuous_within_set_and_resets_on_exit`、`min_enter_sec_requires_continuous_confirmation`；workspace `cargo check` 与相关 lib 单测通过。
+  - **实验（clone v8 四窗基底；config：popular enter/stay 加 `famousLifetimeBuyN >= 1`；新增非交易类别 `zhuang_self_play`「庄自玩币」= 原 popular 热度条件 ∧ `famousLifetimeBuyN < 1`（排在 popular 后，不配买臂）；`gateLayerEnforcedGates` 追加 `wash_wallet_cluster`（`buyCountRatioPct > 80 AND washWalletCount >= 6`）；`tokenLifecycle.minTradableAgeSec=12`）**：w0 `0a9a9db9-4a1e-496e-ba1c-5157f7bf28af` / w1 `d571f15e-30bf-4e2c-9fe9-660133f6e6f8` / w2 `847865d8-64c5-4a6e-a32b-a13db9ede7ae` / w3 `2c1a25ae-e6e7-430a-a083-5a26d93188a0`；classifier_version `TL-2bba894a9ecf`；runs 27~30。
+  - **v9 四窗结果（vs v8 基线，胜利+ROI 主口径）**：
+    | 窗 | v8 票/胜率/ROI | v9 票/胜率/ROI | Δ胜率 / ΔROI |
+    |---|---|---|---|
+    | w0 | 192 / 68.2% / 7.37% | 106 / 71.7% / 9.41% | +3.5pt / +2.04pt |
+    | w1 | 103 / 60.2% / 6.65% | 68 / 64.7% / 6.38% | +4.5pt / −0.27pt |
+    | w2 | 101 / 59.4% / 3.77% | 55 / 63.6% / 3.85% | +4.2pt / +0.08pt |
+    | w3 | 121 / 58.7% / 5.13% | 71 / 67.6% / 9.24% | +8.9pt / +4.11pt |
+    | **合计** | **517 / 62.67% / 5.97%** | **300 / 67.67% / 7.67%** | **+5.00pt / +1.70pt** |
+    胜率四窗全升，ROI 3/4 窗改善（w1 微降 −0.27pt）；票数 −42%（交易量下降）。四窗完整性均 ERROR=0/落库失败=0/因子门异常=0，无回放结束强平；回放耗时 w0 140,254ms / w1 99,792ms / w2 86,293ms / w3 86,713ms。
+  - **验证**：447 笔成交买入全部满足可交易类别进入时长 ≥12s（四窗 min 12.45/12.35/12.30/12.00s，violations 0）；popular 买入 famous=0 数量 0（四窗）；买信号 449（成交 447 + 强制门拒 2：w1 时间 P24 `max_block_buy_circ_high`、w3 PQC P24 `wash_wallet_cluster`）；买入类型合计 popular 139 / suspected 160 / late 149 / regular 1 / strong 0 / early 0；三个原 case 的 v9 w2 表现：0xa04f 与 0x6498 分类为 `zhuang_self_play`（无买臂、信号 0），0xe9d7 仍保留原 suspected 段（16:33:34~16:33:40）但因进入可交易类别 5.2s<12s 不产生买入信号（信号 0）；0x6498 若出现于其他窗也被 wash 强制门拦截路径验证（w3 PQC）。
