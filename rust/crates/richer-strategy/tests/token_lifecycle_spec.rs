@@ -73,6 +73,7 @@ fn default_lifecycle_config_conditions_are_shape_only_and_stay_aligned() {
         "famousHoldSharePct",
         "famousLifetimeBuyN",
         "smartLifetimeBuyN",
+        "tokenAgeSec",
     ];
     for c in classes {
         let id = c["id"].as_str().unwrap_or("?");
