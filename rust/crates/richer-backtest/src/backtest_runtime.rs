@@ -717,6 +717,29 @@ impl BacktestRuntime {
         self.lifecycle_last.clear();
         self.lifecycle_run_id = None;
         self.lifecycle_pending.clear();
+        // 生命周期分类表达式引用的因子键必须并进 buy 触发因子子集（触发条件里的
+        // tokenType 由分类器产出；若因子子集不含这些键，分类会因缺键恒落 fallback）。
+        if let Some(c) = self.lifecycle_config.as_ref() {
+            let mut lc_keys: Vec<String> = c
+                .classes
+                .iter()
+                .flat_map(|cl| cl.refs.iter().cloned())
+                .collect();
+            lc_keys.sort();
+            lc_keys.dedup();
+            match self.init.buy_trigger_keys.as_mut() {
+                Some(keys) => {
+                    for k in lc_keys {
+                        if !keys.iter().any(|x| x == &k) {
+                            keys.push(k);
+                        }
+                    }
+                }
+                None => {
+                    self.init.buy_trigger_keys = Some(lc_keys);
+                }
+            }
+        }
         Ok(())
     }
 
