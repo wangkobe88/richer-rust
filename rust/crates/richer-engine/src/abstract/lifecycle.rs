@@ -2753,6 +2753,20 @@ impl AbstractEngine {
         self.token_lifecycle_tracker.metadata_for(token)
     }
 
+    /// 只记录最新 tick 的 (区块,时刻)（轻量，不物化因子）。
+    pub fn note_token_lifecycle_tick(&mut self, token: &str, block: i64, ts: f64) {
+        if self.token_lifecycle_config.is_none() || block <= 0 {
+            return;
+        }
+        let newer = match self.token_lifecycle_last.get(token).copied() {
+            Some((last_block, _)) => block > last_block,
+            None => true,
+        };
+        if newer {
+            self.token_lifecycle_last.insert(token.to_string(), (block, ts));
+        }
+    }
+
     /// 进入新区块时推进一次生命周期分类（同块/迟到旧块由 tracker 保持）。
     /// 进入区块 N 用截至 N-1 的因子快照：按上一 tick 时刻重建；首次观察（创建区块）
     /// 用当前 tick 时刻因子播种。`fallback` 在 FA 重建失败时兜底。
@@ -2805,22 +2819,45 @@ impl AbstractEngine {
         tick: Option<&Value>,
         factors: &JsVal,
     ) {
-        if self.token_lifecycle_config.is_none() {
+        let Some(cfg) = self.token_lifecycle_config.clone() else {
+            return;
+        };
+        let block_ts = tick.and_then(|tk| {
+            let block = match tk.get("block_number") {
+                Some(Value::Number(n)) => n.as_i64(),
+                Some(Value::String(s)) => s.parse::<i64>().ok(),
+                _ => None,
+            }?;
+            let ts = tk
+                .get("timestamp")
+                .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            Some((block, ts))
+        });
+        let Some((block, ts)) = block_ts else {
+            return;
+        };
+        if block <= 0 {
             return;
         }
-        let Some(tick) = tick else { return };
-        let block = match tick.get("block_number") {
-            Some(Value::Number(n)) => n.as_i64(),
-            Some(Value::String(s)) => s.parse::<i64>().ok(),
-            _ => None,
-        };
-        let Some(block) = block else { return };
-        let ts = tick
-            .get("timestamp")
-            .and_then(|v| v.as_f64())
-            .filter(|v| v.is_finite())
-            .unwrap_or(0.0);
-        self.observe_token_lifecycle_raw(token, block, ts, Some(factors));
+        if let Some(st) = self.token_lifecycle_tracker.get(token) {
+            if block <= st.last_block {
+                return;
+            }
+        }
+        // 当前因子口径：直接使用 factorsUpdated 已算好的当前因子（不再额外重建）。
+        let fr = FactorResults::from_js_value(&factors.to_js_value());
+        let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
+        self.token_lifecycle_segments
+            .observe(token, block, ts as i64, &st);
+        self.note_token_lifecycle_tick(token, block, ts);
+        let completed = self.token_lifecycle_segments.take_completed();
+        self.token_lifecycle_pending.extend(completed);
+        if self.token_lifecycle_pending.len() >= LIFECYCLE_FLUSH_ROWS {
+            let batch = std::mem::take(&mut self.token_lifecycle_pending);
+            self.persist_lifecycle_segments(batch);
+        }
     }
 
     fn persist_lifecycle_segments(

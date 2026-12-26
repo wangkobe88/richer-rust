@@ -1095,11 +1095,11 @@ impl AbstractEngine {
                 c.pump();
             }
         }
-        // 代币生命周期分类：先按到达序消费每笔 tick 通知（不等 factorsUpdated，
-        // preFilter 跳过的老票也能按块推进）；随后再消费合并的 host 事件流。
+        // 代币生命周期分类：只记录每笔 tick 的最新 (区块,时刻)，不在此处物化因子；
+        // 真正的分类延迟到 factorsUpdated/买入评估时用已有当前因子计算（无买入场景不生成）。
         let lc_ticks = self.ports.fa.drain_lifecycle_ticks();
         for (token, block, ts) in lc_ticks {
-            self.observe_token_lifecycle_raw(&token, block, ts, None);
+            self.note_token_lifecycle_tick(&token, block, ts);
         }
         // Production bridge events (ops + FA factorsUpdated interleaved in
         // collector arrival order). Another collector wrapper shares the same

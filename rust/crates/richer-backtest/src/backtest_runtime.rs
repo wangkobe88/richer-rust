@@ -601,8 +601,6 @@ pub struct BacktestRuntime {
     lifecycle_run_id: Option<i64>,
     /// 已闭合但尚未批量落库的生命周期段（避免逐区块逐 token 同步 HTTP 写库）。
     lifecycle_pending: Vec<LifecycleSegment>,
-    /// 生命周期表达式引用的因子键并集（只物化这些键，避免每次全量重建）。
-    lifecycle_needed_keys: Vec<String>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -691,7 +689,6 @@ impl BacktestRuntime {
             lifecycle_last: HashMap::new(),
             lifecycle_run_id: None,
             lifecycle_pending: Vec::new(),
-            lifecycle_needed_keys: Vec::new(),
         })
     }
 
@@ -720,20 +717,6 @@ impl BacktestRuntime {
         self.lifecycle_last.clear();
         self.lifecycle_run_id = None;
         self.lifecycle_pending.clear();
-        self.lifecycle_needed_keys = self
-            .lifecycle_config
-            .as_ref()
-            .map(|c| {
-                let mut keys: Vec<String> = c
-                    .classes
-                    .iter()
-                    .flat_map(|cl| cl.refs.iter().cloned())
-                    .collect();
-                keys.sort();
-                keys.dedup();
-                keys
-            })
-            .unwrap_or_default();
         Ok(())
     }
 
@@ -788,18 +771,7 @@ impl BacktestRuntime {
         }
     }
 
-    /// 缓冲已闭合段，满批才落库（回放期间绝不按区块/按 token 同步写库）。
-    fn flush_lifecycle_pending(&mut self, ctx: &mut ReplayCtx, force_all: bool) {
-        if self.lifecycle_pending.is_empty() {
-            return;
-        }
-        let len = self.lifecycle_pending.len();
-        if !force_all && len < LIFECYCLE_FLUSH_ROWS {
-            return;
-        }
-        let batch = std::mem::take(&mut self.lifecycle_pending);
-        self.persist_lifecycle_batch(&batch, ctx);
-    }
+
 
     pub fn has_gate_services(&self) -> bool {
         self.gate_services.is_some()
@@ -853,11 +825,40 @@ impl BacktestRuntime {
         self.point_type_runtime = Some(PointTypeRuntime::from_owned(entries));
     }
 
+    /// 懒推进生命周期分类：只有到达买入评估/需要点位的 token 才计算 tokenType
+    /// （代币类别就是一个因子；无买入交易的票不再逐 tick/逐区块生成）。
+    fn ensure_lifecycle_for_eval(
+        &mut self,
+        factors: &richer_strategy::FactorResults,
+        token: &str,
+    ) {
+        let Some(cfg) = self.lifecycle_config.clone() else {
+            return;
+        };
+        let Some((block, ts)) = self.lifecycle_last.get(token).copied() else {
+            return;
+        };
+        if block <= 0 {
+            return;
+        }
+        if let Some(st) = self.lifecycle_tracker.get(token) {
+            if block <= st.last_block {
+                return;
+            }
+        }
+        let st = self.lifecycle_tracker.observe(token, &cfg, block, factors);
+        self.lifecycle_segments
+            .observe(token, block, ts.round() as i64, &st);
+        let completed = self.lifecycle_segments.take_completed();
+        self.lifecycle_pending.extend(completed);
+    }
+
     fn classify_point_type_current(
-        &self,
+        &mut self,
         factors: &richer_strategy::FactorResults,
         token: &str,
     ) -> Option<richer_strategy::strategy::PointTypeInfo> {
+        self.ensure_lifecycle_for_eval(factors, token);
         let tt = self
             .lifecycle_tracker
             .get(token)
@@ -3484,37 +3485,22 @@ impl LoopRuntime for BacktestRuntime {
         token_address: &str,
         block_number: i64,
         tick_ts: f64,
-        ctx: &mut ReplayCtx,
+        _ctx: &mut ReplayCtx,
         _state: &mut ReplayState,
     ) {
-        let Some(cfg) = self.lifecycle_config.clone() else {
-            return;
-        };
-        if block_number <= 0 {
+        if self.lifecycle_config.is_none() || block_number <= 0 {
             return;
         }
-        if let Some((last_block, _)) = self.lifecycle_last.get(token_address).copied() {
-            if block_number <= last_block {
-                return; // 同块/迟到旧块不重复推进
-            }
-        }
-        // 当前因子口径：process_tick 已处理本笔 tick；只物化生命周期表达式引用键的子集。
-        let needed = self.lifecycle_needed_keys.clone();
-        let Some(fr) = ctx
-            .fa
-            .build_lifecycle_factor_map(token_address, tick_ts, Some(&needed))
-            .map(|m| adapter_for_frame(&m))
-        else {
-            return;
+        // 只记录最新 tick 的 (区块, 时刻)；因子不在每 tick 物化——
+        // 统一延迟到买入评估/门层真正需要分类时用当前因子计算（见 ensure_lifecycle_for_eval）。
+        let newer = match self.lifecycle_last.get(token_address).copied() {
+            Some((last_block, _)) => block_number > last_block,
+            None => true,
         };
-        let st = self.lifecycle_tracker.observe(token_address, &cfg, block_number, &fr);
-        self.lifecycle_segments
-            .observe(token_address, block_number, tick_ts.round() as i64, &st);
-        self.lifecycle_last
-            .insert(token_address.to_string(), (block_number, tick_ts));
-        let completed = self.lifecycle_segments.take_completed();
-        self.lifecycle_pending.extend(completed);
-        self.flush_lifecycle_pending(ctx, false);
+        if newer {
+            self.lifecycle_last
+                .insert(token_address.to_string(), (block_number, tick_ts));
+        }
     }
 
     fn finalize_lifecycle(&mut self, ctx: &mut ReplayCtx, _state: &mut ReplayState) {
