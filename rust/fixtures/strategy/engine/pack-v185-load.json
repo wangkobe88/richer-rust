@@ -7723,9 +7723,6 @@
               "mm_early_sellpoint",
               "mm_early_confirm",
               "market_maker_late_pit",
-              "quiet_hold_low_turnover",
-              "epr_absorption",
-              "early_pullback_hold_refined",
               "normal"
             ],
             "cardQuota": null,
@@ -7735,18 +7732,24 @@
               27,
               32,
               21,
+              33,
+              34,
               28,
               35,
               36,
               37,
               38,
               39,
+              30,
               41
             ],
             "inactive": [
               "mm_early_organic_absorption",
               "mm_early_absorption_rebound",
-              "high_hold_retail"
+              "quiet_hold_low_turnover",
+              "high_hold_retail",
+              "epr_absorption",
+              "early_pullback_hold_refined"
             ],
             "source": "registry"
           },
@@ -7774,17 +7777,20 @@
           27,
           32,
           21,
+          33,
+          34,
           28,
           35,
           36,
           37,
           38,
           39,
+          30,
           41
         ],
         "pointTypeActiveById": {
-          "early_pullback_hold_refined": true,
-          "epr_absorption": true,
+          "early_pullback_hold_refined": false,
+          "epr_absorption": false,
           "high_hold_retail": false,
           "high_momentum_cool_turnover": true,
           "market_maker_late_pit": true,
@@ -7796,7 +7802,7 @@
           "mm_early_organic_momentum": true,
           "mm_early_sellpoint": true,
           "normal": true,
-          "quiet_hold_low_turnover": true
+          "quiet_hold_low_turnover": false
         },
         "sellPointTypeActiveById": {
           "high_cap": true,
@@ -7826,10 +7832,10 @@
         },
         "premiseLegIds": [
           "buy_2_29",
-          "buy_8_40"
+          "buy_6_40"
         ],
         "buildStrategyConfig": {
-          "buyCount": 10,
+          "buyCount": 7,
           "sellCount": 40,
           "buySameAsDefinitionBuyLegs": false,
           "sellSameAsDefinitionSellLegs": true,
@@ -7840,10 +7846,7 @@
             31,
             24,
             25,
-            33,
-            34,
-            40,
-            30
+            40
           ],
           "buyPointTypes": [
             "market_maker_rhythm_pit",
@@ -7852,10 +7855,7 @@
             "market_maker_late_pit",
             "mm_early_organic_momentum",
             "high_momentum_cool_turnover",
-            "early_pullback_hold_refined",
-            "early_pullback_hold_refined",
-            "mm_early_sellpoint",
-            "epr_absorption"
+            "mm_early_sellpoint"
           ],
           "sellLegIds": [
             "stallStop",
@@ -7906,10 +7906,7 @@
             "buy_3_31",
             "buy_4_24",
             "buy_5_25",
-            "buy_6_33",
-            "buy_7_34",
-            "buy_8_40",
-            "buy_9_30"
+            "buy_6_40"
           ],
           "liveSellIds": [
             "sell_0_0",
@@ -7960,10 +7957,7 @@
             "buy_3_31",
             "buy_4_24",
             "buy_5_25",
-            "buy_6_33",
-            "buy_7_34",
-            "buy_8_40",
-            "buy_9_30"
+            "buy_6_40"
           ],
           "backtestSellIds": [
             "sell_0_0",

@@ -94,8 +94,14 @@ fn sell_point_type_active_strict_true(t: &SellPointTypeEntry) -> bool {
     }
 }
 
-/// JS `t.condition ?? null`.
+/// 页面展示点位策略条件：有拆分后的 `conditionV2`（tokenType 类别 + 点位本身
+/// 要求）时优先展示它，确保每个在役点位策略都带对应 tokenType；否则回落 v1。
 fn point_type_condition_json(t: &PointTypeEntry) -> Value {
+    if let Some(v2) = &t.condition_v2 {
+        if !v2.is_empty() {
+            return Value::String(v2.clone());
+        }
+    }
     match &t.condition_raw {
         Some(JsVal::Undefined) | Some(JsVal::Null) => Value::Null,
         Some(other) => match jsval_response_json(other) {

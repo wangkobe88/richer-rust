@@ -444,7 +444,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -499,7 +499,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -509,12 +509,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -524,8 +524,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -562,7 +562,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "7785"
+          "content-length": "5519"
         },
         "json": {
           "success": true,
@@ -573,19 +573,19 @@
                 "id": "market_maker_rhythm_pit",
                 "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72)) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)"
+                "condition": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))"
               },
               {
                 "id": "mm_early_organic_momentum",
                 "label": "做市币-早买·多渠道强动能：非GMGN主路由包场-开盘快速拉升",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
               },
               {
                 "id": "high_momentum_cool_turnover",
                 "label": "高位强势·换手不过热：30秒急涨拉升-近180秒成交笔数克制",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
               },
               {
                 "id": "mm_early_organic_absorption",
@@ -597,36 +597,36 @@
                 "id": "market_maker_regular_pit",
                 "label": "普通做市币-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8"
+                "condition": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "mm_early_absorption_rebound",
                 "label": "做市币-早买·持续卖出后承接反弹再买入（早形14子句+承接6子句；做市早期延伸）",
                 "active": false,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
               },
               {
                 "id": "mm_early_sellpoint",
                 "label": "做市币-早买·健康卖点回踩（混合卖主块）+异常最高市值上限+recentFamousSellBnb因子门",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
               },
               {
                 "id": "mm_early_confirm",
                 "label": "做市币-早买待确认-同块钱包成对买入-每块有交易-证据未齐先买-3秒内不成做市币即离场",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "market_maker_late_pit",
                 "label": "做市币-后段做市-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 120 AND tokenAgeSec < 450 AND lifetimeTradeVolumeBnb >= 4.8 AND actTotalBnb >= 2.5 AND actTotalBnb30s >= 2.5 AND actTotalBnb60s >= 4 AND actTradesPerSec >= 2.5 AND actTradesPerSec30s >= 1.5 AND blockGapLe1Pct16 >= 80 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
+                "condition": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
               },
               {
@@ -638,13 +638,13 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
               },
               {
@@ -656,8 +656,8 @@
             ]
           }
         },
-        "body_sha256": "16bdbbc8006756066548b9c380f081b430e2748fbcea7e8c3f3f69f8dc5b4d47",
-        "body_length": 7785,
+        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
+        "body_length": 5519,
         "db_calls": []
       }
     },
@@ -694,7 +694,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "7785"
+          "content-length": "5519"
         },
         "json": {
           "success": true,
@@ -705,19 +705,19 @@
                 "id": "market_maker_rhythm_pit",
                 "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72)) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)"
+                "condition": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))"
               },
               {
                 "id": "mm_early_organic_momentum",
                 "label": "做市币-早买·多渠道强动能：非GMGN主路由包场-开盘快速拉升",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
               },
               {
                 "id": "high_momentum_cool_turnover",
                 "label": "高位强势·换手不过热：30秒急涨拉升-近180秒成交笔数克制",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
               },
               {
                 "id": "mm_early_organic_absorption",
@@ -729,36 +729,36 @@
                 "id": "market_maker_regular_pit",
                 "label": "普通做市币-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8"
+                "condition": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "mm_early_absorption_rebound",
                 "label": "做市币-早买·持续卖出后承接反弹再买入（早形14子句+承接6子句；做市早期延伸）",
                 "active": false,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
               },
               {
                 "id": "mm_early_sellpoint",
                 "label": "做市币-早买·健康卖点回踩（混合卖主块）+异常最高市值上限+recentFamousSellBnb因子门",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
               },
               {
                 "id": "mm_early_confirm",
                 "label": "做市币-早买待确认-同块钱包成对买入-每块有交易-证据未齐先买-3秒内不成做市币即离场",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "market_maker_late_pit",
                 "label": "做市币-后段做市-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 120 AND tokenAgeSec < 450 AND lifetimeTradeVolumeBnb >= 4.8 AND actTotalBnb >= 2.5 AND actTotalBnb30s >= 2.5 AND actTotalBnb60s >= 4 AND actTradesPerSec >= 2.5 AND actTradesPerSec30s >= 1.5 AND blockGapLe1Pct16 >= 80 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
+                "condition": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
               },
               {
@@ -770,13 +770,13 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
               },
               {
@@ -788,8 +788,8 @@
             ]
           }
         },
-        "body_sha256": "16bdbbc8006756066548b9c380f081b430e2748fbcea7e8c3f3f69f8dc5b4d47",
-        "body_length": 7785,
+        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
+        "body_length": 5519,
         "db_calls": []
       }
     },
@@ -829,7 +829,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "7785"
+          "content-length": "5519"
         },
         "json": {
           "success": true,
@@ -840,19 +840,19 @@
                 "id": "market_maker_rhythm_pit",
                 "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72)) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)"
+                "condition": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))"
               },
               {
                 "id": "mm_early_organic_momentum",
                 "label": "做市币-早买·多渠道强动能：非GMGN主路由包场-开盘快速拉升",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
               },
               {
                 "id": "high_momentum_cool_turnover",
                 "label": "高位强势·换手不过热：30秒急涨拉升-近180秒成交笔数克制",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
               },
               {
                 "id": "mm_early_organic_absorption",
@@ -864,36 +864,36 @@
                 "id": "market_maker_regular_pit",
                 "label": "普通做市币-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8"
+                "condition": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "mm_early_absorption_rebound",
                 "label": "做市币-早买·持续卖出后承接反弹再买入（早形14子句+承接6子句；做市早期延伸）",
                 "active": false,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
               },
               {
                 "id": "mm_early_sellpoint",
                 "label": "做市币-早买·健康卖点回踩（混合卖主块）+异常最高市值上限+recentFamousSellBnb因子门",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
               },
               {
                 "id": "mm_early_confirm",
                 "label": "做市币-早买待确认-同块钱包成对买入-每块有交易-证据未齐先买-3秒内不成做市币即离场",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "market_maker_late_pit",
                 "label": "做市币-后段做市-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 120 AND tokenAgeSec < 450 AND lifetimeTradeVolumeBnb >= 4.8 AND actTotalBnb >= 2.5 AND actTotalBnb30s >= 2.5 AND actTotalBnb60s >= 4 AND actTradesPerSec >= 2.5 AND actTradesPerSec30s >= 1.5 AND blockGapLe1Pct16 >= 80 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
+                "condition": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
               },
               {
@@ -905,13 +905,13 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
               },
               {
@@ -923,8 +923,8 @@
             ]
           }
         },
-        "body_sha256": "16bdbbc8006756066548b9c380f081b430e2748fbcea7e8c3f3f69f8dc5b4d47",
-        "body_length": 7785,
+        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
+        "body_length": 5519,
         "db_calls": []
       }
     },
@@ -961,7 +961,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1016,7 +1016,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1026,12 +1026,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1041,8 +1041,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -1079,7 +1079,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1134,7 +1134,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1144,12 +1144,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1159,8 +1159,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -1197,7 +1197,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "7785"
+          "content-length": "5519"
         },
         "json": {
           "success": true,
@@ -1208,19 +1208,19 @@
                 "id": "market_maker_rhythm_pit",
                 "label": "强势做市币-每块有交易-机械阶梯拉盘-中途深砸次低价坑-闪电毕业暴拉币",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND sinceLaunchTrades <= 80 AND tradedBlkCount <= 20 AND famousBuySharePct <= 20 AND famousHoldSharePct <= 15 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72)) AND top1HolderSupplyPct <= 15 AND top2HolderCircPct <= 40 AND (devSelfBuySupplyPct IS NULL OR devSelfBuySupplyPct < 7.5 OR devHoldSupplyPct <= 0 OR devHoldSupplyPct IS NULL)"
+                "condition": "tokenType == \"strong_market_maker\" AND (actTotalBnb >= 3.75 OR currentVsLaunchPct <= 100) AND currentVsLaunchPct >= 212 AND currentVsLaunchPct <= 600 AND marketBnbPerWallet10m >= 0.26 AND (famousLifetimeBuyN >= 1 OR currentVsLaunchPct <= 100 OR (blockLiquidityMedBnb >= 0.83 AND blockLiquidityCv <= 0.72))"
               },
               {
                 "id": "mm_early_organic_momentum",
                 "label": "做市币-早买·多渠道强动能：非GMGN主路由包场-开盘快速拉升",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND gmgnRouterBuySharePct <= 60 AND riseSpeed >= 450"
               },
               {
                 "id": "high_momentum_cool_turnover",
                 "label": "高位强势·换手不过热：30秒急涨拉升-近180秒成交笔数克制",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
+                "condition": "tokenType == \"market_maker_early\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND chg30Pct >= 175 AND relTrades180s <= 70 AND buyCount <= 42"
               },
               {
                 "id": "mm_early_organic_absorption",
@@ -1232,36 +1232,36 @@
                 "id": "market_maker_regular_pit",
                 "label": "普通做市币-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 3 AND actTotalBnb >= 2.5 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 8 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 8"
+                "condition": "tokenType == \"market_maker_regular\" AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "mm_early_absorption_rebound",
                 "label": "做市币-早买·持续卖出后承接反弹再买入（早形14子句+承接6子句；做市早期延伸）",
                 "active": false,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5"
               },
               {
                 "id": "mm_early_sellpoint",
                 "label": "做市币-早买·健康卖点回踩（混合卖主块）+异常最高市值上限+recentFamousSellBnb因子门",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockChgPct <= -8.5 AND curBlockTotalBnb >= 0.47 AND curBlockSellSharePct >= 51.8 AND curBlockSellSharePct <= 99 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50"
               },
               {
                 "id": "mm_early_confirm",
                 "label": "做市币-早买待确认-同块钱包成对买入-每块有交易-证据未齐先买-3秒内不成做市币即离场",
                 "active": true,
-                "condition": "tokenAgeSec >= 4 AND actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 80 AND bundle2WalletBnbSharePct >= 60 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND tradedBlkCount >= 5 AND tradedBlkCount <= 70 AND minMaxBlockSpan >= 5"
+                "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "market_maker_late_pit",
                 "label": "做市币-后段做市-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑",
                 "active": true,
-                "condition": "tokenAgeSec >= 120 AND tokenAgeSec < 450 AND lifetimeTradeVolumeBnb >= 4.8 AND actTotalBnb >= 2.5 AND actTotalBnb30s >= 2.5 AND actTotalBnb60s >= 4 AND actTradesPerSec >= 2.5 AND actTradesPerSec30s >= 1.5 AND blockGapLe1Pct16 >= 80 AND blockGapLe1Pct64 >= 60 AND bundle2WalletBnbShareWin32Pct >= 60 AND firstBlockBuySupplyPct < 25 AND tradedBlkWin60s >= 16 AND minMaxBlockSpan >= 8 AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
+                "condition": "tokenType == \"market_maker_late\" AND priceVsMean180Pct >= 10 AND chg30Pct >= 10 AND athVsLaunchPct <= 300 AND currentVsLaunchPct <= 300"
               },
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1"
               },
               {
@@ -1273,13 +1273,13 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0"
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true,
+                "active": false,
                 "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1"
               },
               {
@@ -1291,8 +1291,8 @@
             ]
           }
         },
-        "body_sha256": "16bdbbc8006756066548b9c380f081b430e2748fbcea7e8c3f3f69f8dc5b4d47",
-        "body_length": 7785,
+        "body_sha256": "d0fc3374cf89d19fd9b04392c1001c0669a16c2aad14b1fa17f55b2bf59f2529",
+        "body_length": 5519,
         "db_calls": []
       }
     },
@@ -1327,7 +1327,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1382,7 +1382,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1392,12 +1392,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1407,8 +1407,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -1443,7 +1443,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1498,7 +1498,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1508,12 +1508,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1523,8 +1523,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -1559,7 +1559,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "raw_body": "",
         "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1628,7 +1628,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1683,7 +1683,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1693,12 +1693,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1708,8 +1708,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },
@@ -1779,7 +1779,7 @@
           "vary": "Origin",
           "access-control-allow-credentials": "true",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "2293"
+          "content-length": "2296"
         },
         "json": {
           "success": true,
@@ -1834,7 +1834,7 @@
               {
                 "id": "quiet_hold_low_turnover",
                 "label": "安静站住·低换手（成熟低位低换手）",
-                "active": true
+                "active": false
               },
               {
                 "id": "high_hold_retail",
@@ -1844,12 +1844,12 @@
               {
                 "id": "epr_absorption",
                 "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
-                "active": true
+                "active": false
               },
               {
                 "id": "early_pullback_hold_refined",
                 "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
-                "active": true
+                "active": false
               },
               {
                 "id": "normal",
@@ -1859,8 +1859,8 @@
             ]
           }
         },
-        "body_sha256": "beef28f3945ef3cf9e16dc6e04691c82c4df94d968d41d386f37c3e01b948a41",
-        "body_length": 2293,
+        "body_sha256": "e13996f9bdf17c9e7f94baad2c7db4021afb6cd2138f35ce34f05b701c3dd171",
+        "body_length": 2296,
         "db_calls": []
       }
     },

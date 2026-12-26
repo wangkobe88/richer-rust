@@ -19582,17 +19582,17 @@
               "mm_early_sellpoint",
               "mm_early_confirm",
               "market_maker_late_pit",
-              "quiet_hold_low_turnover",
               "high_hold_retail",
-              "epr_absorption",
-              "early_pullback_hold_refined",
               "normal"
             ],
             "cardQuota": null,
             "disabledLegs": [],
             "inactive": [
               "mm_early_organic_absorption",
-              "mm_early_absorption_rebound"
+              "mm_early_absorption_rebound",
+              "quiet_hold_low_turnover",
+              "epr_absorption",
+              "early_pullback_hold_refined"
             ],
             "source": "experiment"
           },
@@ -19616,8 +19616,8 @@
         },
         "pointTypeDisabledLegs": [],
         "pointTypeActiveById": {
-          "early_pullback_hold_refined": true,
-          "epr_absorption": true,
+          "early_pullback_hold_refined": false,
+          "epr_absorption": false,
           "high_hold_retail": true,
           "high_momentum_cool_turnover": true,
           "market_maker_late_pit": true,
@@ -19629,7 +19629,7 @@
           "mm_early_organic_momentum": true,
           "mm_early_sellpoint": true,
           "normal": true,
-          "quiet_hold_low_turnover": true
+          "quiet_hold_low_turnover": false
         },
         "sellPointTypeActiveById": {
           "high_cap": true,
@@ -19781,10 +19781,7 @@
               "mm_early_sellpoint",
               "mm_early_confirm",
               "market_maker_late_pit",
-              "quiet_hold_low_turnover",
               "high_hold_retail",
-              "epr_absorption",
-              "early_pullback_hold_refined",
               "normal"
             ],
             "cardQuota": null,
@@ -19794,7 +19791,10 @@
             "inactive": [
               "market_maker_rhythm_pit",
               "mm_early_organic_absorption",
-              "mm_early_absorption_rebound"
+              "mm_early_absorption_rebound",
+              "quiet_hold_low_turnover",
+              "epr_absorption",
+              "early_pullback_hold_refined"
             ],
             "source": "experiment"
           },
@@ -19820,8 +19820,8 @@
           10
         ],
         "pointTypeActiveById": {
-          "early_pullback_hold_refined": true,
-          "epr_absorption": true,
+          "early_pullback_hold_refined": false,
+          "epr_absorption": false,
           "high_hold_retail": true,
           "high_momentum_cool_turnover": true,
           "market_maker_late_pit": true,
@@ -19833,7 +19833,7 @@
           "mm_early_organic_momentum": true,
           "mm_early_sellpoint": true,
           "normal": true,
-          "quiet_hold_low_turnover": true
+          "quiet_hold_low_turnover": false
         },
         "sellPointTypeActiveById": {
           "high_cap": true,
@@ -20236,10 +20236,7 @@
               "mm_early_sellpoint",
               "mm_early_confirm",
               "market_maker_late_pit",
-              "quiet_hold_low_turnover",
               "high_hold_retail",
-              "epr_absorption",
-              "early_pullback_hold_refined",
               "normal"
             ],
             "cardQuota": {
@@ -20248,7 +20245,10 @@
             "disabledLegs": [],
             "inactive": [
               "mm_early_organic_absorption",
-              "mm_early_absorption_rebound"
+              "mm_early_absorption_rebound",
+              "quiet_hold_low_turnover",
+              "epr_absorption",
+              "early_pullback_hold_refined"
             ],
             "source": "experiment"
           },
@@ -20272,8 +20272,8 @@
         },
         "pointTypeDisabledLegs": [],
         "pointTypeActiveById": {
-          "early_pullback_hold_refined": true,
-          "epr_absorption": true,
+          "early_pullback_hold_refined": false,
+          "epr_absorption": false,
           "high_hold_retail": true,
           "high_momentum_cool_turnover": true,
           "market_maker_late_pit": true,
@@ -20285,7 +20285,7 @@
           "mm_early_organic_momentum": true,
           "mm_early_sellpoint": true,
           "normal": true,
-          "quiet_hold_low_turnover": true
+          "quiet_hold_low_turnover": false
         },
         "sellPointTypeActiveById": {
           "high_cap": true,

@@ -60,30 +60,6 @@
       "minDwellBlocks": 2
     },
     {
-      "id": "pullback_hold",
-      "label": "首波回落站住",
-      "family": "holder",
-      "enter": "athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65",
-      "stay": "athVsFloorPct >= 80 AND maxDrawdownFromPeakPct >= 20 AND maxDrawdownFromPeakPct <= 70 AND mcapFromPeakPct >= 15 AND postPeakLowAgeSec >= 10 AND reboundFromPostPeakLowPct >= 1 AND upLegNetBnb >= 4 AND waveBuyerStillLongPct >= 55",
-      "minDwellBlocks": 2
-    },
-    {
-      "id": "high_hold",
-      "label": "高点站住",
-      "family": "holder",
-      "enter": "minMcap180s >= 10 AND marketCap <= 25 AND holdersExDust >= 15 AND firstBlockBuySupplyPct < 29 AND (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 4.5",
-      "stay": "minMcap180s >= 8 AND marketCap <= 40 AND holdersExDust >= 10 AND firstBlockBuySupplyPct < 35 AND (maxBlockBuyWallets < 20 OR maxBlockBuyCircPct < 60 OR postSweepMedBlockBuyBnb > 0.02 OR postSweepMedBlockBuyBnb IS NULL) AND actTotalBnb30s <= 6",
-      "minDwellBlocks": 3
-    },
-    {
-      "id": "quiet_hold",
-      "label": "安静站住低换手",
-      "family": "holder",
-      "enter": "minMcap180s >= 10 AND actTotalBnb60s <= 1",
-      "stay": "minMcap180s >= 8 AND actTotalBnb60s <= 1.5",
-      "minDwellBlocks": 3
-    },
-    {
       "id": "weak_zhuang",
       "label": "弱庄币",
       "family": "zhuang",

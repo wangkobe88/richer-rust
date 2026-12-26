@@ -4731,7 +4731,7 @@
           },
           {
             "id": "quiet_hold_low_turnover",
-            "active": true,
+            "active": false,
             "buyPointPolicy": "skip",
             "activation": {
               "fp": "skip",
@@ -4798,7 +4798,7 @@
           },
           {
             "id": "epr_absorption",
-            "active": true,
+            "active": false,
             "buyPointPolicy": "stuffingOnly",
             "activation": {
               "fp": "skip",
@@ -4824,7 +4824,7 @@
           },
           {
             "id": "early_pullback_hold_refined",
-            "active": true,
+            "active": false,
             "buyPointPolicy": "stuffingOnly",
             "activation": {
               "fp": "skip",

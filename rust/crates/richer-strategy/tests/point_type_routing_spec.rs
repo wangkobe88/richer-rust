@@ -435,9 +435,9 @@ fn registry_order_ids_labels_refs_parity() {
     ];
     let got_ids: Vec<&str> = pts.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(got_ids, expected_ids);
-    // active defaults: 11 active (10 + normal), 3 inactive
+    // active defaults: 8 active (7 + normal), 6 inactive（2026-12-26 停用 quiet/high_hold/epr/early_pullback）
     let active_count = pts.iter().filter(|t| point_type_active_default(t)).count();
-    assert_eq!(active_count, 11);
+    assert_eq!(active_count, 8);
     // premises: exactly 7 types carry premise and all share confirmCondition
     let with_premise: Vec<&str> = pts
         .iter()
@@ -464,7 +464,7 @@ fn registry_order_ids_labels_refs_parity() {
     }
     assert_eq!(point_type_active_default(&point_entry("normal")), true);
     assert_eq!(point_type_active_default(&point_entry("high_hold_retail")), false);
-    assert_eq!(point_type_active_default(&point_entry("quiet_hold_low_turnover")), true);
+    assert_eq!(point_type_active_default(&point_entry("quiet_hold_low_turnover")), false);
 
     // refs parity (quirk: identifier tokens inside quoted literals included)
     let expected: serde_json::Value = serde_json::from_str(EXPECTED_POINT_REFS).unwrap();
@@ -962,7 +962,7 @@ fn classify_ladder_order_overlaps() {
             ("actTotalBnb60s".to_string(), JsValue::Number(1.0)),
         ],
     );
-    let hhr_on = active_with(&active, &[("high_hold_retail", true)]);
+    let hhr_on = active_with(&active, &[("high_hold_retail", true), ("quiet_hold_low_turnover", true)]);
     assert_eq!(
         classify_point_type(&overlap, Some(&hhr_on)).unwrap().type_id,
         "quiet_hold_low_turnover"
@@ -1016,7 +1016,8 @@ fn classify_snapshot_quirks_and_map_inputs() {
         (JsValue::String("minMcap180s".into()), JsValue::Number(10.0)),
         (JsValue::String("actTotalBnb60s".into()), JsValue::Number(1.0)),
     ]);
-    let minfo = classify_point_type(&map_fr, None).unwrap();
+    let quiet_on = active_with(&effective_point_type_active(None), &[("quiet_hold_low_turnover", true)]);
+    let minfo = classify_point_type(&map_fr, Some(&quiet_on)).unwrap();
     assert_eq!(minfo.type_id, "quiet_hold_low_turnover");
     assert!(minfo.snapshot.is_empty());
 }

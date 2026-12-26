@@ -355,7 +355,7 @@
           },
           {
             "id": "quiet_hold_low_turnover",
-            "active": true,
+            "active": false,
             "label": "安静站住·低换手（成熟低位低换手）",
             "condition": "tokenAgeSec >= 300 AND minMcap180s >= 10 AND actTotalBnb60s <= 1",
             "policy": {
@@ -404,7 +404,7 @@
           },
           {
             "id": "epr_absorption",
-            "active": true,
+            "active": false,
             "label": "首波后回落站住·卖后有承接（卖主释放后承接帧入场：EPR 结构+连续卖主块+块成交额+卖占比≤70+无小额捆绑砸盘）",
             "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0",
             "policy": {
@@ -421,7 +421,7 @@
           },
           {
             "id": "early_pullback_hold_refined",
-            "active": true,
+            "active": false,
             "label": "首波后回落站住再启（强化）：强首波→回撤不破关键价格线/筹码留存/资金结构成立→再启买入",
             "condition": "tokenAgeSec >= 45 AND tokenAgeSec <= 1200 AND athVsFloorPct >= 100 AND maxDrawdownFromPeakPct >= 25 AND maxDrawdownFromPeakPct <= 60 AND mcapFromPeakPct >= 20 AND postPeakLowAgeSec >= 15 AND reboundFromPostPeakLowPct >= 2 AND upLegNetBnb >= 6 AND waveBuyerStillLongPct >= 65 AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1",
             "policy": {
@@ -1283,7 +1283,7 @@
           },
           {
             "id": "quiet_hold_low_turnover",
-            "active": true,
+            "active": false,
             "policy": {
               "factorCheckArms": "skip",
               "factorCheckArmActivate": [
@@ -1441,7 +1441,7 @@
           },
           {
             "id": "epr_absorption",
-            "active": true,
+            "active": false,
             "policy": {
               "factorCheckArms": "skip",
               "factorCheckArmActivate": [
@@ -1490,7 +1490,7 @@
           },
           {
             "id": "early_pullback_hold_refined",
-            "active": true,
+            "active": false,
             "policy": {
               "factorCheckArms": "skip",
               "actFront": "pass",
@@ -5739,7 +5739,7 @@
         },
         "fp_type_quiet_hold_low_turnover__clean_decide": {
           "typeId": "quiet_hold_low_turnover",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -5811,7 +5811,7 @@
         },
         "fp_type_quiet_hold_low_turnover__multi_hit": {
           "typeId": "quiet_hold_low_turnover",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -5861,7 +5861,7 @@
         },
         "fp_type_quiet_hold_low_turnover__fam_thin": {
           "typeId": "quiet_hold_low_turnover",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6274,7 +6274,7 @@
         },
         "fp_type_epr_absorption__clean_decide": {
           "typeId": "epr_absorption",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6355,7 +6355,7 @@
         },
         "fp_type_epr_absorption__multi_hit": {
           "typeId": "epr_absorption",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6411,7 +6411,7 @@
         },
         "fp_type_epr_absorption__fam_thin": {
           "typeId": "epr_absorption",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6467,7 +6467,7 @@
         },
         "fp_type_early_pullback_hold_refined__clean_decide": {
           "typeId": "early_pullback_hold_refined",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6560,7 +6560,7 @@
         },
         "fp_type_early_pullback_hold_refined__multi_hit": {
           "typeId": "early_pullback_hold_refined",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6625,7 +6625,7 @@
         },
         "fp_type_early_pullback_hold_refined__fam_thin": {
           "typeId": "early_pullback_hold_refined",
-          "active": true,
+          "active": false,
           "activation": {
             "fp": "skip",
             "fpExempt": [],
@@ -6936,7 +6936,7 @@
           ],
           "dormantCount": 24,
           "activatedByAnyCount": 95,
-          "activatedByActiveCount": 75,
+          "activatedByActiveCount": 65,
           "allowedUnderAllow": {
             "quiet_hold_mcap_low": true,
             "quiet_hold_top2_concentrated": true,

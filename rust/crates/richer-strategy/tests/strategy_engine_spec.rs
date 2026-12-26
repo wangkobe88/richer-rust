@@ -290,7 +290,7 @@ fn main_pack_v185_parity_live_and_backtest() {
         })
         .cloned()
         .collect();
-    assert_eq!(filtered_buy.len(), 10);
+    assert_eq!(filtered_buy.len(), 7);
     let sell_arr: Vec<JsVal> = sell_legs_v.as_array().unwrap().to_vec();
 
     let ks = FactorKeySets::baseline();
@@ -2142,8 +2142,8 @@ fn resolve_pack_point_types_card_quota_and_premise() {
     let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
     assert_eq!(audit.prop("source"), JsVal::str("registry"));
     assert_eq!(audit.prop("inactive").as_array().unwrap()[0], JsVal::str("mm_early_organic_absorption"));
-    assert_eq!(audit.prop("active").as_array().unwrap().len(), 11);
-    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 3);
+    assert_eq!(audit.prop("active").as_array().unwrap().len(), 8);
+    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 6);
     assert_eq!(audit.prop("cardQuota"), JsVal::Null);
     let built = res.build_strategy_config().unwrap();
     assert_eq!(built.prop("buyStrategies").as_array().unwrap().len(), 1);

@@ -1640,10 +1640,10 @@
       "mm_early_sellpoint": true,
       "mm_early_confirm": true,
       "market_maker_late_pit": true,
-      "quiet_hold_low_turnover": true,
+      "quiet_hold_low_turnover": false,
       "high_hold_retail": false,
-      "epr_absorption": true,
-      "early_pullback_hold_refined": true,
+      "epr_absorption": false,
+      "early_pullback_hold_refined": false,
       "normal": true
     },
     "point_effective_active_empty": {
@@ -1656,10 +1656,10 @@
       "mm_early_sellpoint": true,
       "mm_early_confirm": true,
       "market_maker_late_pit": true,
-      "quiet_hold_low_turnover": true,
+      "quiet_hold_low_turnover": false,
       "high_hold_retail": false,
-      "epr_absorption": true,
-      "early_pullback_hold_refined": true,
+      "epr_absorption": false,
+      "early_pullback_hold_refined": false,
       "normal": true
     },
     "epo_stall_mode_extend": {

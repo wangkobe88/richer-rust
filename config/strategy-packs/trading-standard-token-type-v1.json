@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-token-type-v1",
-  "description": "第一个版本·使用 tokenType 的 pointType 策略（tokenLifecycle v1 + pointType conditionV2；基底=trading-standard-v1 有效腿：买 13 腿 / 卖 40 腿；买腿触发条件=conditionV2（tokenType 类别 + 点位本身要求），实验需同时配置 config.tokenLifecycle）。",
+  "description": "第一个版本·使用 tokenType 的 pointType 策略（tokenLifecycle v1 + pointType conditionV2；基底=trading-standard-v1 有效腿：买 8 腿 / 卖 40 腿；买腿触发条件=conditionV2（tokenType 类别 + 点位本身要求），实验需同时配置 config.tokenLifecycle）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -43,26 +43,6 @@
           "triggerCooldownSec": 3
         },
         "description": "普通做市币臂（T313 2026-12-08 ~ 12-10；2026-12-10 用户「整理一下当前正在回测的策略，老的做市臂不要删除，可以给一个\"强势做市币\"的名字，然后再增加一个新的 普通做市币 买入臂，也就是正在迭代的新做市臂」）。pointType 类型=market_maker_regular_pit〔PT144，label「普通做市币-每块有交易-同块钱包成对买入-台阶式拉盘-中途回调次低价坑」，active:true〕——**判据与本腿两层同文**（单测对锁；改判据须同步注册表与本腿并重新部署）。背景=做市币形态换代：9~11 月的「闪电毕业」形态（10 秒 10~50 笔 / 9.8 BNB / 生命 26 秒）在 12 月变成「温和首波 → 控盘持有 → 台阶式二波」（14 笔 / 2.8 BNB / 生命 17 分钟，同块两个钱包等额买入的「钱包对」是主特征），旧识别器在新数据区金狗召回 1/29。判据十一子句：龄 ≥3 秒 ∧ 近 10 秒成交 ≥2.5 BNB ∧ 自发行 ≥1.5 笔/秒 ∧ 近 16 tick 块间隔 ≤1 占比 ≥80（每块都有交易）∧ 同块 ≥2 钱包买入块的 BNB 占比 ≥60（同块钱包对）∧ 首块买入占总供应 <20% ∧ 开盘捆绑簇占比 ≤40 ∧ 现价较发行价 +80% ~ +600% ∧ 有交易块数 8 ~ 70 ∧ 最低价块到最高价块跨度 ≥8。门链=类型 policy（FP 整门直通 + 显式激活四条臂：卖压偏重 mm_heavy_sell_pressure / 臭名昭著钱包重仓 mm_notorious_holder / 巨大购买块 mm_giant_buy_block / 大单钱包已出货 mm_big_buyer_dumping〔PT145 补齐落库计划；PT144 首版只带前两条〕；AF1 直通 / cheat 跳过 / BP 只留塞单门）——「触发是触发、过滤是过滤」：识别只管认出来，买点好坏交给门。对拍（182 同提交对照臂 PGONE，2026-12-10）：金狗 68 集合 26 票 +6.2778 B、两个 36h 窗 119 票 +1.1875 B / 108 票 +4.5114 B。signalGate 同旧做市臂（maxTriggers 1 / fpRetry 0——秒级生命不做门内重评）。全档 docs/做市币识别-新旧形态差异分析与调整方案.md + 交易台账 T313。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 27,
-        "pointType": "high_hold_retail",
-        "condition": "tokenType == \"high_hold\" AND relTrades180s >= 6 AND anchorTickIsBuy == 1 AND chg5Pct >= 0 AND (fallLegSec < 15 OR fallLegSec IS NULL) AND riseLegAmplPct >= 7",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 30
-        },
-        "description": "高点站住的散户票臂（T317 2026-12-14 用户裁定新增点位类型 high_hold_retail〔PT164，active:false 试验期不激活〕，追加在买腿数组末位=既有 23 条买腿位置 id 零漂移）。理念=价格拉升后持续长时间不跌穿市值底线（持平/慢跌/微涨/短暂停滞均可）的散户高认可度票，排除拉盘过快高点接盘票；阶段一先在金狗 190 集合（afd3c34f）构建高召回、与普通做市币互补的基线，阶段二在四窗迭代门控。判据与注册表两层同文：龄 ≥180s（不设上界；红线 14 并集不变）∧ 过去连续 180s 最低市值 ≥10 BNB ∧ 180s 内可靠成交 ≥6 笔（排零成交冻结死尸、容忍短暂停滞）∧ 当前市值 ≤25 BNB ∧ 有效持币人 ≥15 ∧ 名单参与（T317 续六 / PT169：买点前 famous 名单或聪明钱名单至少一个钱包买过 famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1，两名单缺席=恒拒）∧ 首块买入占总供应量 <29%（T317 续三 / PT167：拒绝第一个 block 直接拉起来拉很高，首块闭合永久锁死、不随时间稀释、零推迟副作用）∧ 非捆绑块刷盘（T317 续四 / PT168：同块钱包 <15 或 块钱包持仓占流通 <50% 或 块后每块买入中位 >0.027B 或缺证据——「一个 20~35 钱包的块扫走筹码、拿着不卖、用小单托价」三条同时成立才拒）∧ 近 30s 成交 ≤4.5 BNB（不追爆量脉冲）∧ 最新一笔买入 ∧ 近 5 秒不跌（chg5Pct>=0）∧ 非持续下跌腿（fallLegSec<15 或 null）。**T317 续（PT165，2026-12-14）**：曾把市值上限收到 16 并加 chg5Pct >= 0；**T317 续二（PT166）**：引擎 A/B 显示上限 16 净效果≈打平（推迟买 +3.86 B / 少买 −3.08 B，四窗本臂 +7.86 → +5.19 B），用户裁定留 chg5Pct >= 0、把上限放回 25；**T317 续三（PT167）**：用户点名 4 票首块买入 29.65%~38.72% 裁定拒绝首块暴拉，追加 firstBlockBuySupplyPct < 29。**T317 续四（PT168，2026-12-14 用户「一个 20~35 钱包的块把筹码扫走，然后这伙人拿着不卖、用小单把价格托住，能针对性识别吗」→「落吧」）**：判据追加 (maxBlockBuyWallets < 15 OR maxBlockBuyCircPct < 50 OR postSweepMedBlockBuyBnb > 0.027 OR postSweepMedBlockBuyBnb IS NULL)——捆绑块扫筹（同块买入钱包数最大值 ≥15）∧ 拿着不卖（该块钱包当前净持仓占流通 ≥50%）∧ 用小单托价（该块之后每块买入额中位数 ≤0.027B）三条同时成立才拒；FA 新增两键 maxBlockBuyWallets / postSweepMedBlockBuyBnb（原料 _blockBuyWalletsAll / _blockBuyBnbAll，全史不裁、读点现算）。模板去重 26 张命中 7 亏 2 平零赢家；V3 池命中恰 4 张（币安英雄 / GOAT / 宝贝狗 / 团结）。**T317 续六（PT169，2026-12-15 用户「把『无 famous/聪明钱参与』的票干掉吧」）**：判据追加 (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1)；数据与假设方向相反（零参与 177 回合胜率 45.8% / ROI 5.00%≈整体、最差 25 名里只 3 张），用户看完 15 张零参与票的信号页后按形态裁定；静态代价 净额 −1.77 B、胜率 40.1% → 38.0%、ROI 持平。policy=全豁免+塞单门，signalGate 同 P26（maxTriggers 1 / fpRetry 0）。详见交易台账 T317 / T317 续 / 续二 / 续三 / 续四 / 续五 / 续六。",
         "cards": 4
       },
       {
@@ -147,46 +127,6 @@
       },
       {
         "action": "buy",
-        "priority": 33,
-        "pointType": "early_pullback_hold_refined",
-        "condition": "tokenType == \"pullback_hold\" AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 30
-        },
-        "description": "首波后回落站住再启（强化）臂（P-20261221-1208-early-pullback-hold-refined，2026-12-21；active:false 试验期，实验级 --point-types 显式启用；主包 v178→v179 买腿数组末位追加，既有腿位置 id 零漂移；PT295；condition 与注册表 early_pullback_hold_refined 逐字同文含 anchorTickIsBuy==1；6 新 FA 键 postPeakLowAgeSec/reboundFromPostPeakLowPct/maxDrawdownFromPeakPct/upLegNetBnb/waveBuyerStillLongPct/buyTickBnb；signalGate maxTriggers 3 / triggerCooldownSec 30 / bpPassLevels good,neutral / fpRetry 0；policy 全豁+塞单门）",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 34,
-        "pointType": "early_pullback_hold_refined",
-        "condition": "tokenType == \"pullback_hold\" AND buyTickBnb >= 0.1 AND anchorTickIsBuy == 1 AND rebought IS NULL AND boughtByPointType != 'early_pullback_hold_refined'",
-        "maxExecutions": 1,
-        "buyPhase": "repeat",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 30
-        },
-        "description": "首波后回落站住再启（强化）臂·repeat 回补腿（P34；Boss 落定 B / P-20261222-0043-early-pullback-p34-repeat；priority34/buyPhase repeat/maxExecutions1；仅已完成回合后 repeat 可见；rebought IS NULL + boughtByPointType != early_pullback_hold_refined；condition=12子句+P33逐字同文+guards；运行时 leg id buy_<序>_34 动态组装；同 target policy 四臂；主包 v181→v182 买腿数组末位追加，既有腿位置 id 零漂移；PT301/FP159/SPT8）",
-        "cards": 4
-      },
-      {
-        "action": "buy",
         "priority": 39,
         "pointType": "mm_early_absorption_rebound",
         "condition": "tokenType == \"market_maker_early\" AND tokenAgeSec >= 4 AND currentVsLaunchPct >= 80 AND currentVsLaunchPct <= 300 AND curBlockSellBundleDump == 0 AND peakMcapBnb <= 50 AND prevBlockSellSharePct >= 60 AND prevBlockChgPct <= -5 AND sellStreakBlocks >= 1 AND curBlockBuyBnb >= 0.2 AND curBlockSellSharePct <= 50 AND curBlockChgPct >= 5",
@@ -223,46 +163,6 @@
           "triggerCooldownSec": 3
         },
         "description": "做市币-早买·健康卖点回踩（混合卖主块）+异常最高市值上限+recentFamousSellBnb因子门（Round0g P-20261222-0625-sellpoint-round0g-early-sellpoint）。判据与注册表 mm_early_sellpoint 逐字同文（18 纯 AND / 0 OR = Round0c block 17 子句 + peakMcapBnb<=50；famous 因子门走 FP 显式激活臂 mm_early_sellpoint_famous_sell_high，严格 recentFamousSellBnb>0.795 拒）。P40（追加末位，priority 40 / buyPhase first / cards 4 / maxExecutions null / signalGate 同 P28；active:false 试验期；不自动落定/上线）。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 30,
-        "pointType": "epr_absorption",
-        "condition": "tokenType == \"pullback_hold\" AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 30
-        },
-        "description": "EPR 卖后承接·回踩承接臂（P-20261223-0157-epr-absorption-v2）：EPR 结构 10 子句删 buyTickBnb>=0.1 与 anchorTickIsBuy==1 + 4 条卖后承接子句（sellStreakBlocks>=1 / curBlockTotalBnb>=0.3 / curBlockSellSharePct<=70 / curBlockSellBundleDump==0）= 14 纯 AND / 0 OR；condition 与注册表 epr_absorption 逐字同文；policy armed 单臂 epr_abs_fall_stale；priority 30 < P33(EPR)；active:false。",
-        "cards": 4
-      },
-      {
-        "action": "buy",
-        "priority": 41,
-        "pointType": "mm_early_organic_absorption",
-        "condition": "tokenAgeSec >= 3 AND secSinceOrganicShape >= 20 AND secSinceOrganicShape <= 30 AND sellStreakBlocks >= 1 AND curBlockTotalBnb >= 0.3 AND curBlockSellSharePct <= 70 AND curBlockSellBundleDump == 0",
-        "maxExecutions": null,
-        "buyPhase": "first",
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "description": "做市币-早买·多渠道强动能·organic形状后20~30s承接帧（P-20261223-0927-mm-early-organic-absorption；Boss 2026-12-23「S1 L=20 作为新增臂可以 merge 到 main，先不激活」；PT323/FP175/SPT8）。追加不替换：P24 organic 保留；本腿主包买腿数组末位追加 P41（priority 41，保守排在现有腿之后）；active:false 未激活不部署（主包 DB v184 不动）。pointType=mm_early_organic_absorption（强动承接）：最近一次 organic 形状满足在 20~30 秒前（新 FA 键 secSinceOrganicShape >= 20 AND <= 30；当前帧已脱离 organic 形状）+ 连续卖主块释放（sellStreakBlocks >= 1）+ 承接块确认（curBlockTotalBnb >= 0.3 ∧ curBlockSellSharePct <= 70 ∧ curBlockSellBundleDump == 0）= 7 纯 AND / 0 OR；condition 与注册表常量 MM_EARLY_ORGANIC_ABSORPTION_CONDITION 逐字同文；policy 与 organic 逐字一致（11 个既有 armed 保护臂）。",
         "cards": 4
       }
     ],
