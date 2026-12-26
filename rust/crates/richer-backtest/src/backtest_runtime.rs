@@ -878,6 +878,36 @@ impl BacktestRuntime {
         self.point_type_runtime = Some(PointTypeRuntime::from_owned(entries));
     }
 
+    /// 全局可交易类别进入时长门槛（`tokenLifecycle.minTradableAgeSec`）：
+    /// 当前类型属于买腿引用集合且连续进入时长不足 → 阻止买入（不写信号、不耗触发）。
+    fn lifecycle_tradable_age_too_young(
+        &self,
+        token: &str,
+        token_type: &str,
+        now_ms: f64,
+    ) -> bool {
+        let Some(cfg) = self.lifecycle_config.as_ref() else {
+            return false;
+        };
+        if cfg.min_tradable_age_sec <= 0.0 {
+            return false;
+        }
+        let is_tradable = self
+            .lifecycle_tracker
+            .tradable_types
+            .as_ref()
+            .map(|s| s.contains(token_type))
+            .unwrap_or(false);
+        if !is_tradable {
+            return false;
+        }
+        let age = self
+            .lifecycle_tracker
+            .tradable_age_ms(token, now_ms.round() as i64)
+            .unwrap_or(0);
+        age < (cfg.min_tradable_age_sec * 1000.0).ceil() as i64
+    }
+
     /// 懒推进生命周期分类：只有到达买入评估/需要点位的 token 才计算 tokenType
     /// （代币类别就是一个因子；无买入交易的票不再逐 tick/逐区块生成）。
     fn ensure_lifecycle_for_eval(
@@ -888,6 +918,10 @@ impl BacktestRuntime {
         let Some(cfg) = self.lifecycle_config.as_ref() else {
             return;
         };
+        if self.lifecycle_tracker.tradable_types.is_none() {
+            let ids = self.init.strategy_engine.buy_token_type_ids();
+            self.lifecycle_tracker.set_tradable_types(ids);
+        }
         let Some((block, ts)) = self.lifecycle_last.get(token).copied() else {
             return;
         };
@@ -1285,6 +1319,9 @@ impl BacktestRuntime {
         let mut factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
         let lifecycle_token_type = self.lifecycle_token_type_for_eval(&factor_results, token_address);
         if let Some(tt) = lifecycle_token_type.as_deref() {
+            if self.lifecycle_tradable_age_too_young(token_address, tt, now_ts) {
+                return Ok(());
+            }
             factor_results = factor_results.with_token_type(tt);
         }
         let strategy: Strategy = {
@@ -3642,6 +3679,10 @@ impl LoopRuntime for BacktestRuntime {
         let Some(cfg) = self.lifecycle_config.as_ref() else {
             return;
         };
+        if self.lifecycle_tracker.tradable_types.is_none() {
+            let ids = self.init.strategy_engine.buy_token_type_ids();
+            self.lifecycle_tracker.set_tradable_types(ids);
+        }
         if block_number <= 0 {
             return;
         }

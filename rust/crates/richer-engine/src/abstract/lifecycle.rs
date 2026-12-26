@@ -2768,6 +2768,34 @@ fn lifecycle_segment_row(run_id: i64, seg: &richer_strategy::strategy::token_lif
 }
 
 impl AbstractEngine {
+    /// 全局可交易类别进入时长防呆：当前处于可交易类别（策略包买腿 tokenType 引用集合）且
+    /// 连续进入时长不足 `tokenLifecycle.minTradableAgeSec` → 暂不交易（不评估买腿/不消耗触发）。
+    pub fn lifecycle_tradable_age_too_young(&self, token: &str, now_ms: f64) -> bool {
+        let Some(cfg) = self.token_lifecycle_config.as_ref() else {
+            return false;
+        };
+        if cfg.min_tradable_age_sec <= 0.0 {
+            return false;
+        }
+        let Some(st) = self.token_lifecycle_tracker.get(token) else {
+            return false;
+        };
+        let is_tradable = self
+            .token_lifecycle_tracker
+            .tradable_types
+            .as_ref()
+            .map(|s| s.contains(&st.token_type))
+            .unwrap_or(false);
+        if !is_tradable {
+            return false;
+        }
+        let age = self
+            .token_lifecycle_tracker
+            .tradable_age_ms(token, now_ms.round() as i64)
+            .unwrap_or(0);
+        age < (cfg.min_tradable_age_sec * 1000.0).ceil() as i64
+    }
+
     /// 当前 token 的生命周期分类元数据（信号 metadata.tokenLifecycle 用）。
     pub fn token_lifecycle_meta(&self, token: &str) -> Option<Value> {
         self.token_lifecycle_tracker.metadata_for(token)
@@ -2812,6 +2840,10 @@ impl AbstractEngine {
         let Some(cfg) = self.token_lifecycle_config.clone() else {
             return;
         };
+        if self.token_lifecycle_tracker.tradable_types.is_none() {
+            let ids = self.strategy_engine.buy_token_type_ids();
+            self.token_lifecycle_tracker.set_tradable_types(ids);
+        }
         if block <= 0 {
             return;
         }
@@ -2854,6 +2886,10 @@ impl AbstractEngine {
         let Some(cfg) = self.token_lifecycle_config.clone() else {
             return;
         };
+        if self.token_lifecycle_tracker.tradable_types.is_none() {
+            let ids = self.strategy_engine.buy_token_type_ids();
+            self.token_lifecycle_tracker.set_tradable_types(ids);
+        }
         let block_ts = tick.and_then(|tk| {
             let block = match tk.get("block_number") {
                 Some(Value::Number(n)) => n.as_i64(),

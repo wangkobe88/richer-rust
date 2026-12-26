@@ -1,5 +1,6 @@
 //! `StrategyEngine` — load / normalize / validate / sort / evaluate (spec M1-T2).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::condition_evaluator::{
@@ -800,6 +801,19 @@ impl StrategyEngine {
 
     pub fn strategies(&self) -> &[Strategy] {
         &self.strategies
+    }
+
+    /// 当前策略包买腿引用的 `tokenType` 类别集合（=可交易类别；生命周期进入时长门槛用）。
+    pub fn buy_token_type_ids(&self) -> HashSet<String> {
+        let mut out = HashSet::new();
+        for st in &self.strategies {
+            if st.is_buy() {
+                for id in super::token_lifecycle::extract_token_type_ids(&st.condition_text) {
+                    out.insert(id);
+                }
+            }
+        }
+        out
     }
 
     /// `setStrategyEnabled(id, enabled)` — writes `enabled` unchanged (no boolean coercion).

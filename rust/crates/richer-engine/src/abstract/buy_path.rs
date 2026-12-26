@@ -734,6 +734,10 @@ impl AbstractEngine {
         if self.token_buy_blocked_by_graduation(token_address, &token.status) {
             return;
         }
+        // 6.1b 全局可交易类别进入时长门槛：不足阈值不评估买腿/不排去抖/不消耗触发
+        if self.lifecycle_tradable_age_too_young(token_address, now) {
+            return;
+        }
         // 6.2 observation signal (default off, explicit enabled only)
         if self.observation_service.is_some() {
             let token_json = crate::r#abstract::lifecycle::pool_token_to_json(&token);
@@ -977,6 +981,9 @@ impl AbstractEngine {
         }
         let tag = self.exp_tag();
         let now = self.now_ms();
+        if self.lifecycle_tradable_age_too_young(token_address, now) {
+            return TradeOutcome::fail("可交易类别进入时长不足");
+        }
         let resume = opts.resume.as_ref();
         let is_resume = resume.is_some();
         // 1. init strategy execution map

@@ -73,6 +73,9 @@ pub struct TokenLifecycleConfig {
     pub fallback: String,
     pub fallback_label: String,
     pub classes: Arc<Vec<LifecycleClass>>,
+    /// 进入可交易类别后的最短可交易时长（秒；全局所有可交易类别统一；0=关闭）。
+    /// 由引擎/回测按买腿引用的 tokenType 集合判定「可交易类别」。
+    pub min_tradable_age_sec: f64,
     plans: Arc<Vec<ClassPlans>>,
 }
 
@@ -81,6 +84,7 @@ impl PartialEq for TokenLifecycleConfig {
         self.version == other.version
             && self.fallback == other.fallback
             && self.fallback_label == other.fallback_label
+            && self.min_tradable_age_sec.to_bits() == other.min_tradable_age_sec.to_bits()
             && self.classes.as_slice() == other.classes.as_slice()
     }
 }
@@ -186,6 +190,13 @@ pub fn compile_token_lifecycle_config(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("未分类")
         .to_string();
+    let min_tradable_age_sec = match raw.get("minTradableAgeSec") {
+        None | Some(Value::Null) => 0.0,
+        Some(v) => v
+            .as_f64()
+            .filter(|n| n.is_finite() && *n >= 0.0)
+            .ok_or("tokenLifecycle.minTradableAgeSec 必须是非负有限数")?,
+    };
 
     let evaluator = ConditionEvaluator::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -301,6 +312,9 @@ pub fn compile_token_lifecycle_config(
     let mut canonical = String::new();
     canonical.push_str("v1|fallback=");
     canonical.push_str(&fallback);
+    if min_tradable_age_sec > 0.0 {
+        canonical.push_str(&format!("|minTradableAgeSec={:.3}", min_tradable_age_sec));
+    }
     for c in &classes {
         canonical.push_str("\x1f");
         canonical.push_str(&c.id);
@@ -328,6 +342,7 @@ pub fn compile_token_lifecycle_config(
         fallback,
         fallback_label,
         classes: Arc::new(classes),
+        min_tradable_age_sec,
         plans: Arc::new(plans),
     }))
 }
@@ -642,9 +657,39 @@ fn advance_state_in_place_at(
 #[derive(Debug, Clone, Default)]
 pub struct TokenLifecycleTracker {
     pub states: HashMap<String, LifecycleState>,
+    /// 可交易类别集合（由策略包买腿 tokenType 引用派生；None=尚未初始化）。
+    pub tradable_types: Option<HashSet<String>>,
+    /// token 连续处于可交易类别集合的起点时刻（epoch ms）；离开集合即清除。
+    pub tradable_since_ms: HashMap<String, i64>,
 }
 
 impl TokenLifecycleTracker {
+    pub fn set_tradable_types(&mut self, types: HashSet<String>) {
+        self.tradable_types = Some(types);
+    }
+
+    fn update_tradable_clock(&mut self, token: &str, token_type: &str, now_ms: i64) {
+        let is_tradable = self
+            .tradable_types
+            .as_ref()
+            .map(|s| s.contains(token_type))
+            .unwrap_or(false);
+        if is_tradable {
+            self.tradable_since_ms
+                .entry(token.to_string())
+                .or_insert(now_ms);
+        } else {
+            self.tradable_since_ms.remove(token);
+        }
+    }
+
+    /// 连续处于可交易类别集合的时长（ms）；当前不在可交易类别或尚未记录 → None。
+    pub fn tradable_age_ms(&self, token: &str, now_ms: i64) -> Option<i64> {
+        self.tradable_since_ms
+            .get(token)
+            .map(|since| now_ms.saturating_sub(*since))
+    }
+
     /// 原地推进并返回状态引用（热路径用；无每 tick clone / 字符串分配）。
     pub fn observe_ref_at(
         &mut self,
@@ -656,12 +701,16 @@ impl TokenLifecycleTracker {
     ) -> &LifecycleState {
         if !self.states.contains_key(token) {
             let st = advance_token_lifecycle_at(cfg, None, block_number, now_ms, factors);
+            let tt = st.token_type.clone();
             self.states.insert(token.to_string(), st);
+            self.update_tradable_clock(token, &tt, now_ms);
             return self.states.get(token).expect("lifecycle state just inserted");
         }
         let st = self.states.get_mut(token).expect("checked contains_key");
         advance_state_in_place_at(cfg, st, block_number, now_ms, factors);
-        st
+        let tt = st.token_type.clone();
+        self.update_tradable_clock(token, &tt, now_ms);
+        self.states.get(token).expect("checked contains_key")
     }
 
     pub fn observe_ref(
@@ -705,6 +754,7 @@ impl TokenLifecycleTracker {
 
     pub fn clear(&mut self, token: &str) {
         self.states.remove(token);
+        self.tradable_since_ms.remove(token);
     }
 }
 
@@ -968,6 +1018,46 @@ mod tests {
         assert_eq!(e.token_type, "other");
         let f = advance_token_lifecycle_at(&c, Some(&e), 5, 4000, &factors(10.0));
         assert_eq!(f.token_type, "hot");
+    }
+
+    #[test]
+    fn tradable_clock_is_continuous_within_set_and_resets_on_exit() {
+        let c = compile_token_lifecycle_config(
+            &json!({
+                "fallback": "other",
+                "minTradableAgeSec": 12,
+                "classes": [
+                    {"id":"a","label":"A","family":"mm","enter":"x >= 10","stay":"x >= 5","minDwellBlocks":1},
+                    {"id":"b","label":"B","family":"mm","enter":"x >= 2 AND x < 5","minDwellBlocks":1},
+                    {"id":"c","label":"C","family":"cold","enter":"x <= 1","minDwellBlocks":1}
+                ]
+            }),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(c.min_tradable_age_sec, 12.0);
+        let mut tr = TokenLifecycleTracker::default();
+        tr.set_tradable_types(["a".to_string(), "b".to_string()].into_iter().collect());
+        let s1 = tr.observe_at("t", &c, 1, 1000, &factors(10.0));
+        assert_eq!(s1.token_type, "a");
+        assert_eq!(tr.tradable_age_ms("t", 5000), Some(4000));
+        // 集合内切换 a -> b：不清零
+        let s2 = tr.observe_at("t", &c, 2, 12000, &factors(3.0));
+        assert_eq!(s2.token_type, "b");
+        assert_eq!(tr.tradable_age_ms("t", 13000), Some(12000));
+        // 离开可交易集合到 c：清除
+        let s3 = tr.observe_at("t", &c, 3, 20000, &factors(0.0));
+        assert_eq!(s3.token_type, "c");
+        assert_eq!(tr.tradable_age_ms("t", 21000), None);
+        // 重新进入：重新计时
+        let s4 = tr.observe_at("t", &c, 4, 30000, &factors(10.0));
+        assert_eq!(s4.token_type, "a");
+        assert_eq!(tr.tradable_age_ms("t", 31000), Some(1000));
+        assert!(compile_token_lifecycle_config(
+            &json!({"fallback":"other","minTradableAgeSec":-1,"classes":[{"id":"a","label":"A","family":"mm","enter":"x >= 10"}]}),
+            None
+        ).is_err());
     }
 
     #[test]
