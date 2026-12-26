@@ -37,7 +37,7 @@
     },
     {
       "id": "suspected_market_maker",
-      "label": "疑似做市币",
+      "label": "弱形态做市币",
       "family": "mm",
       "enter": "actTotalBnb >= 1.2 AND tradesPerSecSinceLaunch >= 0.8 AND blockGapLe1Pct16 >= 70 AND bundle2WalletBnbSharePct >= 45",
       "stay": "actTotalBnb >= 0.6 AND tradesPerSecSinceLaunch >= 0.5 AND blockGapLe1Pct16 >= 60 AND bundle2WalletBnbSharePct >= 35",
