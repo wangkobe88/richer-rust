@@ -435,6 +435,30 @@ pub fn advance_token_lifecycle(
         s.last_block = block_number;
         return s;
     }
+    // 数组顺序=优先级：更高优先级类别的 enter 成立时立即升级（不被当前类别
+    // 的 stay 锁死；否则低门槛类别如 suspected/cold 一旦进入就永远无法
+    // 升级到 regular/early 等目标类别）。
+    let cur_idx = cfg
+        .classes
+        .iter()
+        .position(|c| c.id == cur.id)
+        .unwrap_or(usize::MAX);
+    if cur_idx > 0 {
+        if let Some(better) = cfg
+            .classes
+            .iter()
+            .take(cur_idx)
+            .find(|c| eval_cond(&eval, Some(&c.enter), factors))
+        {
+            return make_state(
+                cfg,
+                Some(better),
+                block_number,
+                format!("enter:{}", better.id),
+                evidence_for(&better.refs, factors),
+            );
+        }
+    }
     let exited = eval_cond(&eval, cur.exit.as_deref(), factors);
     let stayed = match cur.stay.as_deref() {
         Some(s) => eval_cond(&eval, Some(s), factors),

@@ -103,6 +103,36 @@ fn classify_uses_v2_when_token_type_present_and_falls_back_to_v1() {
 }
 
 #[test]
+fn tracker_upgrades_to_higher_priority_class_while_stay_holds() {
+    let raw = json!({
+        "fallback": "other",
+        "classes": [
+            {"id":"regular","label":"做市","family":"mm","enter":"x >= 10","stay":"x >= 5","minDwellBlocks":1},
+            {"id":"suspected","label":"疑似","family":"mm","enter":"x >= 1","stay":"x >= 0","minDwellBlocks":1}
+        ]
+    });
+    let cfg = compile_token_lifecycle_config(&raw, None).unwrap().unwrap();
+    let mut tr = TokenLifecycleTracker::default();
+    let fx = |x: f64| {
+        FactorResults::from_js_value(
+            &JsValue::from_fixture_json(&json!({"x": x})).unwrap(),
+        )
+    };
+    // 首块仅满足 suspected（低优先级）；下一块满足 regular（高优先级）→ 必须升级
+    let s1 = tr.observe("t", &cfg, 10, &fx(1.0));
+    assert_eq!(s1.token_type, "suspected");
+    let s2 = tr.observe("t", &cfg, 11, &fx(10.0));
+    assert_eq!(s2.token_type, "regular");
+    assert_eq!(s2.rule, "enter:regular");
+    // regular 的 stay 仍成立（即使 enter 不再成立）→ 保持 regular
+    let s3 = tr.observe("t", &cfg, 12, &fx(6.0));
+    assert_eq!(s3.token_type, "regular");
+    // regular 既 exit 又 stay 不成立（x<5）→ 回落到怀疑/兜底
+    let s4 = tr.observe("t", &cfg, 13, &fx(2.0));
+    assert_eq!(s4.token_type, "suspected");
+}
+
+#[test]
 fn tracker_state_machine_and_segments_smoke() {
     let raw = json!({
         "fallback": "other",
