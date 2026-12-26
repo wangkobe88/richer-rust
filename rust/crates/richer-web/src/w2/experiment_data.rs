@@ -73,6 +73,10 @@ pub struct TokensOptions {
     pub light: bool,
     pub sort_by: Option<String>,
     pub sort_order: Option<String>,
+    /// 按 token_address 精确过滤（`GET /tokens?addresses=a,b,c`）。缺省 None=
+    /// 不过滤（旧行为逐位不变）。回测实验 experiment_tokens 可达数万行，调用方
+    /// 按需传成交代币地址子集避免全量分页 + 逐批 token_profiles 查询。
+    pub addresses: Option<Vec<Value>>,
 }
 
 pub struct DataService<'a> {
@@ -726,6 +730,9 @@ impl<'a> DataService<'a> {
         const LIGHT_COLUMNS: &str = "token_address, token_symbol, platform, data_source, human_judges, status, manual_sell_locked, manual_buy_locked";
         let columns = if options.light { LIGHT_COLUMNS } else { "*" };
         let mut q = Query::select("experiment_tokens", columns).eq_str("experiment_id", target_id);
+        if let Some(addresses) = &options.addresses {
+            q = q.in_list("token_address", addresses.clone());
+        }
         if let Some(st) = &options.status {
             if js::truthy(st) {
                 q = q.eq("status", st.clone());
@@ -918,6 +925,13 @@ impl<'a> DataService<'a> {
                 Some(js::js_num_value(options.offset.unwrap_or(f64::NAN))),
             ),
             ("light", Some(Value::Bool(options.light))),
+            (
+                "addresses",
+                options
+                    .addresses
+                    .as_ref()
+                    .map(|a| Value::Array(a.clone())),
+            ),
         ]);
         let mut metadata = Map::new();
         metadata.insert(

@@ -26,6 +26,36 @@ fn truthy_query(v: Option<Value>) -> Option<Value> {
     v.filter(js::truthy)
 }
 
+/// 解析 `addresses` 查询参数（逗号分隔字符串，或重复 `addresses=a&addresses=b`
+/// 的多值数组）。去空白/空项；无有效地址 → None（不过滤，旧行为不变）。
+fn parse_addresses_param(v: Option<Value>) -> Option<Vec<Value>> {
+    let mut out: Vec<Value> = Vec::new();
+    let push_str = |s: &str, out: &mut Vec<Value>| {
+        for part in s.split(',') {
+            let part = part.trim();
+            if !part.is_empty() {
+                out.push(Value::String(part.to_string()));
+            }
+        }
+    };
+    match v {
+        Some(Value::String(s)) => push_str(&s, &mut out),
+        Some(Value::Array(items)) => {
+            for item in items {
+                if let Value::String(s) = item {
+                    push_str(&s, &mut out);
+                }
+            }
+        }
+        _ => {}
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
 pub fn get_signals(state: &WebAppState, req: &Request, id: &str) -> Response {
     let options = SignalsOptions {
         action: super::qv(req, "action"),
@@ -227,6 +257,7 @@ pub fn get_tokens(state: &WebAppState, req: &Request, id: &str) -> Response {
         light: matches!(super::qv(req, "view"), Some(Value::String(s)) if s == "light"),
         sort_by: None,
         sort_order: None,
+        addresses: parse_addresses_param(super::qv(req, "addresses")),
     };
     let svc = DataService::new(state);
     let result = svc.get_formatted_tokens(id, &options);

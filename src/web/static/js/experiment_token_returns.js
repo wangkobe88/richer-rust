@@ -233,18 +233,52 @@ class ExperimentTokenReturns {
     }
   }
 
+  /**
+   * 按代币地址子集拉取 light 列 experiment_tokens（含 token_profiles 合并列）。
+   * 每批 ≤50 地址（PostgREST `.in()` URL 长度上限；`GET /tokens?addresses=` 逗号分隔），
+   * 批间并行。任一请求失败/非 success 返回 null（与原 tokensRes 失败时同样不填充映射）。
+   * @param {string} experimentId
+   * @param {string[]} addresses
+   * @returns {Promise<Array<Object>|null>}
+   */
+  async fetchTokensByAddresses(experimentId, addresses) {
+    if (!addresses || addresses.length === 0) return [];
+    const chunks = [];
+    for (let i = 0; i < addresses.length; i += 50) {
+      chunks.push(addresses.slice(i, i + 50));
+    }
+    const responses = await Promise.all(chunks.map((chunk) => {
+      const qs = new URLSearchParams({
+        limit: String(chunk.length),
+        view: 'light',
+        addresses: chunk.join(','),
+      });
+      return fetch(`/api/experiment/${experimentId}/tokens?${qs.toString()}`);
+    }));
+    const tokens = [];
+    for (const res of responses) {
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data.success || !Array.isArray(data.tokens)) return null;
+      tokens.push(...data.tokens);
+    }
+    return tokens;
+  }
+
   async loadData() {
     this.showLoading(true);
 
     try {
-      // 并行加载实验数据、交易数据和早期交易者黑名单统计
-      // tokens 用轻列模式（view=light）：本页只读 platform/symbol/judges/分类涨幅等
-      // 小字段，select * 会拉 raw_api_data 大列（万级 token ≈ 27.8MB 响应、30s+）
-      const [experimentRes, tradesRes, blacklistRes, tokensRes] = await Promise.all([
+      // 黑名单统计独立请求（不依赖 trades），立即发出与实验/交易并行；
+      // 失败不阻断（沿用原先按 ok/success 判空的口径）
+      const blacklistPromise = fetch(`/api/experiment/${this.experimentId}/early-trader-blacklist-stats`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+
+      // 实验数据 + 交易记录并行加载
+      const [experimentRes, tradesRes] = await Promise.all([
         fetch(`/api/experiment/${this.experimentId}`),
-        fetch(`/api/experiment/${this.experimentId}/trades?limit=10000`),
-        fetch(`/api/experiment/${this.experimentId}/early-trader-blacklist-stats`),
-        fetch(`/api/experiment/${this.experimentId}/tokens?limit=10000&view=light`)
+        fetch(`/api/experiment/${this.experimentId}/trades?limit=10000`)
       ]);
 
       if (!experimentRes.ok || !tradesRes.ok) {
@@ -282,54 +316,58 @@ class ExperimentTokenReturns {
         console.log(`回测实验，标注将保存到源实验: ${this.judgeExperimentId}`);
       }
 
-      // 加载标注数据和平台数据（全量加载，用于标注等）
-      if (tokensRes.ok) {
-        const tokensData = await tokensRes.json();
-        if (tokensData.success && tokensData.tokens) {
-          tokensData.tokens.forEach(token => {
-            if (token.human_judges) {
-              this.judgesData.set(token.token_address, token.human_judges);
-            }
-            // 停止卖出锁态镜像（light 列 manual_sell_locked；补全/metadata 路径无此列=
-            // 显示层缺省未锁，引擎侧 DB 刷新为准不受影响）
-            if (token.manual_sell_locked) {
-              this.manualSellLocks.add(token.token_address);
-            } else {
-              this.manualSellLocks.delete(token.token_address);
-            }
-            // 禁止买入锁态镜像（2026-10-29，同上显示层缺省未锁）
-            if (token.manual_buy_locked) {
-              this.manualBuyLocks.add(token.token_address);
-            } else {
-              this.manualBuyLocks.delete(token.token_address);
-            }
-            // 保存平台信息
-            if (token.platform) {
-              this.tokenPlatformMap.set(token.token_address, token.platform);
-            }
-            // 保存数据来源（优先用 raw_api_data 原始值，fallback 到顶层字段）
-            const ds = token.raw_api_data?.data_source || token.data_source;
-            if (ds) {
-              this.tokenDataSourceMap.set(token.token_address, ds);
-            }
-            // 保存最高涨幅（token_profiles 分类管线产出）
-            if (token.max_change_percent !== undefined && token.max_change_percent !== null) {
-              this.tokenMaxChangeMap.set(token.token_address, token.max_change_percent);
-            }
-            // 保存代币符号
-            if (token.token_symbol) {
-              this.tokenSymbolMap.set(token.token_address, token.token_symbol);
-            }
-            // 保存代币分类（token_profiles）
-            if (token.token_category) {
-              this.tokenCategoryMap.set(token.token_address, { category: token.token_category, peakMcapUsd: token.peak_mcap_usd });
-            }
-          });
-        }
+      // 交易代币地址集：本页只渲染/使用这些代币（收益表行 = 有成交的代币）。
+      // 按地址子集拉 light 列元数据：回测实验 experiment_tokens 可达数万行，
+      // 全量拉取在远程 Supabase 链路上是 30s 级（分页 + 逐批 token_profiles 串行）。
+      // light 列只读 platform/symbol/judges/分类涨幅等小字段（不含 raw_api_data）。
+      const tradeTokenAddresses = [...new Set(this.tradesData.map(t => t.token_address).filter(Boolean))];
+      const tokensPromise = this.fetchTokensByAddresses(this.experimentId, tradeTokenAddresses);
+      const [tokensData, blacklistData] = await Promise.all([tokensPromise, blacklistPromise]);
+
+      // 加载标注数据和平台数据
+      if (tokensData) {
+        tokensData.forEach(token => {
+          if (token.human_judges) {
+            this.judgesData.set(token.token_address, token.human_judges);
+          }
+          // 停止卖出锁态镜像（light 列 manual_sell_locked；补全/metadata 路径无此列=
+          // 显示层缺省未锁，引擎侧 DB 刷新为准不受影响）
+          if (token.manual_sell_locked) {
+            this.manualSellLocks.add(token.token_address);
+          } else {
+            this.manualSellLocks.delete(token.token_address);
+          }
+          // 禁止买入锁态镜像（2026-10-29，同上显示层缺省未锁）
+          if (token.manual_buy_locked) {
+            this.manualBuyLocks.add(token.token_address);
+          } else {
+            this.manualBuyLocks.delete(token.token_address);
+          }
+          // 保存平台信息
+          if (token.platform) {
+            this.tokenPlatformMap.set(token.token_address, token.platform);
+          }
+          // 保存数据来源（优先用 raw_api_data 原始值，fallback 到顶层字段）
+          const ds = token.raw_api_data?.data_source || token.data_source;
+          if (ds) {
+            this.tokenDataSourceMap.set(token.token_address, ds);
+          }
+          // 保存最高涨幅（token_profiles 分类管线产出）
+          if (token.max_change_percent !== undefined && token.max_change_percent !== null) {
+            this.tokenMaxChangeMap.set(token.token_address, token.max_change_percent);
+          }
+          // 保存代币符号
+          if (token.token_symbol) {
+            this.tokenSymbolMap.set(token.token_address, token.token_symbol);
+          }
+          // 保存代币分类（token_profiles）
+          if (token.token_category) {
+            this.tokenCategoryMap.set(token.token_address, { category: token.token_category, peakMcapUsd: token.peak_mcap_usd });
+          }
+        });
       }
 
-      // 按交易代币地址精确查询元数据（补全全量加载可能遗漏的代币）
-      const tradeTokenAddresses = [...new Set(this.tradesData.map(t => t.token_address))];
+      // 按交易代币地址精确查询元数据（补全按地址拉取可能遗漏的代币）
       const missingAddresses = tradeTokenAddresses.filter(addr => !this.tokenPlatformMap.has(addr));
       if (missingAddresses.length > 0) {
         try {
@@ -366,40 +404,37 @@ class ExperimentTokenReturns {
         }
       }
 
-      // 如果是回测且当前实验没有标注数据，尝试从源实验加载
+      // 如果是回测且当前实验没有标注数据，尝试从源实验加载（同样按成交代币地址子集取数）
       if (this.judgeExperimentId !== this.experimentId && (this.judgesData.size === 0 || this.tokenPlatformMap.size === 0 || this.tokenMaxChangeMap.size === 0 || this.tokenSymbolMap.size === 0)) {
         try {
-          const sourceTokensRes = await fetch(`/api/experiment/${this.judgeExperimentId}/tokens?limit=10000&view=light`);
-          if (sourceTokensRes.ok) {
-            const sourceTokensData = await sourceTokensRes.json();
-            if (sourceTokensData.success && sourceTokensData.tokens) {
-              sourceTokensData.tokens.forEach(token => {
-                if (token.human_judges) {
-                  this.judgesData.set(token.token_address, token.human_judges);
-                }
-                // 同时加载平台数据
-                if (token.platform) {
-                  this.tokenPlatformMap.set(token.token_address, token.platform);
-                }
-                // 同时加载数据来源（优先用 raw_api_data 原始值，fallback 到顶层字段）
-                const ds = token.raw_api_data?.data_source || token.data_source;
-                if (ds) {
-                  this.tokenDataSourceMap.set(token.token_address, ds);
-                }
-                // 同时加载最高涨幅数据（token_profiles 分类管线产出）
-                if (token.max_change_percent !== undefined && token.max_change_percent !== null) {
-                  this.tokenMaxChangeMap.set(token.token_address, token.max_change_percent);
-                }
-                // 同时加载代币符号
-                if (token.token_symbol && !this.tokenSymbolMap.has(token.token_address)) {
-                  this.tokenSymbolMap.set(token.token_address, token.token_symbol);
-                }
-              });
-              console.log(`从源实验加载了 ${this.judgesData.size} 条标注数据`);
-              console.log(`从源实验加载了 ${this.tokenPlatformMap.size} 条平台数据`);
-              console.log(`从源实验加载了 ${this.tokenMaxChangeMap.size} 条最高涨幅数据`);
-              console.log(`从源实验加载了 ${this.tokenSymbolMap.size} 条代币符号数据`);
-            }
+          const sourceTokens = await this.fetchTokensByAddresses(this.judgeExperimentId, tradeTokenAddresses);
+          if (sourceTokens) {
+            sourceTokens.forEach(token => {
+              if (token.human_judges) {
+                this.judgesData.set(token.token_address, token.human_judges);
+              }
+              // 同时加载平台数据
+              if (token.platform) {
+                this.tokenPlatformMap.set(token.token_address, token.platform);
+              }
+              // 同时加载数据来源（优先用 raw_api_data 原始值，fallback 到顶层字段）
+              const ds = token.raw_api_data?.data_source || token.data_source;
+              if (ds) {
+                this.tokenDataSourceMap.set(token.token_address, ds);
+              }
+              // 同时加载最高涨幅数据（token_profiles 分类管线产出）
+              if (token.max_change_percent !== undefined && token.max_change_percent !== null) {
+                this.tokenMaxChangeMap.set(token.token_address, token.max_change_percent);
+              }
+              // 同时加载代币符号
+              if (token.token_symbol && !this.tokenSymbolMap.has(token.token_address)) {
+                this.tokenSymbolMap.set(token.token_address, token.token_symbol);
+              }
+            });
+            console.log(`从源实验加载了 ${this.judgesData.size} 条标注数据`);
+            console.log(`从源实验加载了 ${this.tokenPlatformMap.size} 条平台数据`);
+            console.log(`从源实验加载了 ${this.tokenMaxChangeMap.size} 条最高涨幅数据`);
+            console.log(`从源实验加载了 ${this.tokenSymbolMap.size} 条代币符号数据`);
           }
         } catch (error) {
           console.error('从源实验加载标注数据失败:', error);
@@ -407,19 +442,16 @@ class ExperimentTokenReturns {
       }
 
       // 加载黑名单/白名单统计
-      if (blacklistRes.ok) {
-        const blacklistData = await blacklistRes.json();
-        if (blacklistData.success) {
-          this.blacklistStats = blacklistData.data;
-          // 建立代币到黑名单状态的映射
-          this.blacklistTokenMap = new Map(
-            (blacklistData.data.blacklistedTokenList || []).map(t => [t.token, t])
-          );
-          // 建立代币到白名单状态的映射
-          this.whitelistTokenMap = new Map(
-            (blacklistData.data.whitelistedTokenList || []).map(t => [t.token, t])
-          );
-        }
+      if (blacklistData && blacklistData.success) {
+        this.blacklistStats = blacklistData.data;
+        // 建立代币到黑名单状态的映射
+        this.blacklistTokenMap = new Map(
+          (blacklistData.data.blacklistedTokenList || []).map(t => [t.token, t])
+        );
+        // 建立代币到白名单状态的映射
+        this.whitelistTokenMap = new Map(
+          (blacklistData.data.whitelistedTokenList || []).map(t => [t.token, t])
+        );
       }
 
       // 计算所有代币收益

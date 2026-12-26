@@ -695,6 +695,67 @@ fn pagination_limit_over_1000_emits_paged_queries() {
 }
 
 #[test]
+fn tokens_addresses_filter_queries_only_requested_tokens() {
+    let rows = vec![
+        json!({"experiment_id": "e", "token_address": "0xa", "token_symbol": "A", "platform": "fourmeme", "discovered_at": "2026-01-01T00:00:00Z"}),
+        json!({"experiment_id": "e", "token_address": "0xb", "token_symbol": "B", "platform": "flap", "discovered_at": "2026-01-02T00:00:00Z"}),
+        json!({"experiment_id": "e", "token_address": "0xc", "token_symbol": "C", "platform": "flap", "discovered_at": "2026-01-03T00:00:00Z"}),
+    ];
+    let built = build(
+        json!({"experiments": [{"id": "e", "config": {}}], "experiment_tokens": rows}),
+        json!({}),
+        None,
+        &[],
+    );
+    let resp = built
+        .app
+        .handle(req("GET", "/api/experiment/e/tokens?limit=2&view=light&addresses=0xa,0xc", None));
+    assert_eq!(resp.status, 200);
+    let body = body_json(&resp);
+    assert_eq!(body["success"], json!(true));
+    let addrs: Vec<&str> = body["tokens"]
+        .as_array()
+        .expect("tokens")
+        .iter()
+        .map(|t| t["token_address"].as_str().unwrap_or(""))
+        .collect();
+    // discovered_at desc：0xc 在 0xa 前；0xb 被地址过滤排除
+    assert_eq!(addrs, vec!["0xc", "0xa"]);
+    assert_eq!(body["metadata"]["filters"]["addresses"], json!(["0xa", "0xc"]));
+    let token_calls: Vec<_> = built
+        .db
+        .calls()
+        .into_iter()
+        .filter(|c| c.table == "experiment_tokens")
+        .collect();
+    assert_eq!(token_calls.len(), 1);
+    assert_eq!(token_calls[0].range, Some((0, 1)));
+    assert!(token_calls[0].filters.iter().any(|(op, col, val)| {
+        op == "in" && col == "token_address" && *val == json!(["0xa", "0xc"])
+    }));
+
+    // 重复 query 参数（addresses=a&addresses=b）+ 空白/空项裁剪同样生效
+    let built = build(
+        json!({"experiments": [{"id": "e", "config": {}}], "experiment_tokens": rows}),
+        json!({}),
+        None,
+        &[],
+    );
+    let resp = built
+        .app
+        .handle(req("GET", "/api/experiment/e/tokens?addresses=0xa,%200xb&addresses=", None));
+    assert_eq!(resp.status, 200);
+    let body = body_json(&resp);
+    let addrs: Vec<&str> = body["tokens"]
+        .as_array()
+        .expect("tokens")
+        .iter()
+        .map(|t| t["token_address"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(addrs, vec!["0xb", "0xa"]);
+}
+
+#[test]
 fn db_http_request_builder_maps_postgrest_shapes() {
     let cfg = DbConfig {
         url: "https://example.supabase.co".to_string(),
