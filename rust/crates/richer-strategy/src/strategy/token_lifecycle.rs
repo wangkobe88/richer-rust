@@ -661,6 +661,8 @@ pub struct TokenLifecycleTracker {
     pub tradable_types: Option<HashSet<String>>,
     /// token 连续处于可交易类别集合的起点时刻（epoch ms）；离开集合即清除。
     pub tradable_since_ms: HashMap<String, i64>,
+    /// 已结束的可交易类别时段累计时长（ms；不含当前进行中的段）。
+    pub tradable_acc_ms: HashMap<String, i64>,
 }
 
 impl TokenLifecycleTracker {
@@ -678,8 +680,12 @@ impl TokenLifecycleTracker {
             self.tradable_since_ms
                 .entry(token.to_string())
                 .or_insert(now_ms);
-        } else {
-            self.tradable_since_ms.remove(token);
+        } else if let Some(since) = self.tradable_since_ms.remove(token) {
+            // 离开可交易集合：本段结算进累计可交易时长。
+            if now_ms > since {
+                *self.tradable_acc_ms.entry(token.to_string()).or_insert(0) +=
+                    now_ms - since;
+            }
         }
     }
 
@@ -688,6 +694,21 @@ impl TokenLifecycleTracker {
         self.tradable_since_ms
             .get(token)
             .map(|since| now_ms.saturating_sub(*since))
+    }
+
+    /// 整个生命周期中累计处于可交易类别集合的时长（ms，as-of now）：
+    /// 已结束时段累计 + 当前进行中时段（自进入起至 now）。
+    /// 从未进入可交易类别 / 尚未记录 → None。
+    pub fn tradable_total_ms(&self, token: &str, now_ms: i64) -> Option<i64> {
+        let acc = self.tradable_acc_ms.get(token).copied();
+        let since = self.tradable_since_ms.get(token).copied();
+        match (acc, since) {
+            (None, None) => None,
+            (acc, since) => Some(
+                acc.unwrap_or(0)
+                    + since.map(|s| (now_ms - s).max(0)).unwrap_or(0),
+            ),
+        }
     }
 
     /// 原地推进并返回状态引用（热路径用；无每 tick clone / 字符串分配）。
@@ -755,6 +776,7 @@ impl TokenLifecycleTracker {
     pub fn clear(&mut self, token: &str) {
         self.states.remove(token);
         self.tradable_since_ms.remove(token);
+        self.tradable_acc_ms.remove(token);
     }
 }
 
@@ -1046,14 +1068,21 @@ mod tests {
         let s2 = tr.observe_at("t", &c, 2, 12000, &factors(3.0));
         assert_eq!(s2.token_type, "b");
         assert_eq!(tr.tradable_age_ms("t", 13000), Some(12000));
+        // 累计可交易时长（as-of 当前）：1s 起进行中段
+        assert_eq!(tr.tradable_total_ms("t", 13000), Some(12000));
         // 离开可交易集合到 c：清除
         let s3 = tr.observe_at("t", &c, 3, 20000, &factors(0.0));
         assert_eq!(s3.token_type, "c");
         assert_eq!(tr.tradable_age_ms("t", 21000), None);
-        // 重新进入：重新计时
+        // 离开后累计不清零：1s~20s 段 19000ms 已结算
+        assert_eq!(tr.tradable_total_ms("t", 21000), Some(19000));
+        // 重新进入：重新计时；累计在旧段基础上继续加
         let s4 = tr.observe_at("t", &c, 4, 30000, &factors(10.0));
         assert_eq!(s4.token_type, "a");
         assert_eq!(tr.tradable_age_ms("t", 31000), Some(1000));
+        assert_eq!(tr.tradable_total_ms("t", 31000), Some(20000));
+        // 从未进入可交易类别 → None
+        assert_eq!(tr.tradable_total_ms("never", 5000), None);
         assert!(compile_token_lifecycle_config(
             &json!({"fallback":"other","minTradableAgeSec":-1,"classes":[{"id":"a","label":"A","family":"mm","enter":"x >= 10"}]}),
             None
