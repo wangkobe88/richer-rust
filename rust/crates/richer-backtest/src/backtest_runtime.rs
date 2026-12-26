@@ -601,6 +601,8 @@ pub struct BacktestRuntime {
     lifecycle_run_id: Option<i64>,
     /// 已闭合但尚未批量落库的生命周期段（避免逐区块逐 token 同步 HTTP 写库）。
     lifecycle_pending: Vec<LifecycleSegment>,
+    /// 生命周期表达式引用的因子键并集（只物化这些键，避免每次全量重建）。
+    lifecycle_needed_keys: Vec<String>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -689,6 +691,7 @@ impl BacktestRuntime {
             lifecycle_last: HashMap::new(),
             lifecycle_run_id: None,
             lifecycle_pending: Vec::new(),
+            lifecycle_needed_keys: Vec::new(),
         })
     }
 
@@ -717,6 +720,20 @@ impl BacktestRuntime {
         self.lifecycle_last.clear();
         self.lifecycle_run_id = None;
         self.lifecycle_pending.clear();
+        self.lifecycle_needed_keys = self
+            .lifecycle_config
+            .as_ref()
+            .map(|c| {
+                let mut keys: Vec<String> = c
+                    .classes
+                    .iter()
+                    .flat_map(|cl| cl.refs.iter().cloned())
+                    .collect();
+                keys.sort();
+                keys.dedup();
+                keys
+            })
+            .unwrap_or_default();
         Ok(())
     }
 
@@ -3452,40 +3469,14 @@ impl LoopRuntime for BacktestRuntime {
 
     fn pre_lifecycle_tick(
         &mut self,
-        token_address: &str,
-        block_number: i64,
-        tick_ts: f64,
-        ctx: &mut ReplayCtx,
+        _token_address: &str,
+        _block_number: i64,
+        _tick_ts: f64,
+        _ctx: &mut ReplayCtx,
         _state: &mut ReplayState,
     ) {
-        let Some(cfg) = self.lifecycle_config.clone() else {
-            return;
-        };
-        if block_number <= 0 {
-            return;
-        }
-        let Some((last_block, last_ts)) = self.lifecycle_last.get(token_address).copied() else {
-            return; // 首块等 tick 处理完再播种
-        };
-        if block_number <= last_block {
-            return;
-        }
-        // process_tick 之前重建上一 tick 时刻因子 = 截至上一区块末的快照（无本块前视）
-        let Some(fr) = ctx
-            .fa
-            .build_factor_map(token_address, last_ts)
-            .map(|m| adapter_for_frame(&m))
-        else {
-            return;
-        };
-        let st = self.lifecycle_tracker.observe(token_address, &cfg, block_number, &fr);
-        self.lifecycle_segments
-            .observe(token_address, block_number, tick_ts.round() as i64, &st);
-        self.lifecycle_last
-            .insert(token_address.to_string(), (block_number, tick_ts));
-        let completed = self.lifecycle_segments.take_completed();
-        self.lifecycle_pending.extend(completed);
-        self.flush_lifecycle_pending(ctx, false);
+        // 折中口径：不再要求「进入区块 N 用 N-1 因子」的上一区块快照，
+        // 统一在 process_tick 之后用当前 tick 的因子推进（见 observe_lifecycle_tick）。
     }
 
     fn observe_lifecycle_tick(
@@ -3502,12 +3493,16 @@ impl LoopRuntime for BacktestRuntime {
         if block_number <= 0 {
             return;
         }
-        if self.lifecycle_last.contains_key(token_address) {
-            return; // 已有状态：区块推进在 pre_lifecycle_tick 完成
+        if let Some((last_block, _)) = self.lifecycle_last.get(token_address).copied() {
+            if block_number <= last_block {
+                return; // 同块/迟到旧块不重复推进
+            }
         }
+        // 当前因子口径：process_tick 已处理本笔 tick；只物化生命周期表达式引用键的子集。
+        let needed = self.lifecycle_needed_keys.clone();
         let Some(fr) = ctx
             .fa
-            .build_factor_map(token_address, tick_ts)
+            .build_lifecycle_factor_map(token_address, tick_ts, Some(&needed))
             .map(|m| adapter_for_frame(&m))
         else {
             return;

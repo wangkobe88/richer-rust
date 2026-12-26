@@ -163,6 +163,16 @@ pub struct FaWalletState {
 /// (below); tests inject a deterministic scripted FA.
 pub trait EngineFa: PremiseState + HardExitView {
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap>;
+    /// 生命周期分类专用：只物化 needed_keys 因子子集（默认回落全量）。
+    fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        let _ = needed_keys;
+        self.build_factor_map(token, now_ms)
+    }
     fn register_token(&mut self, token: &str, info: &richer_fa::types::TokenInfo, now_ms: f64);
     fn token_snapshot(&self, token: &str) -> Option<FaTokenSnapshot>;
     /// TPA gate FA-state extension (default `None` for scripted fakes).
@@ -233,6 +243,14 @@ impl EngineFa for FactorAggregator {
     }
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap> {
         FactorAggregator::build_factor_map(self, token, now_ms)
+    }
+    fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        FactorAggregator::build_lifecycle_factor_map(self, token, now_ms, needed_keys)
     }
     fn register_token(&mut self, token: &str, info: &richer_fa::types::TokenInfo, now_ms: f64) {
         FactorAggregator::register_token(self, token, info, now_ms)
@@ -563,6 +581,7 @@ pub struct AbstractEngine {
     pub token_lifecycle_run_id: Option<i64>,
     /// 已闭合但尚未批量落库的生命周期段。
     pub token_lifecycle_pending: Vec<LifecycleSegment>,
+    pub token_lifecycle_needed_keys: Vec<String>,
     pub premise_enabled: bool,
     pub premise_by_type: Vec<(String, NormalizedPremise)>,
     pub premise_leg_ids: PremiseLegIds,
@@ -705,6 +724,7 @@ impl AbstractEngine {
             token_lifecycle_last: HashMap::new(),
             token_lifecycle_run_id: None,
             token_lifecycle_pending: Vec::new(),
+            token_lifecycle_needed_keys: Vec::new(),
             premise_enabled: false,
             premise_by_type: Vec::new(),
             premise_leg_ids: PremiseLegIds::default(),
@@ -1250,6 +1270,20 @@ impl AbstractEngine {
         self.token_lifecycle_last.clear();
         self.token_lifecycle_run_id = None;
         self.token_lifecycle_pending.clear();
+        self.token_lifecycle_needed_keys = self
+            .token_lifecycle_config
+            .as_ref()
+            .map(|c| {
+                let mut keys: Vec<String> = c
+                    .classes
+                    .iter()
+                    .flat_map(|cl| cl.refs.iter().cloned())
+                    .collect();
+                keys.sort();
+                keys.dedup();
+                keys
+            })
+            .unwrap_or_default();
         self.premise_enabled = pack.premise_enabled;
         self.premise_by_type = pack.premise_by_type.clone();
         self.premise_leg_ids = pack.premise_leg_ids.clone();
@@ -2735,38 +2769,28 @@ impl AbstractEngine {
         if block <= 0 {
             return;
         }
-        let build = |fa: &mut Box<dyn EngineFa>, at_ts: f64| -> Option<FactorResults> {
-            match fa.build_factor_map(token, at_ts) {
-                Some(map) => {
-                    let js = factor_map_to_jsval(&map);
-                    Some(FactorResults::from_js_value(&js.to_js_value()))
-                }
-                None => fallback.map(|f| FactorResults::from_js_value(&f.to_js_value())),
-            }
-        };
-        match self.token_lifecycle_last.get(token).copied() {
-            None => {
-                let Some(fr) = build(&mut self.ports.fa, ts) else {
-                    return;
-                };
-                let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
-                self.token_lifecycle_segments
-                    .observe(token, block, ts as i64, &st);
-                self.token_lifecycle_last.insert(token.to_string(), (block, ts));
-            }
-            Some((last_block, last_ts)) => {
-                if block <= last_block {
-                    return;
-                }
-                let Some(fr) = build(&mut self.ports.fa, last_ts) else {
-                    return;
-                };
-                let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
-                self.token_lifecycle_segments
-                    .observe(token, block, ts as i64, &st);
-                self.token_lifecycle_last.insert(token.to_string(), (block, ts));
+        if let Some((last_block, _)) = self.token_lifecycle_last.get(token).copied() {
+            if block <= last_block {
+                return;
             }
         }
+        // 折中口径：只依赖当前 tick 因子（不再回查上一区块时刻快照）。
+        let needed = self.token_lifecycle_needed_keys.clone();
+        let fr = match self
+            .ports
+            .fa
+            .build_lifecycle_factor_map(token, ts, Some(&needed))
+        {
+            Some(map) => FactorResults::from_js_value(&factor_map_to_jsval(&map).to_js_value()),
+            None => match fallback {
+                Some(f) => FactorResults::from_js_value(&f.to_js_value()),
+                None => return,
+            },
+        };
+        let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
+        self.token_lifecycle_segments
+            .observe(token, block, ts as i64, &st);
+        self.token_lifecycle_last.insert(token.to_string(), (block, ts));
         let completed = self.token_lifecycle_segments.take_completed();
         self.token_lifecycle_pending.extend(completed);
         if self.token_lifecycle_pending.len() >= LIFECYCLE_FLUSH_ROWS {

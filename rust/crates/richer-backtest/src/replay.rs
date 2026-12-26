@@ -121,6 +121,16 @@ pub trait LoopFa {
         let _ = needed_keys;
         self.build_factor_map(token, now_ms)
     }
+    /// 生命周期分类专用：只物化 needed_keys 因子子集（默认回落全量）。
+    fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        let _ = needed_keys;
+        self.build_factor_map(token, now_ms)
+    }
     fn should_skip_tick_build(&mut self, token: &str, now_ms: f64) -> bool;
     fn get_state(&self, token: &str) -> Option<FaStateView>;
     fn note_graduation(&mut self, token: &str, funds_bnb: Option<f64>, quote_token: Option<&str>);
@@ -349,6 +359,14 @@ impl LoopFa for RichFa {
             .build_trigger_factor_map(token, now_ms, needed_keys)
             .ok()
             .flatten()
+    }
+    fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        self.inner.build_lifecycle_factor_map(token, now_ms, needed_keys)
     }
 
     fn should_skip_tick_build(&mut self, token: &str, now_ms: f64) -> bool {

@@ -442,6 +442,60 @@ impl FactorAggregator {
         }
     }
 
+    /// 生命周期分类专用：只物化 `needed_keys` 引用的因子子集（当前块因子，无前视；
+    /// 不走 preFilter 跳过计数、不影响 should_skip_tick_build 语义）。
+    pub fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: TimeMs,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        if !self.states.contains_key(token) {
+            return None;
+        }
+        match needed_keys {
+            None => self.build_factor_map(token, now_ms),
+            Some(keys) => {
+                let mut key_set_borrowed: crate::keys::FastKeySet =
+                    crate::keys::FastKeySet::with_capacity(keys.len());
+                let mut can_subset = true;
+                for k in keys {
+                    if !key_set_borrowed.insert_if_fast(k.as_str()) {
+                        can_subset = false;
+                    }
+                }
+                let no_positions = self
+                    .states
+                    .get(token)
+                    .map(|s| s.position_count() == 0)
+                    .unwrap_or(false);
+                if no_positions && can_subset {
+                    let FactorAggregator {
+                        states,
+                        fp,
+                        shared,
+                        lifetime_volumes,
+                        ignore_launch_price_bnb,
+                        ..
+                    } = self;
+                    let state = states.get_mut(token)?;
+                    let mut shared_guard = crate::lock_shared(shared);
+                    return Some(crate::subset::build_subset_factor_map_inner(
+                        state,
+                        now_ms,
+                        fp,
+                        &mut *shared_guard,
+                        lifetime_volumes,
+                        *ignore_launch_price_bnb,
+                        &key_set_borrowed,
+                    ));
+                }
+                let key_set: IndexSet<String> = keys.iter().cloned().collect();
+                self.build_factor_map_with_needed(token, now_ms, Some(&key_set))
+            }
+        }
+    }
+
     /// JS `getFactorKeys()`: probe empty state through full build (including
     /// preFilter skip side effect), then merge the explicit 23 gradual keys.
     pub fn get_factor_keys(&mut self, now_ms: TimeMs) -> IndexSet<String> {

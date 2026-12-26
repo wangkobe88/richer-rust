@@ -168,6 +168,19 @@ impl EngineFa for SharedEngineFa {
     fn build_factor_map(&mut self, token: &str, now_ms: f64) -> Option<FactorMap> {
         richer_fa::FactorAggregator::build_factor_map(&mut self.inner.borrow_mut(), token, now_ms)
     }
+    fn build_lifecycle_factor_map(
+        &mut self,
+        token: &str,
+        now_ms: f64,
+        needed_keys: Option<&[String]>,
+    ) -> Option<FactorMap> {
+        richer_fa::FactorAggregator::build_lifecycle_factor_map(
+            &mut self.inner.borrow_mut(),
+            token,
+            now_ms,
+            needed_keys,
+        )
+    }
     fn register_token(&mut self, token: &str, info: &TokenInfo, now_ms: f64) {
         richer_fa::FactorAggregator::register_token(&mut self.inner.borrow_mut(), token, info, now_ms)
     }
