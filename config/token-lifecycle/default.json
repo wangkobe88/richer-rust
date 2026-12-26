@@ -55,8 +55,8 @@
       "id": "popular",
       "label": "热门币",
       "family": "heat",
-      "enter": "actTotalBnb >= 0.8 AND actTrades >= 3",
-      "stay": "actTotalBnb >= 0.5 AND actTrades >= 2",
+      "enter": "actTotalBnb >= 0.8 AND actTrades >= 3 AND actTraders >= 3",
+      "stay": "actTotalBnb >= 0.5 AND actTrades >= 2 AND actTraders >= 2",
       "minDwellBlocks": 2
     },
     {
