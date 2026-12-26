@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde::{Serialize, Serializer};
 
 use crate::ast::Ast;
+use crate::fast_plan::Plan;
 
 use super::normalize::{
     Cards, SellDebounceByType, SellDebounceParams, SellKind, SignalGate,
@@ -19,6 +20,9 @@ pub struct Strategy {
     pub action: JsVal,
     pub priority: JsVal,
     pub condition: Arc<Ast>,
+    /// 预编译条件计划（加载时编译一次；评估热路径无锁直接执行，语义与
+    /// `ConditionEvaluator::evaluate_ast_arc` 的计划缓存完全一致）。
+    pub(crate) plan: Arc<Plan>,
     pub condition_text: String,
     pub enabled: JsVal,
     pub max_executions: JsVal,

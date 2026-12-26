@@ -1016,6 +1016,32 @@ impl ConditionEvaluator {
         }
     }
 
+    /// 直接评估预编译计划（无锁、无缓存查表；语义与 `evaluate_ast_arc`
+    /// 首次编译后的 `eval_plan_bool` 路径一致）。
+    pub(crate) fn evaluate_plan_bool_direct(
+        &self,
+        plan: &Plan,
+        factors: &FactorResults,
+    ) -> Result<bool, ConditionError> {
+        eval_plan_bool(plan, factors)
+    }
+
+    /// 直接评估预编译计划（三值 knownKeys 过滤；语义与 `evaluate_tri_arc`
+    /// 计划命中路径一致）。
+    pub(crate) fn evaluate_plan_tri_direct(
+        &self,
+        plan: &Plan,
+        factors: &FactorResults,
+        known_keys: KnownKeys<'_>,
+    ) -> Result<Option<bool>, ConditionError> {
+        let norm = normalize_plan_known(known_keys);
+        if matches!(norm, PlanKnown::Off) {
+            eval_plan_bool(plan, factors).map(Some)
+        } else {
+            eval_plan_tri(plan, factors, norm)
+        }
+    }
+
     /// Raw JS value condition input (string parsed; other values treated as AST).
     pub fn evaluate_tri_js(
         &self,

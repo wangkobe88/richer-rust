@@ -196,3 +196,55 @@ fn tracker_state_machine_and_segments_smoke() {
     assert_eq!(segs[1].start_block, 12);
     let _ = ConditionEvaluator::new();
 }
+
+
+#[test]
+fn may_trigger_uses_known_token_type_to_reject_nonmatching_legs() {
+    use richer_strategy::strategy::StrategyEngine;
+    use richer_strategy::FactorKeySet;
+    let config: JsVal = serde_json::from_value(json!({
+        "id": "buy_a",
+        "name": "A",
+        "action": "buy",
+        "priority": 1,
+        "condition": "tokenType == \"a\" AND x >= 5"
+    }))
+    .unwrap();
+    let engine = StrategyEngine::with_strategies(&[config]).unwrap();
+    let fr_other = FactorResults::from_js_value(
+        &JsValue::from_fixture_json(&json!({"x": 10, "tokenType": "b"})).unwrap(),
+    );
+    let fr_match = FactorResults::from_js_value(
+        &JsValue::from_fixture_json(&json!({"x": 10, "tokenType": "a"})).unwrap(),
+    );
+    let known_both = FactorKeySet::from_strings(["x".to_string(), "tokenType".to_string()]);
+    let known_no_tt = FactorKeySet::from_strings(["x".to_string()]);
+    use richer_strategy::condition_evaluator::KnownKeys;
+    // tokenType known + mismatched → definitively false (rejected by cheap screen)
+    assert!(!engine.may_trigger(
+        &fr_other,
+        1000.0,
+        None,
+        Some("buy"),
+        None,
+        KnownKeys::Set(&known_both),
+    ));
+    // tokenType known + matched → possible
+    assert!(engine.may_trigger(
+        &fr_match,
+        1000.0,
+        None,
+        Some("buy"),
+        None,
+        KnownKeys::Set(&known_both),
+    ));
+    // tokenType not in known set → UNKNOWN → conservative pass
+    assert!(engine.may_trigger(
+        &fr_other,
+        1000.0,
+        None,
+        Some("buy"),
+        None,
+        KnownKeys::Set(&known_no_tt),
+    ));
+}

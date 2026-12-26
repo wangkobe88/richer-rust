@@ -13,7 +13,7 @@ use richer_core::sell_confirm_debouncer::SellLegOpts;
 use richer_core::fp_retry_tracker::{
     FpRegisterInput, FpRetryTracker, FpTickCheck,
 };
-use richer_engine::factor_adapter::adapter_for_frame;
+use richer_engine::factor_adapter::{adapter_for_frame, adapter_for_frame_with_token_type};
 use richer_engine::ledger::sell_card_sizing;
 use richer_engine::token_pool::PoolToken;
 use richer_strategy::condition_evaluator::KnownKeys;
@@ -583,6 +583,9 @@ pub struct BacktestRuntime {
     /// Precomputed `FactorKeySet` for `init.trigger_cheap_keys` (avoids rebuilding
     /// a ~108-key HashSet on every buy fire in `run_buy_evaluation`).
     cheap_key_set: Option<FactorKeySet>,
+    /// Same key set plus `tokenType` (生命周期分类开启时 cheap 预筛也能按当前
+    /// tokenType 直接否决不匹配的买腿，避免把大量 fire 放进完整触发构建)。
+    cheap_key_set_with_token_type: Option<FactorKeySet>,
     pub buy_eval_count: u64,
     /// Cached minimal eligibility token-data JsVal (`pool_token_eligibility_jsval`)
     /// keyed by token: rebuilt only when completed_pairs / strategy_executions
@@ -678,6 +681,7 @@ impl BacktestRuntime {
             trigger_counts: HashMap::new(),
             trigger_last_at: HashMap::new(),
             cheap_key_set,
+            cheap_key_set_with_token_type: None,
             buy_eval_count: 0,
             elig_empty_js: std::cell::RefCell::new(None),
             elig_cache: std::cell::RefCell::new(HashMap::new()),
@@ -746,6 +750,15 @@ impl BacktestRuntime {
         } else {
             self.lifecycle_needed_keys.clear();
         }
+        self.cheap_key_set_with_token_type = if self.lifecycle_config.is_some() {
+            self.init.trigger_cheap_keys.as_ref().map(|cheap| {
+                let mut set = FactorKeySet::from_strings(cheap.iter().cloned());
+                set.insert_str("tokenType");
+                set
+            })
+        } else {
+            None
+        };
         Ok(())
     }
 
@@ -861,7 +874,7 @@ impl BacktestRuntime {
         factors: &richer_strategy::FactorResults,
         token: &str,
     ) {
-        let Some(cfg) = self.lifecycle_config.clone() else {
+        let Some(cfg) = self.lifecycle_config.as_ref() else {
             return;
         };
         let Some((block, ts)) = self.lifecycle_last.get(token).copied() else {
@@ -875,11 +888,15 @@ impl BacktestRuntime {
                 return;
             }
         }
-        let st = self.lifecycle_tracker.observe(token, &cfg, block, factors);
-        self.lifecycle_segments
-            .observe(token, block, ts.round() as i64, &st);
-        let completed = self.lifecycle_segments.take_completed();
-        self.lifecycle_pending.extend(completed);
+        let (tracker, segments, pending) = (
+            &mut self.lifecycle_tracker,
+            &mut self.lifecycle_segments,
+            &mut self.lifecycle_pending,
+        );
+        let st = tracker.observe_ref(token, cfg, block, factors);
+        segments.observe(token, block, ts.round() as i64, st);
+        let completed = segments.take_completed();
+        pending.extend(completed);
     }
 
     fn classify_point_type_current(
@@ -3278,6 +3295,28 @@ fn factor_field_number(map: &FactorMap, key: &str) -> Option<f64> {
     }
 }
 
+fn factor_field_str<'a>(map: &'a FactorMap, key: &str) -> Option<&'a str> {
+    match map.get(key) {
+        Some(richer_fa::types::FactorValue::Str(s)) => Some(*s),
+        Some(richer_fa::types::FactorValue::StrOwned(s)) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// 5 个引擎级硬出口（firstBlock/noBuy/slamNoCover/postFillWash/postFillRtWave）
+/// 的首个子句都按 `boughtByPointType` 判断：非做市系/非 slam 类型一律早退。
+/// 在转换整张因子表为 JsVal 之前先用 FactorMap 读该键做资格短路 —— 不满足时
+/// 跳过 490 键转换（行为与逐谓词早退逐位一致）。
+fn hard_exit_type_eligible(factors: &FactorMap) -> bool {
+    match factor_field_str(factors, "boughtByPointType") {
+        Some(p) => {
+            richer_core::fa_shared_constants::is_market_maker_buy_type(p)
+                || richer_engine::r#abstract::hard_exit::SLAM_NO_COVER_TYPES.contains(&p)
+        }
+        None => false,
+    }
+}
+
 fn gate_token_jsval(
     token: &PoolToken,
     meta: &crate::data_sources::TokenMetaMap,
@@ -3543,7 +3582,7 @@ impl LoopRuntime for BacktestRuntime {
         ctx: &mut ReplayCtx,
         _state: &mut ReplayState,
     ) {
-        let Some(cfg) = self.lifecycle_config.clone() else {
+        let Some(cfg) = self.lifecycle_config.as_ref() else {
             return;
         };
         if block_number <= 0 {
@@ -3556,21 +3595,33 @@ impl LoopRuntime for BacktestRuntime {
                 return;
             }
         }
-        let needed = self.lifecycle_needed_keys.clone();
         let Some(fr) = ctx
             .fa
-            .build_lifecycle_factor_map(token_address, tick_ts, Some(&needed))
+            .build_lifecycle_factor_map(
+                token_address,
+                tick_ts,
+                Some(self.lifecycle_needed_keys.as_slice()),
+            )
             .map(|m| adapter_for_frame(&m))
         else {
             return;
         };
-        let st = self.lifecycle_tracker.observe(token_address, &cfg, block_number, &fr);
-        self.lifecycle_segments
-            .observe(token_address, block_number, tick_ts.round() as i64, &st);
-        self.lifecycle_last
-            .insert(token_address.to_string(), (block_number, tick_ts));
-        let completed = self.lifecycle_segments.take_completed();
-        self.lifecycle_pending.extend(completed);
+        let (tracker, segments, pending, last) = (
+            &mut self.lifecycle_tracker,
+            &mut self.lifecycle_segments,
+            &mut self.lifecycle_pending,
+            &mut self.lifecycle_last,
+        );
+        let st = tracker.observe_ref(token_address, cfg, block_number, &fr);
+        segments.observe(token_address, block_number, tick_ts.round() as i64, st);
+        match last.get_mut(token_address) {
+            Some(v) => *v = (block_number, tick_ts),
+            None => {
+                last.insert(token_address.to_string(), (block_number, tick_ts));
+            }
+        }
+        let completed = segments.take_completed();
+        pending.extend(completed);
     }
 
     fn finalize_lifecycle(&mut self, ctx: &mut ReplayCtx, _state: &mut ReplayState) {
@@ -3628,14 +3679,38 @@ impl LoopRuntime for BacktestRuntime {
                     let Some(cf) = cheap_factors else {
                         return;
                     };
-                    let fr = adapter_for_frame(&cf);
+                    // 生命周期开启时注入当前 tokenType（与完整评估注入值严格
+                    // 同源：仅在 tracker 已推进到 lifecycle_last 最新块时使用；
+                    // 否则不注入，退回保守三值评估）。
+                    let cheap_token_type: Option<&str> = if self.lifecycle_config.is_some() {
+                        self.lifecycle_tracker.get(token_address).and_then(|st| {
+                            let fresh = match self.lifecycle_last.get(token_address) {
+                                Some((b, _)) => *b <= st.last_block,
+                                None => true,
+                            };
+                            if fresh {
+                                Some(st.token_type.as_str())
+                            } else {
+                                None
+                            }
+                        })
+                    } else {
+                        None
+                    };
+                    let fr = adapter_for_frame_with_token_type(&cf, cheap_token_type);
                     let excl = if self.init.signal_gate_real {
                         self.signal_gate_excluded_ids(token_address, fire_ts)
                     } else {
                         self.init.sg_excluded_ids.clone()
                     };
                     let key_set_owned;
-                    let key_set: &FactorKeySet = match self.cheap_key_set.as_ref() {
+                    let key_set: &FactorKeySet = match if cheap_token_type.is_some() {
+                        self.cheap_key_set_with_token_type
+                            .as_ref()
+                            .or(self.cheap_key_set.as_ref())
+                    } else {
+                        self.cheap_key_set.as_ref()
+                    } {
                         Some(s) => s,
                         None => {
                             key_set_owned = FactorKeySet::from_strings(cheap.iter().cloned());
@@ -3777,7 +3852,9 @@ impl LoopRuntime for BacktestRuntime {
         // and reuse across all five non-stop-loss kinds (was one full
         // conversion per kind = 5× per held tick). When hard exits are
         // disabled the conversion is skipped entirely.
-        let f_js = if self.init.sell_hard_exits_enabled {
+        let f_js = if self.init.sell_hard_exits_enabled
+            && hard_exit_type_eligible(factors)
+        {
             Some(factor_map_to_jsval(factors))
         } else {
             None
@@ -4616,5 +4693,37 @@ mod round4_runtime_tests {
         check_case(&big_index, "0xbig", Some(f64::INFINITY), "capped anchor-inf");
         let mid_ts = 1_797_234_600_000.0 + 500.0 * 37.0;
         check_case(&big_index, "0xbig", Some(mid_ts), "capped mid");
+    }
+}
+
+
+#[cfg(test)]
+mod perf_guard_tests {
+    use super::*;
+
+    #[test]
+    fn hard_exit_type_eligible_matches_predicate_type_gates() {
+        let mut m = FactorMap::new();
+        assert!(!hard_exit_type_eligible(&m)); // missing → false
+        m.fields.insert(
+            "boughtByPointType".into(),
+            richer_fa::types::FactorValue::StrOwned("high_hold_retail".into()),
+        );
+        assert!(!hard_exit_type_eligible(&m));
+        m.fields.insert(
+            "boughtByPointType".into(),
+            richer_fa::types::FactorValue::StrOwned("market_maker_regular_pit".into()),
+        );
+        assert!(hard_exit_type_eligible(&m));
+        m.fields.insert(
+            "boughtByPointType".into(),
+            richer_fa::types::FactorValue::StrOwned("market_maker_low_pit".into()),
+        );
+        assert!(hard_exit_type_eligible(&m));
+        m.fields.insert(
+            "boughtByPointType".into(),
+            richer_fa::types::FactorValue::Null,
+        );
+        assert!(!hard_exit_type_eligible(&m));
     }
 }

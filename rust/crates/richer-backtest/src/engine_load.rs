@@ -10,7 +10,7 @@ use crate::js_json::{self, JsonValue};
 use crate::logging::{LogLevel, Logger};
 use crate::runtime::Sleeper;
 use crate::tick_cache::codec::{self, TickCacheError, TickRow};
-use crate::tick_cache::state::{CacheSource, GetOrFetchArgs, TickCache};
+use crate::tick_cache::state::{CacheSource, FetchOutcome, GetOrFetchArgs, TickCache};
 use crate::tick_source::{
     resolve_max_tick_rows, DbTickSource, TickQueryClient, PAGE_ATTEMPTS, RETRY_SLEEP_MS,
 };
@@ -577,13 +577,18 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
                         };
                         match cache_ref.get_or_fetch(&args, &mut src) {
                             Ok(outcome) => {
-                                let total_len = outcome.rows.len();
-                                let kept = filter_tick_rows_by_token_set(
-                                    outcome.rows.clone(),
-                                    filter.as_deref(),
-                                );
+                                // 单调用者时唯一持有 Arc：try_unwrap 直接移动 rows，
+                                // 避免整表 clone 884k 行 raw String；共享时回退 clone。
+                                let owned = match std::sync::Arc::try_unwrap(outcome) {
+                                    Ok(o) => o,
+                                    Err(arc) => (*arc).clone(),
+                                };
+                                let FetchOutcome { rows, source } = owned;
+                                let total_len = rows.len();
+                                let kept =
+                                    filter_tick_rows_by_token_set(rows, filter.as_deref());
                                 let processed = if matches!(
-                                    outcome.source,
+                                    source,
                                     CacheSource::Fresh | CacheSource::Frozen
                                 ) {
                                     kept.len()
@@ -606,7 +611,7 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
                                     &format!(
                                         "{}: raw ticks 装载 source={}, {} 行{}",
                                         platform,
-                                        outcome.source.as_str(),
+                                        source.as_str(),
                                         kept.len(),
                                         extra
                                     ),
@@ -662,16 +667,22 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
                     frozen,
                 };
                 let outcome = cache.get_or_fetch(&args, &mut src)?;
-                let kept = filter_tick_rows_by_token_set(outcome.rows.clone(), config.token_address_filter.as_deref());
-                if matches!(outcome.source, CacheSource::Fresh | CacheSource::Frozen) {
+                let owned = match std::sync::Arc::try_unwrap(outcome) {
+                    Ok(o) => o,
+                    Err(arc) => (*arc).clone(),
+                };
+                let FetchOutcome { rows, source } = owned;
+                let total_len = rows.len();
+                let kept = filter_tick_rows_by_token_set(rows, config.token_address_filter.as_deref());
+                if matches!(source, CacheSource::Fresh | CacheSource::Frozen) {
                     pdp += kept.len();
                 } else {
                     pdp += src.processed_data_points;
                 }
-                let extra = if kept.len() != outcome.rows.len() {
+                let extra = if kept.len() != total_len {
                     format!(
                         "（token 集限定过滤 {} → {}）",
-                        outcome.rows.len(),
+                        total_len,
                         kept.len()
                     )
                 } else {
@@ -684,7 +695,7 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
                     &format!(
                         "{}: raw ticks 装载 source={}, {} 行{}",
                         platform,
-                        outcome.source.as_str(),
+                        source.as_str(),
                         kept.len(),
                         extra
                     ),
@@ -694,42 +705,41 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
         }
     }
 
-    // Pre-decode only the chain-order sort keys (block_number/log_index/id) and
-    // sort by key values: avoids O(N log N) repeated full-row JSON parses while
-    // keeping memory O(N) compact keys (no full DOM retained for all rows).
+    // 每行只解析一次 JSON：同一份 DOM 同时取出链上真序排序键并构建 ReplayTick，
+    // 只保留 O(N) 紧凑排序键与已构建 tick（不驻留全量 DOM）。原先排序键与
+    // build_tick 各解析一次整行 JSON。
     let mut keys: Vec<ChainSortKey> = Vec::with_capacity(raw.len());
-    for (idx, row) in raw.iter().enumerate() {
-        let owned;
-        let j: &JsonValue = match &row.body {
-            Some(b) => b,
-            None => {
-                owned = js_json::parse_json(&row.raw).unwrap_or(JsonValue::Null);
-                &owned
-            }
-        };
+    let mut built: Vec<Option<ReplayTick>> = Vec::with_capacity(raw.len());
+    let mut row_ts: Vec<f64> = Vec::with_capacity(raw.len());
+    for (idx, row) in raw.into_iter().enumerate() {
+        let id = row.id_number;
+        let j = own_row_json(row);
         keys.push(ChainSortKey {
-            block_number: field_num(j, "block_number"),
-            log_index: field_num(j, "log_index"),
-            id: row.id_number,
+            block_number: field_num(&j, "block_number"),
+            log_index: field_num(&j, "log_index"),
+            id,
             idx,
         });
+        // 与原实现逐位一致的时间口径：block_time 缺失 → NaN（build_tick 自身
+        // 对缺失键回落 0.0，两者在极端缺键行上不同，过滤/回归计数以本值为准）。
+        row_ts.push(
+            j.get("block_time")
+                .map(|v| crate::time_iso::js_date_value_ms(Some(v)))
+                .unwrap_or(f64::NAN),
+        );
+        built.push(Some(build_tick(&j, config.strip_sender_address)));
     }
     keys.sort_by(compare_chain_sort_key);
-    let mut slots: Vec<Option<TickRow>> = raw.into_iter().map(Some).collect();
     let start = config.start_time_filter.filter(|x| js_truthy_f64(*x));
     let end = config.end_time_filter.filter(|x| js_truthy_f64(*x));
     let mut ticks: Vec<ReplayTick> = Vec::new();
     let mut ts_regressions = 0usize;
     let mut prev_ts: Option<f64> = None;
     for key in keys {
-        let Some(row) = slots[key.idx].take() else {
+        let Some(tick) = built[key.idx].take() else {
             continue;
         };
-        let j = own_row_json(row);
-        let ts = j
-            .get("block_time")
-            .map(|v| crate::time_iso::js_date_value_ms(Some(v)))
-            .unwrap_or(f64::NAN);
+        let ts = row_ts[key.idx];
         if let Some(s) = start {
             if ts < s {
                 continue;
@@ -746,7 +756,7 @@ pub fn load_wss_ticks<C: TickQueryClient + ?Sized>(
             }
         }
         prev_ts = Some(ts);
-        ticks.push(build_tick(&j, config.strip_sender_address));
+        ticks.push(tick);
     }
     if ts_regressions > 0 {
         logger.log(

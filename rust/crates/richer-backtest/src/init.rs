@@ -835,15 +835,21 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
     }
 
     // Per-token tick index (lowercase address, chain order; skip empty).
-    let mut idx_map: IndexMap<String, Vec<crate::js_json::JsonValue>> = IndexMap::new();
-    for t in &ticks {
-        let lower = t.token_address.to_lowercase();
-        if lower.is_empty() {
-            continue;
+    // 仅 TPA 门启用时才需要：每 tick 构造完整 JsonValue 对象代价高（849k tick
+    // 约 10s+ 与大量内存），无 TPA 关闭时返回空索引。
+    let token_tick_index: Vec<(String, Vec<crate::js_json::JsonValue>)> = if input.tpa_load_active {
+        let mut idx_map: IndexMap<String, Vec<crate::js_json::JsonValue>> = IndexMap::new();
+        for t in &ticks {
+            let lower = t.token_address.to_lowercase();
+            if lower.is_empty() {
+                continue;
+            }
+            idx_map.entry(lower).or_default().push(t.to_js_json());
         }
-        idx_map.entry(lower).or_default().push(t.to_js_json());
-    }
-    let token_tick_index: Vec<(String, Vec<crate::js_json::JsonValue>)> = idx_map.into_iter().collect();
+        idx_map.into_iter().collect()
+    } else {
+        Vec::new()
+    };
 
     if input.tpa_load_active {
         let port = input.tpa_port.as_deref_mut().ok_or_else(|| {

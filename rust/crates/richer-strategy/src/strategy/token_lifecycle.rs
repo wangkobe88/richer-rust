@@ -9,10 +9,12 @@
 //! 所有 now 由调用方随因子表提供，模块内不读墙钟。
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::condition_evaluator::{ConditionEvaluator, ConditionInput};
+use crate::fast_plan::{eval_plan_bool, Plan};
 use crate::js_value::FactorResults;
 
 pub const LIFECYCLE_CONFIG_VERSION: u64 = 1;
@@ -53,12 +55,31 @@ pub struct LifecycleClass {
     pub refs: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// 预编译的分类条件计划（与 `classes` 一一对应）；分类热路径直接评估计划，
+/// 避免每次 observe 重新 parse + compile 条件字符串。
+#[derive(Debug, Clone)]
+struct ClassPlans {
+    enter: Arc<Plan>,
+    stay: Option<Arc<Plan>>,
+    exit: Option<Arc<Plan>>,
+}
+
+#[derive(Debug, Clone)]
 pub struct TokenLifecycleConfig {
     pub version: String,
     pub fallback: String,
     pub fallback_label: String,
-    pub classes: Vec<LifecycleClass>,
+    pub classes: Arc<Vec<LifecycleClass>>,
+    plans: Arc<Vec<ClassPlans>>,
+}
+
+impl PartialEq for TokenLifecycleConfig {
+    fn eq(&self, other: &Self) -> bool {
+        self.version == other.version
+            && self.fallback == other.fallback
+            && self.fallback_label == other.fallback_label
+            && self.classes.as_slice() == other.classes.as_slice()
+    }
 }
 
 impl TokenLifecycleConfig {
@@ -101,7 +122,7 @@ fn parse_expr(
     id: &str,
     field: &str,
     known: Option<&HashSet<String>>,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Arc<Plan>), String> {
     let ast = evaluator
         .parse_condition(text)
         .map_err(|e| format!("类别 {id}.{field} 表达式解析失败: {}", e.message()))?;
@@ -119,7 +140,8 @@ fn parse_expr(
             }
         }
     }
-    Ok(refs.into_iter().collect())
+    let plan = Arc::new(Plan::compile(ast.as_ref()));
+    Ok((refs.into_iter().collect(), plan))
 }
 
 /// 解析并校验 `config.tokenLifecycle`；`enabled:false` / null 返回 `Ok(None)`。
@@ -165,6 +187,7 @@ pub fn compile_token_lifecycle_config(
     let evaluator = ConditionEvaluator::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut classes = Vec::with_capacity(classes_raw.len());
+    let mut plans = Vec::with_capacity(classes_raw.len());
     for (i, c) in classes_raw.iter().enumerate() {
         if !is_plain_object(c) {
             return Err(format!("tokenLifecycle.classes[{i}] 必须是对象"));
@@ -228,12 +251,22 @@ pub fn compile_token_lifecycle_config(
                 }
             }
         };
-        push(parse_expr(&evaluator, &enter, &id, "enter", known_factor_keys)?);
+        let (r, enter_plan) = parse_expr(&evaluator, &enter, &id, "enter", known_factor_keys)?;
+        push(r);
+        let (stay_plan, exit_plan);
         if let Some(s) = &stay {
-            push(parse_expr(&evaluator, s, &id, "stay", known_factor_keys)?);
+            let (r, p) = parse_expr(&evaluator, s, &id, "stay", known_factor_keys)?;
+            push(r);
+            stay_plan = Some(p);
+        } else {
+            stay_plan = None;
         }
         if let Some(s) = &exit {
-            push(parse_expr(&evaluator, s, &id, "exit", known_factor_keys)?);
+            let (r, p) = parse_expr(&evaluator, s, &id, "exit", known_factor_keys)?;
+            push(r);
+            exit_plan = Some(p);
+        } else {
+            exit_plan = None;
         }
         refs.sort();
         classes.push(LifecycleClass {
@@ -245,6 +278,11 @@ pub fn compile_token_lifecycle_config(
             exit,
             min_dwell_blocks,
             refs,
+        });
+        plans.push(ClassPlans {
+            enter: enter_plan,
+            stay: stay_plan,
+            exit: exit_plan,
         });
     }
 
@@ -274,7 +312,8 @@ pub fn compile_token_lifecycle_config(
         version,
         fallback,
         fallback_label,
-        classes,
+        classes: Arc::new(classes),
+        plans: Arc::new(plans),
     }))
 }
 
@@ -357,129 +396,128 @@ fn make_state(
     }
 }
 
-fn eval_cond(eval: &ConditionEvaluator, text: Option<&str>, factors: &FactorResults) -> bool {
-    let Some(text) = text else { return false };
-    matches!(eval.evaluate_str(text, factors), Ok(true))
+fn eval_plan_cond(plan: Option<&Plan>, factors: &FactorResults) -> bool {
+    match plan {
+        Some(p) => matches!(eval_plan_bool(p, factors), Ok(true)),
+        None => false,
+    }
 }
 
-fn pick_enter<'a>(
-    cfg: &'a TokenLifecycleConfig,
-    eval: &ConditionEvaluator,
-    factors: &FactorResults,
-    exclude: Option<&str>,
-) -> Option<&'a LifecycleClass> {
-    cfg.classes
-        .iter()
-        .find(|c| Some(c.id.as_str()) != exclude && eval_cond(eval, Some(&c.enter), factors))
+fn eval_plan_enter(cfg: &TokenLifecycleConfig, idx: usize, factors: &FactorResults) -> bool {
+    matches!(eval_plan_bool(&cfg.plans[idx].enter, factors), Ok(true))
 }
 
-/// 推进单 token 分类状态（纯函数；同块/迟到旧块返回原状态）。
-pub fn advance_token_lifecycle(
+fn pick_enter_idx(
     cfg: &TokenLifecycleConfig,
-    prev: Option<&LifecycleState>,
+    factors: &FactorResults,
+    exclude_idx: Option<usize>,
+) -> Option<usize> {
+    (0..cfg.classes.len())
+        .find(|&i| Some(i) != exclude_idx && eval_plan_enter(cfg, i, factors))
+}
+
+enum LifecycleStep {
+    Unchanged,
+    UpdateDwellLast { dwell: u64, last_block: i64 },
+    Replace(LifecycleState),
+}
+
+fn lifecycle_step(
+    cfg: &TokenLifecycleConfig,
+    prev: &LifecycleState,
     block_number: i64,
     factors: &FactorResults,
-) -> LifecycleState {
-    if let Some(p) = prev {
-        if block_number == p.last_block || block_number < p.last_block {
-            return p.clone();
-        }
+) -> LifecycleStep {
+    if block_number == prev.last_block || block_number < prev.last_block {
+        return LifecycleStep::Unchanged;
     }
-    let eval = ConditionEvaluator::new();
-    let Some(prev) = prev else {
-        return match pick_enter(cfg, &eval, factors, None) {
-            Some(c) => make_state(
-                cfg,
-                Some(c),
-                block_number,
-                format!("init:{}", c.id),
-                evidence_for(&c.refs, factors),
-            ),
-            None => make_state(cfg, None, block_number, "init:fallback".into(), Vec::new()),
-        };
-    };
     let dwell = prev.dwell_blocks + 1;
     if prev.token_type == cfg.fallback {
-        return match pick_enter(cfg, &eval, factors, None) {
-            Some(c) => make_state(
-                cfg,
-                Some(c),
-                block_number,
-                format!("enter:{}", c.id),
-                evidence_for(&c.refs, factors),
-            ),
-            None => {
-                let mut s = prev.clone();
-                s.dwell_blocks = dwell;
-                s.last_block = block_number;
-                s
+        return match pick_enter_idx(cfg, factors, None) {
+            Some(i) => {
+                let c = &cfg.classes[i];
+                LifecycleStep::Replace(make_state(
+                    cfg,
+                    Some(c),
+                    block_number,
+                    format!("enter:{}", c.id),
+                    evidence_for(&c.refs, factors),
+                ))
             }
+            None => LifecycleStep::UpdateDwellLast {
+                dwell,
+                last_block: block_number,
+            },
         };
     }
-    let Some(cur) = cfg.class_by_id(&prev.token_type) else {
+    let Some(cur_idx) = cfg.classes.iter().position(|c| c.id == prev.token_type) else {
         // 配置版本变更后旧 state 的类别已不存在：按新配置重新进入。
-        return match pick_enter(cfg, &eval, factors, None) {
-            Some(c) => make_state(
+        return match pick_enter_idx(cfg, factors, None) {
+            Some(i) => {
+                let c = &cfg.classes[i];
+                LifecycleStep::Replace(make_state(
+                    cfg,
+                    Some(c),
+                    block_number,
+                    format!("enter:{}", c.id),
+                    evidence_for(&c.refs, factors),
+                ))
+            }
+            None => LifecycleStep::Replace(make_state(
                 cfg,
-                Some(c),
+                None,
                 block_number,
-                format!("enter:{}", c.id),
-                evidence_for(&c.refs, factors),
-            ),
-            None => make_state(cfg, None, block_number, "init:fallback".into(), Vec::new()),
+                "init:fallback".into(),
+                Vec::new(),
+            )),
         };
     };
+    let cur = &cfg.classes[cur_idx];
     if prev.dwell_blocks < cur.min_dwell_blocks {
-        let mut s = prev.clone();
-        s.dwell_blocks = dwell;
-        s.last_block = block_number;
-        return s;
+        return LifecycleStep::UpdateDwellLast {
+            dwell,
+            last_block: block_number,
+        };
     }
     // 数组顺序=优先级：更高优先级类别的 enter 成立时立即升级（不被当前类别
     // 的 stay 锁死；否则低门槛类别如 suspected/cold 一旦进入就永远无法
     // 升级到 regular/early 等目标类别）。
-    let cur_idx = cfg
-        .classes
-        .iter()
-        .position(|c| c.id == cur.id)
-        .unwrap_or(usize::MAX);
     if cur_idx > 0 {
-        if let Some(better) = cfg
-            .classes
-            .iter()
-            .take(cur_idx)
-            .find(|c| eval_cond(&eval, Some(&c.enter), factors))
-        {
-            return make_state(
-                cfg,
-                Some(better),
-                block_number,
-                format!("enter:{}", better.id),
-                evidence_for(&better.refs, factors),
-            );
+        for i in 0..cur_idx {
+            if eval_plan_enter(cfg, i, factors) {
+                let better = &cfg.classes[i];
+                return LifecycleStep::Replace(make_state(
+                    cfg,
+                    Some(better),
+                    block_number,
+                    format!("enter:{}", better.id),
+                    evidence_for(&better.refs, factors),
+                ));
+            }
         }
     }
-    let exited = eval_cond(&eval, cur.exit.as_deref(), factors);
-    let stayed = match cur.stay.as_deref() {
-        Some(s) => eval_cond(&eval, Some(s), factors),
-        None => eval_cond(&eval, Some(&cur.enter), factors),
+    let exited = eval_plan_cond(cfg.plans[cur_idx].exit.as_deref(), factors);
+    let stayed = match cfg.plans[cur_idx].stay.as_deref() {
+        Some(p) => eval_plan_cond(Some(p), factors),
+        None => eval_plan_enter(cfg, cur_idx, factors),
     };
     if !exited && stayed {
-        let mut s = prev.clone();
-        s.dwell_blocks = dwell;
-        s.last_block = block_number;
-        return s;
+        return LifecycleStep::UpdateDwellLast {
+            dwell,
+            last_block: block_number,
+        };
     }
-    if let Some(c) = pick_enter(cfg, &eval, factors, Some(&cur.id)) {
-        return make_state(
+    if let Some(i) = pick_enter_idx(cfg, factors, Some(cur_idx)) {
+        let c = &cfg.classes[i];
+        return LifecycleStep::Replace(make_state(
             cfg,
             Some(c),
             block_number,
             format!("enter:{}", c.id),
             evidence_for(&c.refs, factors),
-        );
+        ));
     }
-    make_state(
+    LifecycleStep::Replace(make_state(
         cfg,
         None,
         block_number,
@@ -489,7 +527,57 @@ pub fn advance_token_lifecycle(
             format!("lost:{}", cur.id)
         },
         Vec::new(),
-    )
+    ))
+}
+
+/// 推进单 token 分类状态（纯函数；同块/迟到旧块返回原状态）。
+pub fn advance_token_lifecycle(
+    cfg: &TokenLifecycleConfig,
+    prev: Option<&LifecycleState>,
+    block_number: i64,
+    factors: &FactorResults,
+) -> LifecycleState {
+    let Some(prev) = prev else {
+        return match pick_enter_idx(cfg, factors, None) {
+            Some(i) => {
+                let c = &cfg.classes[i];
+                make_state(
+                    cfg,
+                    Some(c),
+                    block_number,
+                    format!("init:{}", c.id),
+                    evidence_for(&c.refs, factors),
+                )
+            }
+            None => make_state(cfg, None, block_number, "init:fallback".into(), Vec::new()),
+        };
+    };
+    match lifecycle_step(cfg, prev, block_number, factors) {
+        LifecycleStep::Unchanged => prev.clone(),
+        LifecycleStep::UpdateDwellLast { dwell, last_block } => {
+            let mut s = prev.clone();
+            s.dwell_blocks = dwell;
+            s.last_block = last_block;
+            s
+        }
+        LifecycleStep::Replace(s) => s,
+    }
+}
+
+fn advance_state_in_place(
+    cfg: &TokenLifecycleConfig,
+    state: &mut LifecycleState,
+    block_number: i64,
+    factors: &FactorResults,
+) {
+    match lifecycle_step(cfg, state, block_number, factors) {
+        LifecycleStep::Unchanged => {}
+        LifecycleStep::UpdateDwellLast { dwell, last_block } => {
+            state.dwell_blocks = dwell;
+            state.last_block = last_block;
+        }
+        LifecycleStep::Replace(s) => *state = s,
+    }
 }
 
 /// 多 token 状态容器；状态本身仍由 `advance_token_lifecycle` 纯推进。
@@ -499,6 +587,24 @@ pub struct TokenLifecycleTracker {
 }
 
 impl TokenLifecycleTracker {
+    /// 原地推进并返回状态引用（热路径用；无每 tick clone / 字符串分配）。
+    pub fn observe_ref(
+        &mut self,
+        token: &str,
+        cfg: &TokenLifecycleConfig,
+        block_number: i64,
+        factors: &FactorResults,
+    ) -> &LifecycleState {
+        if !self.states.contains_key(token) {
+            let st = advance_token_lifecycle(cfg, None, block_number, factors);
+            self.states.insert(token.to_string(), st);
+            return self.states.get(token).expect("lifecycle state just inserted");
+        }
+        let st = self.states.get_mut(token).expect("checked contains_key");
+        advance_state_in_place(cfg, st, block_number, factors);
+        st
+    }
+
     pub fn observe(
         &mut self,
         token: &str,
@@ -506,10 +612,7 @@ impl TokenLifecycleTracker {
         block_number: i64,
         factors: &FactorResults,
     ) -> LifecycleState {
-        let prev = self.states.get(token).cloned();
-        let next = advance_token_lifecycle(cfg, prev.as_ref(), block_number, factors);
-        self.states.insert(token.to_string(), next.clone());
-        next
+        self.observe_ref(token, cfg, block_number, factors).clone()
     }
 
     pub fn get(&self, token: &str) -> Option<&LifecycleState> {
@@ -564,15 +667,35 @@ impl LifecycleSegmentBuilder {
                 return; // 同块/迟到旧块不改显示
             }
         }
-        self.last.insert(token.to_string(), (block_number, block_time_ms));
+        match self.last.get_mut(token) {
+            Some(v) => *v = (block_number, block_time_ms),
+            None => {
+                self.last
+                    .insert(token.to_string(), (block_number, block_time_ms));
+            }
+        }
         if let Some(seg) = self.open.get_mut(token) {
             if seg.token_type == state.token_type {
                 seg.end_block = block_number;
                 seg.end_time = block_time_ms;
                 return;
             }
-            let old = self.open.remove(token).unwrap();
+            let new_seg = LifecycleSegment {
+                token_address: token.to_string(),
+                token_type: state.token_type.clone(),
+                label: state.label.clone(),
+                family: state.family.clone(),
+                start_block: block_number,
+                start_time: block_time_ms,
+                end_block: block_number,
+                end_time: block_time_ms,
+                since_block: state.since_block,
+                rule: state.rule.clone(),
+                evidence: state.evidence.clone(),
+            };
+            let old = std::mem::replace(seg, new_seg);
             self.completed.push(old);
+            return;
         }
         self.open.insert(
             token.to_string(),
@@ -773,6 +896,89 @@ mod tests {
         );
         assert_eq!(extract_token_type_ids("tokenType == 'cold' AND x <= 1"), vec!["cold".to_string()]);
         assert_eq!(extract_token_type_ids("notTokenType == \"a\" AND tokenType >= 1"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn precompiled_plans_match_evaluate_str_over_default_config() {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../config/token-lifecycle/default.json");
+        let text = std::fs::read_to_string(&p).expect("默认分类配置缺失");
+        let raw: Value = serde_json::from_str(&text).expect("默认分类配置 JSON 非法");
+        let cfg = compile_token_lifecycle_config(&raw, None).unwrap().unwrap();
+        let c = crate::condition_evaluator::ConditionEvaluator::new();
+        // 多组覆盖全阈值区间的合成因子值（低/中/高/边界）
+        let value_sets: Vec<Vec<f64>> = vec![
+            vec![0.0, 0.0, 0.0, 0.0],
+            vec![1000.0, 1000.0, 1000.0, 1000.0],
+            vec![-5.0, 0.5, 3.0, 25.0],
+            vec![180.0, 0.05, 2.0, 1.2],
+            vec![60.0, 20.0, 40.0, 80.0],
+        ];
+        for vals in value_sets {
+            let mut map = serde_json::Map::new();
+            let mut idx = 0usize;
+            for cl in cfg.classes.iter() {
+                for k in cl.refs.iter() {
+                    map.insert(
+                        k.clone(),
+                        json!(vals[idx % vals.len()] * (1.0 + idx as f64 * 0.01)),
+                    );
+                    idx += 1;
+                }
+            }
+            let fr = FactorResults::from_js_value(
+                &crate::js_value::JsValue::from_fixture_json(&Value::Object(map)).unwrap(),
+            );
+            for (i, cl) in cfg.classes.iter().enumerate() {
+                let enter_str = matches!(c.evaluate_str(&cl.enter, &fr), Ok(true));
+                let enter_plan = matches!(
+                    crate::fast_plan::eval_plan_bool(&cfg.plans[i].enter, &fr),
+                    Ok(true)
+                );
+                assert_eq!(enter_str, enter_plan, "enter mismatch class={}", cl.id);
+                if let Some(s) = &cl.stay {
+                    let a = matches!(c.evaluate_str(s, &fr), Ok(true));
+                    let b = matches!(
+                        crate::fast_plan::eval_plan_bool(
+                            cfg.plans[i].stay.as_ref().expect("stay plan"),
+                            &fr
+                        ),
+                        Ok(true)
+                    );
+                    assert_eq!(a, b, "stay mismatch class={}", cl.id);
+                }
+                if let Some(x) = &cl.exit {
+                    let a = matches!(c.evaluate_str(x, &fr), Ok(true));
+                    let b = matches!(
+                        crate::fast_plan::eval_plan_bool(
+                            cfg.plans[i].exit.as_ref().expect("exit plan"),
+                            &fr
+                        ),
+                        Ok(true)
+                    );
+                    assert_eq!(a, b, "exit mismatch class={}", cl.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn observe_ref_matches_advance_token_lifecycle() {
+        let c = cfg();
+        let mut tr = TokenLifecycleTracker::default();
+        let mut prev: Option<LifecycleState> = None;
+        let seq = [(1i64, 10.0), (2, 0.0), (3, 0.0), (4, 2.0), (4, 10.0), (5, 6.0), (6, 10.0)];
+        for (blk, x) in seq {
+            let fr = factors(x);
+            let expected = advance_token_lifecycle(&c, prev.as_ref(), blk, &fr);
+            let got = tr.observe_ref("t", &c, blk, &fr).clone();
+            assert_eq!(expected.token_type, got.token_type, "block={blk} x={x}");
+            assert_eq!(expected.rule, got.rule);
+            assert_eq!(expected.last_block, got.last_block);
+            assert_eq!(expected.dwell_blocks, got.dwell_blocks);
+            assert_eq!(expected.since_block, got.since_block);
+            prev = Some(got);
+        }
     }
 
     #[test]

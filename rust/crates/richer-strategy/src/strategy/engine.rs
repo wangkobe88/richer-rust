@@ -289,6 +289,7 @@ impl StrategyEngine {
         let condition_arc: Arc<crate::ast::Ast> = self
             .evaluator
             .parse_condition_js(&condition_val.to_js_value())?;
+        let condition_plan = Arc::new(crate::fast_plan::Plan::compile(condition_arc.as_ref()));
         let condition_text = condition_val.as_str().unwrap_or_default().to_string();
 
         // 9. FA validation on main condition
@@ -577,6 +578,7 @@ impl StrategyEngine {
             action: action_val,
             priority,
             condition: condition_arc,
+            plan: condition_plan,
             condition_text,
             enabled,
             max_executions: truthy_or_null(prop("maxExecutions")?),
@@ -705,7 +707,7 @@ impl StrategyEngine {
             }
             let met = self
                 .evaluator
-                .evaluate_ast_arc(&strategy.condition, factor_results)?;
+                .evaluate_plan_bool_direct(&strategy.plan, factor_results)?;
             if met && triggered.is_none() {
                 triggered = Some(strategy);
             }
@@ -736,7 +738,7 @@ impl StrategyEngine {
             }
             match self
                 .evaluator
-                .evaluate_tri_arc(&strategy.condition, factor_results, known_keys)
+                .evaluate_plan_tri_direct(&strategy.plan, factor_results, known_keys)
             {
                 Ok(res) => {
                     if res != Some(false) {

@@ -24,7 +24,18 @@ use richer_strategy::{FactorObject, FactorResults, JsValue};
 /// Stable adapter entrypoint: convert a FA `FactorMap` into the strategy
 /// `FactorResults` object (insertion order preserved, no key reordering).
 pub fn adapter_for_frame(map: &FactorMap) -> FactorResults {
-    let mut entries: Vec<(Cow<'static, str>, JsValue)> = Vec::with_capacity(map.fields.len());
+    adapter_for_frame_with_token_type(map, None)
+}
+
+/// Same as `adapter_for_frame`, with an optional synthetic `tokenType` entry
+/// appended (positional parity with `FactorResults::with_token_type`, but in
+/// one pass without cloning the converted entries).
+pub fn adapter_for_frame_with_token_type(
+    map: &FactorMap,
+    token_type: Option<&str>,
+) -> FactorResults {
+    let mut entries: Vec<(Cow<'static, str>, JsValue)> =
+        Vec::with_capacity(map.fields.len() + usize::from(token_type.is_some()));
     for (key, value) in map.fields.iter() {
         let converted = match value {
             FactorValue::Number(n) => JsValue::Number(*n),
@@ -41,6 +52,12 @@ pub fn adapter_for_frame(map: &FactorMap) -> FactorResults {
             Cow::Owned(s) => Cow::Owned(s.clone()),
         };
         entries.push((k, converted));
+    }
+    if let Some(tt) = token_type {
+        entries.push((
+            Cow::Borrowed("tokenType"),
+            JsValue::String(tt.to_string()),
+        ));
     }
     FactorResults::Object(FactorObject::from_cow_entries(entries))
 }
@@ -222,5 +239,29 @@ pub fn factor_results_keys(results: &FactorResults) -> Vec<String> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adapter_with_token_type_matches_reference_with_token_type() {
+        let mut map = FactorMap::new();
+        map.insert_number("a", 1.5);
+        map.insert_number("b", 0.0);
+        let base = adapter_for_frame(&map);
+        let with_tt = adapter_for_frame_with_token_type(&map, Some("regular"));
+        let reference = base.with_token_type("regular");
+        assert_eq!(with_tt, reference);
+        let none = adapter_for_frame_with_token_type(&map, None);
+        assert_eq!(none, base);
+        // no tokenType key when None
+        assert!(matches!(none, FactorResults::Object(_)));
+        if let FactorResults::Object(o) = &none {
+            assert!(o.get_str("tokenType").is_none());
+        }
     }
 }
