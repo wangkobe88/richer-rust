@@ -5342,7 +5342,7 @@ class ExperimentSignals {
       if (unifiedGate) {
         // T253：每个信号都渲染因子过滤门卡（含全豁类型、前门已拒的信号）——全部门行 +
         // 算/拦状态；取代原「👁 观察因子」区（那是触发层 fire 因子表的原样 dump，不是门）
-        factorGateHtml = this._unifiedGateCardHtml(factorCheckInfo, gateLayerInfo, pointTypeInfo, actFrontGateInfo);
+        factorGateHtml = this._unifiedGateCardHtml(factorCheckInfo, gateLayerInfo, pointTypeInfo, actFrontGateInfo, metadata);
       } else if (factorCheckInfo && factorCheckInfo.status !== 'disabled'
           && (factorCheckInfo.status !== 'policy_pass' || hasTrendObserve)) {
         const fStatus = factorCheckInfo.status || '';
@@ -6695,7 +6695,7 @@ class ExperimentSignals {
    * 趋势值门已移除、policy 直通/跳过的门不计算不展示）。数据源=metadata.factorCheck.gates
    * 与 metadata.gateLayer（层汇总）；历史信号仍可能带旧全集/趋势值门行（兼容渲染）。
    */
-  _unifiedGateCardHtml(fc, gl, pt, actFrontInfo) {
+  _unifiedGateCardHtml(fc, gl, pt, actFrontInfo, metadata) {
     const rows = Array.isArray(fc.gates) ? fc.gates : [];
     const sm = gl.summary || {};
     const pass = gl.pass === true;
@@ -6714,6 +6714,43 @@ class ExperimentSignals {
     const afTrace = (afSection.trace && typeof afSection.trace === 'object') ? afSection.trace
       : (afSection.computed && afSection.computed.trace && typeof afSection.computed.trace === 'object' ? afSection.computed.trace : null);
     const observeOnly = !!(gl.observeOnly || gl.gateLayerObserveOnly);
+    let observeSectionsHtml = '';
+    if (observeOnly) {
+      const md = metadata || {};
+      const pick = (sec) => (sec && typeof sec === 'object' && sec.computed && typeof sec.computed === 'object') ? sec.computed : (sec || {});
+      const af = pick(md.actFrontGate);
+      const ch = pick(md.cheatCheck);
+      const bp = pick(md.buyPoint);
+      const afPath = af.path != null ? String(af.path) : '';
+      const afBadge = afPath
+        ? `<span class="px-1.5 py-0.5 rounded border text-xs ${afPath.indexOf('reject_') === 0 ? 'bg-red-200 text-red-900 border-red-500 font-bold' : 'bg-emerald-200 text-emerald-900 border-emerald-400'}">${this._escapeHtml(afPath.indexOf('reject_') === 0 ? '会拒' : '放行')}</span>`
+        : '<span class="text-gray-500">—</span>';
+      const chGrade = ch.grade != null ? String(ch.grade) : (ch.status != null ? String(ch.status) : '—');
+      const chBadge = chGrade === 'cheat'
+        ? '<span class="px-1.5 py-0.5 rounded border text-xs bg-red-200 text-red-900 border-red-500 font-bold">会拒</span>'
+        : (chGrade === 'unhealthy' ? '<span class="px-1.5 py-0.5 rounded border text-xs bg-amber-200 text-amber-900 border-amber-400 font-bold">unhealthy</span>'
+          : (chGrade === 'healthy' ? '<span class="px-1.5 py-0.5 rounded border text-xs bg-emerald-200 text-emerald-900 border-emerald-400">放行</span>'
+            : `<span class="px-1.5 py-0.5 rounded border text-xs bg-gray-200 text-gray-800 border-gray-400">${this._escapeHtml(chGrade)}</span>`));
+      const bpBucket = bp.assessment && bp.assessment.bucket != null ? String(bp.assessment.bucket) : (bp.status != null ? String(bp.status) : '—');
+      const bpLevels = Array.isArray(bp.passLevels) ? bp.passLevels : ['good', 'neutral'];
+      const bpWouldPass = bp.status === 'assessed' && bp.assessment && bpLevels.indexOf(bpBucket) >= 0;
+      const bpBadge = bp.status === 'assessed'
+        ? `<span class="px-1.5 py-0.5 rounded border text-xs ${bpWouldPass ? 'bg-emerald-200 text-emerald-900 border-emerald-400' : 'bg-red-200 text-red-900 border-red-500 font-bold'}">${bpWouldPass ? '放行' : '会拒'}</span>`
+        : `<span class="px-1.5 py-0.5 rounded border text-xs bg-gray-200 text-gray-800 border-gray-400">${this._escapeHtml(bpBucket)}</span>`;
+      observeSectionsHtml = `
+        <div class="mt-1 mb-1 text-xs bg-amber-950/40 border border-amber-600 rounded px-2 py-1">
+          <div class="text-amber-200 font-semibold mb-0.5">👁 观察模式 · 其余门组实际判定（照算不拦）</div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-indigo-200">活跃度门 AF：</span>${afBadge}<span class="font-mono">act=${this._escapeHtml(String(af.act ?? '—'))} · arm=${this._escapeHtml(String(af.arm ?? '—'))} · sbw=${this._escapeHtml(String(af.sbw ?? '—'))} · path=${this._escapeHtml(afPath || '—')}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+            <span class="text-indigo-200">作弊门：</span>${chBadge}<span class="font-mono">grade=${this._escapeHtml(chGrade)}${ch.model ? ' · ' + this._escapeHtml(String(ch.model)) : ''}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+            <span class="text-indigo-200">BP 买点门：</span>${bpBadge}<span class="font-mono">status=${this._escapeHtml(String(bp.status ?? '—'))} · bucket=${this._escapeHtml(bpBucket)} · passLevels=${this._escapeHtml(bpLevels.join('/'))}</span>
+          </div>
+        </div>`;
+    }
     const badge = pass
       ? `<span class="text-xs px-2 py-1 bg-green-200 text-green-900 rounded-full font-bold">✅ 放行</span>${observeOnly ? '<span class="text-xs px-2 py-1 bg-amber-100 text-amber-900 rounded-full font-bold">👁 观察模式</span>' : ''}`
       : (observeOnly
@@ -6756,8 +6793,9 @@ class ExperimentSignals {
               <div class="text-xs font-semibold text-emerald-300">🧮 因子过滤门 · 判断层「${this._escapeHtml(typeName)}」</div>
               ${badge}
             </div>
-            <div class="text-xs text-gray-300 mb-1">共 ${sm.total ?? rows.length} 门（只为本类型激活的门计算/展示） · 激活 ${sm.activated ?? '-'} · 命中 ${sm.hit ?? '-'} · 拦 ${sm.blocked ?? '-'} · ${dataLine}</div>
+            <div class="text-xs text-gray-300 mb-1">共 ${sm.total ?? rows.length} 门${observeOnly ? '（观察模式：全部门照算，拦截不生效）' : '（只为本类型激活的门计算/展示）'} · 激活 ${sm.activated ?? '-'} · 命中 ${sm.hit ?? '-'} · 拦 ${sm.blocked ?? '-'} · ${dataLine}</div>
             ${typeNote}
+            ${observeSectionsHtml}
             ${trendHtml}
             ${catBlocks.map(blockHtml).join('')}
             ${unclassified.length ? `<div class="mt-1 text-xs text-amber-300">⚠ 未归类的门：${unclassified.map((row) => this._escapeHtml(row.id)).join(', ')}（分类表未登记）</div>` : ''}
