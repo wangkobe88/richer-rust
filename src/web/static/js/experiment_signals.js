@@ -2250,11 +2250,36 @@ class ExperimentSignals {
     }
 
     const win = this._lastWindow;
-    let start = win ? win.trimStart : Math.min(...data.segments.map(s => s.startTime).filter(Number.isFinite));
-    let end = win ? win.trimEnd : Math.max(...data.segments.map(s => s.endTime ?? s.startTime).filter(Number.isFinite));
-    if (!(Number.isFinite(start) && Number.isFinite(end)) || end <= start) {
-      end = start + 60000;
+    // 共享展示窗口口径（与散点图/K线/Holder 一致）：数据窗口=trimStart..trimEnd；
+    // 时间标注窗=annStart..annEnd；非钉轴时 X 轴范围再并入标注时刻（信号可能落在末笔 tick 之后）。
+    const sigLo = win ? (win.annStart != null ? win.annStart : win.trimStart) : null;
+    const sigHi = win ? (win.annEnd != null ? win.annEnd : win.trimEnd) : null;
+    const segMin = Math.min(...data.segments.map(s => s.startTime).filter(Number.isFinite));
+    const segMax = Math.max(...data.segments.map(s => s.endTime ?? s.startTime).filter(Number.isFinite));
+    let trimStart = win ? win.trimStart : segMin;
+    let trimEnd = win ? win.trimEnd : segMax;
+    if (!(Number.isFinite(trimStart) && Number.isFinite(trimEnd)) || trimEnd <= trimStart) {
+      trimEnd = trimStart + 60000;
     }
+    const sigs = (this.signals || []).filter(s => (s.token_address || s.tokenAddress) === this._lastToken.address)
+      .map((s) => {
+        const t = new Date(s.timestamp || s.created_at).getTime();
+        return Number.isFinite(t) ? { ...s, _t: t } : null;
+      })
+      .filter(s => s && Number.isFinite(s._t)
+        && (sigLo == null || sigHi == null || (s._t >= sigLo && s._t <= sigHi)));
+    // X 轴范围与三图同款：钉轴=窗口两端；非钉轴=窗口界 ∪ 本图时间标注（信号）位置
+    let axisStart = trimStart;
+    let axisEnd = trimEnd;
+    if (!(win && win.pinned)) {
+      for (const s of sigs) {
+        if (s._t < axisStart) axisStart = s._t;
+        if (s._t > axisEnd) axisEnd = s._t;
+      }
+    }
+    this._lifecycleSignals = sigs;
+    const start = axisStart;
+    const end = axisEnd;
     const segs = data.segments
       .map((s) => {
         const rawEnd = s.endTime == null ? end : s.endTime;
@@ -2266,14 +2291,6 @@ class ExperimentSignals {
       showEmpty('当前展示窗口内没有分类段');
       return;
     }
-
-    const sigs = (this.signals || []).filter(s => (s.token_address || s.tokenAddress) === this._lastToken.address)
-      .map((s) => {
-        const t = new Date(s.timestamp || s.created_at).getTime();
-        return Number.isFinite(t) ? { ...s, _t: t } : null;
-      })
-      .filter(s => s && s._t >= start && s._t <= end);
-    this._lifecycleSignals = sigs;
 
     versionEl.textContent = `分类版本 ${data.classifierVersion || '—'} · ${data.source === 'backfill' ? '离线回填' : '引擎运行'}`;
     // 图例：只列窗口里实际出现过的类别；名称用文字，色块只是辅助
@@ -2334,12 +2351,18 @@ class ExperimentSignals {
       },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
-        layout: { padding: { left: 6, right: 6, top: 2, bottom: 0 } },
+        layout: { padding: { left: 0, right: 0, top: 2, bottom: 0 } },
         scales: {
+          // X 轴与散点图/K线图/Holder 同款（同一窗口范围 + 同款时间刻度格式与上限）
           x: {
-            type: 'time', min: start, max: end,
-            grid: { color: 'rgba(75,85,99,0.22)' },
-            ticks: { color: '#9ca3af', maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
+            type: 'time',
+            ...(win && win.pinned ? { min: start, max: end } : { suggestedMin: start, suggestedMax: end }),
+            time: {
+              tooltipFormat: 'HH:mm:ss',
+              displayFormats: { second: 'HH:mm:ss', minute: 'HH:mm', hour: 'MM-dd HH:mm' },
+            },
+            ticks: { font: { size: 10 }, maxTicksLimit: 12, autoSkip: true },
+            title: { display: true, text: '时间' },
           },
           y: { display: false, min: -1, max: 1 },
         },
