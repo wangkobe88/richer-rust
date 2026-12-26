@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）。；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；卖点变体 v10-D：RSI 卖点 branch2 盈利门槛 6→8（四窗 ROI 7.78→7.89%）。",
   "version": 1,
   "definition": {
     "modules": {
@@ -835,7 +835,7 @@
         "name": "上涨后缩量滞涨/反转立即全清（RSI 卖点）",
         "action": "sell",
         "priority": 10,
-        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockBuyBnb <= 0.2 AND rsiLife >= 60) OR (profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev) OR (profitPercent >= 15 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockBuyBnb <= 0.2 AND rsiLife >= 60) OR (profitPercent >= 8 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev) OR (profitPercent >= 15 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,
