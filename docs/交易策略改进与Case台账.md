@@ -13969,3 +13969,5 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
     | F `p2=10` | branch2 盈利门槛 6→10（其余不变） | 63.67% | 7.67% | 9.65 / 6.70 / 2.19 / 9.79 |
     （各方案实验 id 顺序 w0~w3：A `ba868734/6ab8a503/c1a11c28/2306edc1`；B `d06d3bf0/7e6d7fb6/7b9c7493/97669429`；C `a4347421/43f089e5/56e9d79d/6addebfa`；D `11249360/968837aa/39b0e941/a9500363`；E `91da28f0/4039e7f1/473bfe81/45815109`；F `e38df39f/9e305de5/9389288b/73b9ffdb`。）
   - **结论/落定**：收紧 RSI 卖点大多把原本 +6~10% 的胜仓拖到后续高点回撤锁利/下跌止损（如 B 的 profitLock 高市值档执行 36→72 笔），胜率与 ROI 双降；仅温和方案 **D（branch2 profit>=8）** ROI 略升 7.78%→7.89%（+0.11pt）、胜率 68.33%→67.00%（−1.33pt），w0/w1/w3 ROI 升、w2 降 0.55pt。按用户「收紧 RSI 卖点、选一个合适的」，**落定 D 到主包 `trading-standard-rsi-v1`**（repo `2b691f4`，182 deploy `v14 → v15`；当前最终=删 spikeUpTrim + branch2 profit>=8）。本轮测试到此收敛，不再扩轮次。
+
+  - **更正（2026-12-26 用户裁定）**：卖点变体 D 的 ROI 提升幅度太小（+0.11pt，且胜率 −1.33pt、w2 ROI 降），**不落定**。主包 `trading-standard-rsi-v1` 回退到原 RSI 卖点条件（`2fdd755`，仅保留删除 `spikeUpTrim`；182 deploy `v15 → v16`）；v10 各变体实验行保留留档，不删。当前主包内容 = v8 基线（删 spikeUpTrim，卖 39 腿，RSI 卖点原条件）。
