@@ -29,9 +29,12 @@ use richer_strategy::strategy::{
     ResolvedStrategyPack, StrategyEngine,
 };
 use richer_strategy::strategy::token_lifecycle::{
-    compile_token_lifecycle_config, validate_token_type_refs_against, LifecycleSegmentBuilder,
-    TokenLifecycleConfig, TokenLifecycleTracker,
+    compile_token_lifecycle_config, validate_token_type_refs_against, LifecycleSegment,
+    LifecycleSegmentBuilder, TokenLifecycleConfig, TokenLifecycleTracker,
 };
+
+/// 生命周期段落库批大小（避免逐区块/逐 token 同步写库）。
+const LIFECYCLE_FLUSH_ROWS: usize = 200;
 use richer_strategy::FactorKeySet;
 use crate::r#abstract::strategy_pack::{
     assemble_buy_legs, assemble_sell_legs, build_strategy_config, resolve_strategy_pack_with_gate0,
@@ -558,6 +561,8 @@ pub struct AbstractEngine {
     /// token → (last_block, last_tick_ts_ms)
     pub token_lifecycle_last: HashMap<String, (i64, f64)>,
     pub token_lifecycle_run_id: Option<i64>,
+    /// 已闭合但尚未批量落库的生命周期段。
+    pub token_lifecycle_pending: Vec<LifecycleSegment>,
     pub premise_enabled: bool,
     pub premise_by_type: Vec<(String, NormalizedPremise)>,
     pub premise_leg_ids: PremiseLegIds,
@@ -699,6 +704,7 @@ impl AbstractEngine {
             token_lifecycle_segments: LifecycleSegmentBuilder::default(),
             token_lifecycle_last: HashMap::new(),
             token_lifecycle_run_id: None,
+            token_lifecycle_pending: Vec::new(),
             premise_enabled: false,
             premise_by_type: Vec::new(),
             premise_leg_ids: PremiseLegIds::default(),
@@ -1243,6 +1249,7 @@ impl AbstractEngine {
         self.token_lifecycle_segments = LifecycleSegmentBuilder::default();
         self.token_lifecycle_last.clear();
         self.token_lifecycle_run_id = None;
+        self.token_lifecycle_pending.clear();
         self.premise_enabled = pack.premise_enabled;
         self.premise_by_type = pack.premise_by_type.clone();
         self.premise_leg_ids = pack.premise_leg_ids.clone();
@@ -2761,12 +2768,11 @@ impl AbstractEngine {
             }
         }
         let completed = self.token_lifecycle_segments.take_completed();
-        let open = self.token_lifecycle_segments.open_segment(token);
-        let mut segs = completed;
-        if let Some(o) = open {
-            segs.push(o);
+        self.token_lifecycle_pending.extend(completed);
+        if self.token_lifecycle_pending.len() >= LIFECYCLE_FLUSH_ROWS {
+            let batch = std::mem::take(&mut self.token_lifecycle_pending);
+            self.persist_lifecycle_segments(batch);
         }
-        self.persist_lifecycle_segments(segs);
     }
 
     pub fn observe_token_lifecycle_for_tick(
@@ -2832,26 +2838,29 @@ impl AbstractEngine {
         if run_id < 0 {
             return;
         }
-        let rows: Vec<Value> = segs
-            .iter()
-            .map(|s| lifecycle_segment_row(run_id, s))
-            .collect();
-        let res = match self.ports.lifecycle_repo.as_deref() {
-            Some(repo) => repo.upsert_lifecycle_segments(run_id, &rows),
-            None => return,
-        };
-        if let Err(e) = res {
-            let tag = self.exp_tag();
-            self.log_warn(
-                &tag,
-                &format!("生命周期分类段落库失败（不阻断交易）: {e}"),
-            );
+        for chunk in segs.chunks(LIFECYCLE_FLUSH_ROWS) {
+            let rows: Vec<Value> = chunk
+                .iter()
+                .map(|s| lifecycle_segment_row(run_id, s))
+                .collect();
+            let res = match self.ports.lifecycle_repo.as_deref() {
+                Some(repo) => repo.upsert_lifecycle_segments(run_id, &rows),
+                None => return,
+            };
+            if let Err(e) = res {
+                let tag = self.exp_tag();
+                self.log_warn(
+                    &tag,
+                    &format!("生命周期分类段落库失败（不阻断交易）: {e}"),
+                );
+            }
         }
     }
 
     /// stop 收尾：把全部未闭合分类段落库（失败只告警）。
     pub fn flush_token_lifecycle_all(&mut self) {
-        let segs = self.token_lifecycle_segments.close_all();
+        let mut segs = std::mem::take(&mut self.token_lifecycle_pending);
+        segs.extend(self.token_lifecycle_segments.close_all());
         self.persist_lifecycle_segments(segs);
     }
 }

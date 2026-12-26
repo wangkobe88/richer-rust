@@ -599,7 +599,12 @@ pub struct BacktestRuntime {
     lifecycle_segments: LifecycleSegmentBuilder,
     lifecycle_last: HashMap<String, (i64, f64)>,
     lifecycle_run_id: Option<i64>,
+    /// 已闭合但尚未批量落库的生命周期段（避免逐区块逐 token 同步 HTTP 写库）。
+    lifecycle_pending: Vec<LifecycleSegment>,
 }
+
+/// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
+const LIFECYCLE_FLUSH_ROWS: usize = 200;
 
 impl BacktestRuntime {
     pub fn new(
@@ -683,6 +688,7 @@ impl BacktestRuntime {
             lifecycle_segments: LifecycleSegmentBuilder::default(),
             lifecycle_last: HashMap::new(),
             lifecycle_run_id: None,
+            lifecycle_pending: Vec::new(),
         })
     }
 
@@ -710,6 +716,7 @@ impl BacktestRuntime {
         self.lifecycle_segments = LifecycleSegmentBuilder::default();
         self.lifecycle_last.clear();
         self.lifecycle_run_id = None;
+        self.lifecycle_pending.clear();
         Ok(())
     }
 
@@ -717,7 +724,8 @@ impl BacktestRuntime {
         self.lifecycle_tracker.metadata_for(token)
     }
 
-    fn persist_lifecycle(&mut self, segs: Vec<LifecycleSegment>, ctx: &mut ReplayCtx) {
+    /// 批量落库一批已闭合生命周期段（每批 ≤ LIFECYCLE_FLUSH_ROWS；失败只告警不阻断）。
+    fn persist_lifecycle_batch(&mut self, segs: &[LifecycleSegment], ctx: &mut ReplayCtx) {
         if segs.is_empty() {
             return;
         }
@@ -747,18 +755,33 @@ impl BacktestRuntime {
         if run_id < 0 {
             return;
         }
-        let rows: Vec<Value> = segs
-            .iter()
-            .map(|s| lifecycle_segment_row(run_id, s))
-            .collect();
-        if let Err(e) = ctx.sink.upsert_lifecycle_segments(run_id, &rows) {
-            ctx.logger.log(
-                LogLevel::Warn,
-                Some(&self.init.experiment_id),
-                "TokenLifecycle",
-                &format!("生命周期分类段落库失败（不阻断回测）: {e}"),
-            );
+        for chunk in segs.chunks(LIFECYCLE_FLUSH_ROWS) {
+            let rows: Vec<Value> = chunk
+                .iter()
+                .map(|s| lifecycle_segment_row(run_id, s))
+                .collect();
+            if let Err(e) = ctx.sink.upsert_lifecycle_segments(run_id, &rows) {
+                ctx.logger.log(
+                    LogLevel::Warn,
+                    Some(&self.init.experiment_id),
+                    "TokenLifecycle",
+                    &format!("生命周期分类段落库失败（不阻断回测）: {e}"),
+                );
+            }
         }
+    }
+
+    /// 缓冲已闭合段，满批才落库（回放期间绝不按区块/按 token 同步写库）。
+    fn flush_lifecycle_pending(&mut self, ctx: &mut ReplayCtx, force_all: bool) {
+        if self.lifecycle_pending.is_empty() {
+            return;
+        }
+        let len = self.lifecycle_pending.len();
+        if !force_all && len < LIFECYCLE_FLUSH_ROWS {
+            return;
+        }
+        let batch = std::mem::take(&mut self.lifecycle_pending);
+        self.persist_lifecycle_batch(&batch, ctx);
     }
 
     pub fn has_gate_services(&self) -> bool {
@@ -3460,11 +3483,9 @@ impl LoopRuntime for BacktestRuntime {
             .observe(token_address, block_number, tick_ts.round() as i64, &st);
         self.lifecycle_last
             .insert(token_address.to_string(), (block_number, tick_ts));
-        let mut segs = self.lifecycle_segments.take_completed();
-        if let Some(open) = self.lifecycle_segments.open_segment(token_address) {
-            segs.push(open);
-        }
-        self.persist_lifecycle(segs, ctx);
+        let completed = self.lifecycle_segments.take_completed();
+        self.lifecycle_pending.extend(completed);
+        self.flush_lifecycle_pending(ctx, false);
     }
 
     fn observe_lifecycle_tick(
@@ -3496,16 +3517,15 @@ impl LoopRuntime for BacktestRuntime {
             .observe(token_address, block_number, tick_ts.round() as i64, &st);
         self.lifecycle_last
             .insert(token_address.to_string(), (block_number, tick_ts));
-        let mut segs = self.lifecycle_segments.take_completed();
-        if let Some(open) = self.lifecycle_segments.open_segment(token_address) {
-            segs.push(open);
-        }
-        self.persist_lifecycle(segs, ctx);
+        let completed = self.lifecycle_segments.take_completed();
+        self.lifecycle_pending.extend(completed);
+        self.flush_lifecycle_pending(ctx, false);
     }
 
     fn finalize_lifecycle(&mut self, ctx: &mut ReplayCtx, _state: &mut ReplayState) {
-        let segs = self.lifecycle_segments.close_all();
-        self.persist_lifecycle(segs, ctx);
+        let mut segs = std::mem::take(&mut self.lifecycle_pending);
+        segs.extend(self.lifecycle_segments.close_all());
+        self.persist_lifecycle_batch(&segs, ctx);
     }
 
     fn run_buy_evaluation(
