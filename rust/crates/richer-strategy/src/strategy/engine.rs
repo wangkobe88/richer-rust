@@ -224,6 +224,9 @@ impl StrategyEngine {
                     for key in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
                         k.insert_str(key);
                     }
+                    for key in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
+                        k.insert_str(key);
+                    }
                     k
                 };
                 Some(&fa_ext)

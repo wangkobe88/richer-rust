@@ -62,43 +62,88 @@ pub fn adapter_for_frame_with_token_type(
     FactorResults::Object(FactorObject::from_cow_entries(entries))
 }
 
-/// 给 `FactorResults` 附加 RSI 合成因子（None 快照 = 不注入）。
+fn factor_results_number(fr: &FactorResults, key: &str) -> Option<f64> {
+    match fr {
+        FactorResults::Object(obj) => match obj.get_str(key) {
+            Some(JsValue::Number(n)) if n.is_finite() => Some(*n),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 从 `FactorResults` 派生 `tailBuyShare4s = tailBuyBnb4s / actTotalBnb`。
+fn derived_tail_buy_share_from_fr(fr: &FactorResults) -> Option<f64> {
+    richer_core::synthetic::tail_buy_share_4s(
+        factor_results_number(fr, "tailBuyBnb4s"),
+        factor_results_number(fr, "actTotalBnb"),
+    )
+}
+
+/// 给 `FactorResults` 附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
+/// （None 快照 = 只注入派生键；派生键始终注入，缺分母时为 Null 供 IS NULL 判）。
 pub fn with_rsi_factors(
     fr: FactorResults,
     snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
 ) -> FactorResults {
-    match snapshot {
-        Some(s) => fr.with_extra_numbers(s.pairs()),
-        None => fr,
+    let tail_share = derived_tail_buy_share_from_fr(&fr);
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(15);
+    if let Some(snapshot) = snapshot {
+        pairs.extend(snapshot.pairs());
     }
+    pairs.push((
+        richer_core::synthetic::TAIL_BUY_SHARE4S_KEY,
+        tail_share,
+    ));
+    fr.with_extra_numbers(pairs)
 }
 
-/// 给因子 JsVal 对象附加 RSI 合成因子（live 条件/门层/信号 metadata 共用）。
-/// 非 Object 输入保持原值（调用方形状异常时不做兜底伪造）。
+/// 给因子 JsVal 对象附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
+/// （live 条件/门层/信号 metadata 共用；非 Object 输入保持原值）。
 pub fn inject_rsi_into_jsval(
     factors: &richer_strategy::strategy::value::JsVal,
     snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
 ) -> richer_strategy::strategy::value::JsVal {
     use richer_strategy::strategy::value::JsVal;
-    let Some(snapshot) = snapshot else {
-        return factors.clone();
-    };
     let JsVal::Object(arc) = factors else {
         return factors.clone();
     };
-    let pairs = snapshot.pairs();
     let mut entries = arc.as_ref().clone();
-    for (k, v) in pairs {
-        let val = match v {
-            Some(n) => JsVal::Number(n),
-            None => JsVal::Null,
-        };
-        if let Some(pos) = entries.iter().position(|(key, _)| key == k) {
+    let upsert = |entries: &mut Vec<(String, JsVal)>, key: &str, val: JsVal| {
+        if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
             entries[pos].1 = val;
         } else {
-            entries.push((k.to_string(), val));
+            entries.push((key.to_string(), val));
+        }
+    };
+    if let Some(snapshot) = snapshot {
+        for (k, v) in snapshot.pairs() {
+            let val = match v {
+                Some(n) => JsVal::Number(n),
+                None => JsVal::Null,
+            };
+            upsert(&mut entries, k, val);
         }
     }
+    let num = |entries: &[(String, JsVal)], key: &str| -> Option<f64> {
+        entries.iter().find(|(k, _)| k == key).and_then(|(_, v)| match v {
+            JsVal::Number(n) if n.is_finite() => Some(*n),
+            _ => None,
+        })
+    };
+    let tail_share = richer_core::synthetic::tail_buy_share_4s(
+        num(&entries, "tailBuyBnb4s"),
+        num(&entries, "actTotalBnb"),
+    );
+    let val = match tail_share {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::TAIL_BUY_SHARE4S_KEY,
+        val,
+    );
     JsVal::Object(std::sync::Arc::new(entries))
 }
 

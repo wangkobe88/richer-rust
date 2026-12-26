@@ -183,8 +183,11 @@ pub fn build_backtest_strategy_bundle_with_registry(
     }
     let fa_keys = {
         let mut set = FactorKeySet::from_strings(fa_keys_vec);
-        // RSI 合成因子（评估前注入）加入本实验可用因子集，保留 baseline 490 契约不变。
+        // RSI 合成因子 + 派生合成因子（评估前注入）加入本实验可用因子集，保留 baseline 490 契约不变。
         for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+            set.insert_str(k);
+        }
+        for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             set.insert_str(k);
         }
         set
@@ -234,6 +237,18 @@ pub fn build_backtest_strategy_bundle_with_registry(
                     continue;
                 }
                 if richer_core::rsi::is_synthetic_rsi_key(&k) {
+                    if !synthetic_rsi_keys.contains(&k) {
+                        synthetic_rsi_keys.push(k);
+                    }
+                    continue;
+                }
+                if richer_core::synthetic::is_synthetic_derived_key(&k) {
+                    // 派生键自身不送 FA；其依赖的 FA 键必须进触发子集（否则无法派生）。
+                    for dep in richer_core::synthetic::synthetic_dependency_keys(&k) {
+                        if !trigger_keys.iter().any(|x| x == dep) {
+                            trigger_keys.push((*dep).to_string());
+                        }
+                    }
                     if !synthetic_rsi_keys.contains(&k) {
                         synthetic_rsi_keys.push(k);
                     }

@@ -220,6 +220,8 @@ impl RuntimeInit {
             let s = base.ws_cfg_raw.stringify();
             serde_json::from_str(&s).unwrap_or(Value::Object(Map::new()))
         }));
+        richer_engine::r#abstract::gate_orchestrator::parse_enforced_gates(&ws_cfg_raw)
+            .map_err(|e| format!("gateLayerEnforcedGates 配置非法: {e}"))?;
         Ok(Self {
             experiment_id: base.experiment_id.clone().unwrap_or_default(),
             initial_balance,
@@ -1566,8 +1568,21 @@ impl BacktestRuntime {
                     }
                     None => Err("门层服务未构造".to_string()),
                 };
-                let mut outcome = match outcome_res {
-                    Ok(o) => o,
+                let outcome_res = match outcome_res {
+                    Ok(o) => richer_engine::r#abstract::gate_orchestrator::parse_enforced_gates(
+                        &self.init.ws_cfg_raw,
+                    )
+                    .and_then(|rules| {
+                        richer_engine::r#abstract::gate_orchestrator::apply_enforced_gate_rules(
+                            o,
+                            &rules,
+                            &gl_ctx.fire_factors,
+                        )
+                    }),
+                    Err(e) => Err(e),
+                };
+                let (mut outcome, enforced_hit) = match outcome_res {
+                    Ok((o, hit)) => (o, hit),
                     Err(e) => {
                         ctx.logger.log(
                             LogLevel::Warn,
@@ -1588,7 +1603,7 @@ impl BacktestRuntime {
                         return Ok(());
                     }
                 };
-                if gate_observe_only {
+                if !enforced_hit && gate_observe_only {
                     outcome = mark_gate_observe_only(outcome);
                 }
                 // effects: metadata → status failed → FA projection
@@ -3715,7 +3730,7 @@ impl LoopRuntime for BacktestRuntime {
                 if let Some(cheap) = self.init.trigger_cheap_keys.as_ref() {
                     let fa_cheap: Vec<String> = cheap
                         .iter()
-                        .filter(|k| !richer_core::rsi::is_synthetic_rsi_key(k))
+                        .filter(|k| !richer_core::synthetic::is_synthetic_factor_key(k))
                         .cloned()
                         .collect();
                     if fa_cheap.is_empty() {

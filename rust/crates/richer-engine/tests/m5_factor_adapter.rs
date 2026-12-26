@@ -142,3 +142,36 @@ fn nonblocking_open_frame_validated() {
     // without end_frame the open frame is still validated
     assert!(counter.assert_one_per_frame().is_err());
 }
+
+#[test]
+fn derived_tail_buy_share4s_injected_into_fr_and_jsval() {
+    use richer_strategy::strategy::value::JsVal;
+    let mut m = FactorMap::new();
+    m.insert_number("tailBuyBnb4s", 0.5);
+    m.insert_number("actTotalBnb", 10.0);
+    let fr = with_rsi_factors(adapter_for_frame(&m), None);
+    match factor_results_get(&fr, "tailBuyShare4s") {
+        Some(JsValue::Number(n)) => assert!((n - 0.05).abs() < 1e-12),
+        other => panic!("tailBuyShare4s expected Number 0.05, got {other:?}"),
+    }
+
+    // 分母缺失 / <= 0 → Null（IS NULL 可判，缺证据 fail-open）
+    let mut m0 = FactorMap::new();
+    m0.insert_number("tailBuyBnb4s", 0.0);
+    m0.insert_number("actTotalBnb", 0.0);
+    let fr0 = with_rsi_factors(adapter_for_frame(&m0), None);
+    assert!(matches!(
+        factor_results_get(&fr0, "tailBuyShare4s"),
+        Some(JsValue::Null)
+    ));
+
+    // JsVal 路径（live / 门层 / 信号 metadata 共用）
+    let j = JsVal::from_json_value(&serde_json::json!({"tailBuyBnb4s": 0.25, "actTotalBnb": 5.0}));
+    let out = inject_synthetic_into_jsval(&j, Some("popular"), None);
+    let share = out.prop("tailBuyShare4s");
+    assert!(matches!(share, JsVal::Number(n) if (n - 0.05).abs() < 1e-12));
+    assert!(matches!(out.prop("tokenType"), JsVal::String(s) if s == "popular"));
+
+    let out_null = inject_rsi_into_jsval(&JsVal::from_json_value(&serde_json::json!({})), None);
+    assert!(matches!(out_null.prop("tailBuyShare4s"), JsVal::Null));
+}

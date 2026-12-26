@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v3（每类别独立买入臂 + 原标准卖出止损臂）：买入仅限 6 个已分类可交易类别（强/后段/普通/早段做市、弱形态做市、热门；排除高热/弱庄/冷门/未分类 other），每类别独立一条买入臂（同臂内含缩量企稳/底背离 + 小反弹两形态）；卖出=原标准包 39 条卖出臂（用于止损；已删除捆绑拉盘-作弊离场全清）+ RSI 上涨缩量滞涨/反转卖出臂；统一 v2 门层启用（FP/AF1/作弊/BP 照算并留痕）；实验配置 fourmemeWs.gateLayerObserveOnly=true 时门层只计算不拦买入（观察模式）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）。",
   "version": 1,
   "definition": {
     "modules": {
@@ -14,7 +14,7 @@
       {
         "action": "buy",
         "priority": 20,
-        "condition": "tokenType == \"strong_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "condition": "tokenType == \"strong_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0)) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -27,12 +27,12 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-强势做市币（strong_market_maker）：仅当 tokenType=strong_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-强势做市币（strong_market_maker）：仅当 tokenType=strong_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。过滤条件：uniqueTraderCount >= 21（独立交易地址数过低不买）、tailBuyBnb4s >= 0.0099（买前 4s 要有像样买单）、tailBuyShare4s >= 0.00667（近 4s 买单占 10s 总成交额比例，null 放行）。"
       },
       {
         "action": "buy",
         "priority": 21,
-        "condition": "tokenType == \"market_maker_late\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "condition": "tokenType == \"market_maker_late\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0)) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -45,12 +45,12 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-后段做市币（market_maker_late）：仅当 tokenType=market_maker_late 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-后段做市币（market_maker_late）：仅当 tokenType=market_maker_late 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。过滤条件：uniqueTraderCount >= 21（独立交易地址数过低不买）、tailBuyBnb4s >= 0.0099（买前 4s 要有像样买单）、tailBuyShare4s >= 0.00667（近 4s 买单占 10s 总成交额比例，null 放行）。"
       },
       {
         "action": "buy",
         "priority": 22,
-        "condition": "tokenType == \"market_maker_regular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "condition": "tokenType == \"market_maker_regular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0)) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -63,30 +63,12 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-做市币（market_maker_regular）：仅当 tokenType=market_maker_regular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
-      },
-      {
-        "action": "buy",
-        "priority": 23,
-        "condition": "tokenType == \"market_maker_early\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "recheckCondition": null,
-          "fpRetry": 0,
-          "bpPassLevels": [
-            "good",
-            "neutral"
-          ],
-          "triggerCooldownSec": 3
-        },
-        "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-早段做市币（market_maker_early）：仅当 tokenType=market_maker_early 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-做市币（market_maker_regular）：仅当 tokenType=market_maker_regular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。过滤条件：uniqueTraderCount >= 21（独立交易地址数过低不买）、tailBuyBnb4s >= 0.0099（买前 4s 要有像样买单）、tailBuyShare4s >= 0.00667（近 4s 买单占 10s 总成交额比例，null 放行）。"
       },
       {
         "action": "buy",
         "priority": 24,
-        "condition": "tokenType == \"suspected_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "condition": "tokenType == \"suspected_market_maker\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0)) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -99,12 +81,12 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-弱形态做市币（suspected_market_maker）：仅当 tokenType=suspected_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-弱形态做市币（suspected_market_maker）：仅当 tokenType=suspected_market_maker 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。过滤条件：uniqueTraderCount >= 21（独立交易地址数过低不买）、tailBuyBnb4s >= 0.0099（买前 4s 要有像样买单）、tailBuyShare4s >= 0.00667（近 4s 买单占 10s 总成交额比例，null 放行）。"
       },
       {
         "action": "buy",
         "priority": 25,
-        "condition": "tokenType == \"popular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0))",
+        "condition": "tokenType == \"popular\" AND (((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND sellStreakBlocks <= 1 AND ((priceVsPrevBlockClosePct >= -1.5 AND priceVsPrevBlockClosePct <= 1.5 AND (rsiLife <= 32 OR (rsiLife <= 45 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))) OR (priceVsPrevBlockClosePct < 0 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))))) OR ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0)) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -117,7 +99,7 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-热门币（popular）：仅当 tokenType=popular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。"
+        "description": "类别买入臂（可重复买入，全局限 buySignalMaxPerToken=3）-热门币（popular）：仅当 tokenType=popular 时启用；点位=缩量下跌企稳/RSI 底背离 OR 下跌后小反弹（RSI 回升），量能收缩且无大卖压。过滤条件：uniqueTraderCount >= 21（独立交易地址数过低不买）、tailBuyBnb4s >= 0.0099（买前 4s 要有像样买单）、tailBuyShare4s >= 0.00667（近 4s 买单占 10s 总成交额比例，null 放行）。"
       }
     ],
     "sellLegs": [

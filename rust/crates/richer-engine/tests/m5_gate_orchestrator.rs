@@ -1306,3 +1306,87 @@ fn b2_real_analysis_gate_services_prepare_and_bp_integration() {
         vec!["factorCheck", "tpaGate", "actFrontGate", "cheatCheck", "buyPoint", "gateLayer"]
     );
 }
+
+#[test]
+fn enforced_gate_rules_parse_validate_and_block() {
+    // 缺席 → 空；形状/语法/未知因子/重复 code → fail-loud
+    assert!(parse_enforced_gates(&json!({})).unwrap().is_empty());
+    assert!(parse_enforced_gates(&json!({"gateLayerEnforcedGates": "x"})).is_err());
+    assert!(parse_enforced_gates(&json!({"gateLayerEnforcedGates": [{"condition": "x > 1"}]})).is_err());
+    assert!(parse_enforced_gates(&json!({"gateLayerEnforcedGates": [{"code": "g", "condition": "noSuchKey > 1"}]})).is_err());
+    assert!(parse_enforced_gates(&json!({"gateLayerEnforcedGates": [{"code": "g", "condition": "maxBlockBuyCircPct > ("}]})).is_err());
+    assert!(parse_enforced_gates(&json!({"gateLayerEnforcedGates": [
+        {"code": "g", "condition": "maxBlockBuyCircPct > 1"},
+        {"code": "g", "condition": "maxBlockBuyCircPct > 2"}
+    ]})).is_err());
+
+    let cfg = json!({"gateLayerEnforcedGates": [{
+        "code": "max_block_buy_circ_high",
+        "label": "单块买额占流通过高",
+        "category": "organized",
+        "condition": "maxBlockBuyCircPct > 62.8",
+        "valueKey": "maxBlockBuyCircPct",
+        "valueUnit": "%",
+        "line": "maxBlockBuyCircPct > 62.8（单块买额占流通过高）"
+    }]});
+    let rules = parse_enforced_gates(&cfg).unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].code, "max_block_buy_circ_high");
+
+    let run = |fire: Value| -> (GateLayerOutcome, bool) {
+        let mut services = FakeServices::default();
+        let mut c = ctx();
+        c.fire_factors = jsv(fire);
+        let out = evaluate_gate_layer(
+            &mut services,
+            &FakeKernel::all_active(),
+            "0xtoken",
+            &base_token(),
+            &base_fa_state(),
+            Some("sig1"),
+            &base_strategy(),
+            &c,
+            "exp1",
+            true,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(out.pass);
+        apply_enforced_gate_rules(out, &rules, &c.fire_factors).unwrap()
+    };
+
+    // 命中：强制拒买 + primary/status/faProjection + metadata 行/摘要
+    let (blocked, hit) = run(json!({"maxBlockBuyCircPct": 75.6}));
+    assert!(hit);
+    assert!(!blocked.pass);
+    assert_eq!(blocked.primary.prop("gate").to_string(), "fp");
+    assert_eq!(blocked.primary.prop("code").to_string(), "factor_gate_max_block_buy_circ_high");
+    assert!(blocked.status_update.is_some());
+    assert!(blocked.fa_projection.is_some());
+    let meta = blocked.meta_update.as_ref().unwrap();
+    let gates = meta.prop("factorCheck").prop("gates");
+    let JsVal::Array(rows) = &gates else { panic!("gates should be array") };
+    assert_eq!(rows.len(), 2);
+    let row = &rows[1];
+    assert_eq!(row.prop("id").to_string(), "max_block_buy_circ_high");
+    assert!(matches!(row.prop("hit"), JsVal::Bool(true)));
+    assert!(matches!(row.prop("blocked"), JsVal::Bool(true)));
+    assert_eq!(row.prop("value").to_string(), "maxBlockBuyCircPct=75.6%");
+    assert_eq!(meta.prop("factorCheck").prop("reason").to_string(), "max_block_buy_circ_high");
+    assert_eq!(meta.prop("gateLayer").prop("summary").prop("total").to_string(), "2");
+    assert_eq!(meta.prop("gateLayer").prop("summary").prop("hit").to_string(), "1");
+    assert_eq!(meta.prop("gateLayer").prop("summary").prop("blocked").to_string(), "1");
+
+    // 未命中：行追加但 hit=false，不改动原 pass/primary/status
+    let (passed, hit2) = run(json!({"maxBlockBuyCircPct": 30.0}));
+    assert!(!hit2);
+    assert!(passed.pass);
+    assert!(passed.status_update.is_none());
+    let meta2 = passed.meta_update.as_ref().unwrap();
+    let JsVal::Array(rows2) = meta2.prop("factorCheck").prop("gates") else { panic!() };
+    assert_eq!(rows2.len(), 2);
+    assert!(matches!(rows2[1].prop("hit"), JsVal::Bool(false)));
+    assert_eq!(meta2.prop("gateLayer").prop("summary").prop("total").to_string(), "2");
+    assert_eq!(meta2.prop("gateLayer").prop("summary").prop("hit").to_string(), "0");
+}

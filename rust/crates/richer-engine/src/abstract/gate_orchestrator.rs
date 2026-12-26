@@ -258,6 +258,268 @@ pub fn mark_gate_observe_only(mut outcome: GateLayerOutcome) -> GateLayerOutcome
     outcome
 }
 
+/// 实验配置 `fourmemeWs.gateLayerEnforcedGates` 条目：在标准门层（含观察模式全量
+/// 122 门）算完后逐个评估的强制因子门（命中即拒买，不受 `gateLayerObserveOnly` 影响）。
+/// 未命中照常观察放行；命中时写入门层 rows/metadata 并成为 primary 拒因。
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnforcedGateRule {
+    pub code: String,
+    pub label: String,
+    pub category: String,
+    pub condition: String,
+    pub value_key: Option<String>,
+    pub value_unit: String,
+    pub line: String,
+}
+
+/// 解析并校验 `fourmemeWs.gateLayerEnforcedGates`（缺席/null → 空；形状/语法/未知因子/重复 code → Err fail-loud）。
+pub fn parse_enforced_gates(ws_cfg: &Value) -> Result<Vec<EnforcedGateRule>, String> {
+    let arr = match ws_cfg.get("gateLayerEnforcedGates") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(a)) => a,
+        Some(_) => return Err("gateLayerEnforcedGates 必须是数组".to_string()),
+    };
+    let mut out: Vec<EnforcedGateRule> = Vec::new();
+    let mut available: Option<richer_strategy::FactorKeySet> = None;
+    for (i, item) in arr.iter().enumerate() {
+        let obj = item
+            .as_object()
+            .ok_or_else(|| format!("gateLayerEnforcedGates[{i}] 必须是对象"))?;
+        let get_str = |k: &str| -> Option<String> {
+            obj.get(k)
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
+        let code = get_str("code")
+            .ok_or_else(|| format!("gateLayerEnforcedGates[{i}] 缺少 code"))?;
+        let condition = get_str("condition")
+            .ok_or_else(|| format!("gateLayerEnforcedGates[{i}] ({code}) 缺少 condition"))?;
+        let label = get_str("label").unwrap_or_else(|| code.clone());
+        let category = get_str("category").unwrap_or_else(|| "organized".to_string());
+        let value_key = get_str("valueKey");
+        let value_unit = obj
+            .get("valueUnit")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let line = get_str("line").unwrap_or_else(|| condition.clone());
+        if out.iter().any(|r| r.code == code) {
+            return Err(format!("gateLayerEnforcedGates code 重复: {code}"));
+        }
+        let ev = richer_strategy::ConditionEvaluator::new();
+        let ast = ev
+            .parse_condition(&condition)
+            .map_err(|e| format!("gateLayerEnforcedGates[{i}] ({code}) 条件解析失败: {}", e.message()))?;
+        let keys = available.get_or_insert_with(|| {
+            let mut k = richer_strategy::FactorKeySets::baseline().fa;
+            k.insert_str("tokenType");
+            for key in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+                k.insert_str(key);
+            }
+            for key in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
+                k.insert_str(key);
+            }
+            k
+        });
+        let vres = ev.validate_condition(&ast, keys);
+        if !vres.valid {
+            return Err(format!(
+                "gateLayerEnforcedGates[{i}] ({code}) 条件非法: {}",
+                vres.errors.join("; ")
+            ));
+        }
+        out.push(EnforcedGateRule {
+            code,
+            label,
+            category,
+            condition,
+            value_key,
+            value_unit,
+            line,
+        });
+    }
+    Ok(out)
+}
+
+fn js_obj_set(mut v: JsVal, key: &str, val: JsVal) -> JsVal {
+    match &mut v {
+        JsVal::Object(arc) => {
+            let mut entries = arc.as_ref().clone();
+            if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
+                entries[pos].1 = val;
+            } else {
+                entries.push((key.to_string(), val));
+            }
+            JsVal::Object(std::sync::Arc::new(entries))
+        }
+        _ => v,
+    }
+}
+
+fn summarize_rows(rows: &[JsVal]) -> JsVal {
+    let mut total = 0usize;
+    let mut activated = 0usize;
+    let mut hit = 0usize;
+    let mut blocked = 0usize;
+    let mut value_gates = 0usize;
+    for r in rows {
+        total += 1;
+        if matches!(&r.prop("activated"), JsVal::Bool(true)) {
+            activated += 1;
+        }
+        if matches!(&r.prop("hit"), JsVal::Bool(true)) {
+            hit += 1;
+        }
+        if matches!(&r.prop("blocked"), JsVal::Bool(true)) {
+            blocked += 1;
+        }
+        if matches!(&r.prop("hit"), JsVal::Null) {
+            value_gates += 1;
+        }
+    }
+    JsVal::object_pairs([
+        ("total", JsVal::Number(total as f64)),
+        ("activated", JsVal::Number(activated as f64)),
+        ("hit", JsVal::Number(hit as f64)),
+        ("blocked", JsVal::Number(blocked as f64)),
+        ("valueGates", JsVal::Number(value_gates as f64)),
+    ])
+}
+
+fn format_gate_value(rule: &EnforcedGateRule, fire_factors: &JsVal) -> String {
+    match &rule.value_key {
+        None => "-".to_string(),
+        Some(key) => match fire_factors.prop(key) {
+            JsVal::Null | JsVal::Undefined => "-".to_string(),
+            JsVal::Number(n) if !n.is_finite() => "-".to_string(),
+            other => format!("{}={}{}", key, other.js_to_string(), rule.value_unit),
+        },
+    }
+}
+
+/// 在标准门层结果之上评估强制因子门：追加门行（hit/blocked/activated）并更新
+/// `factorCheck.gates/pass/reason/rawHits` 与 `gateLayer.pass/primary/summary`。
+/// 返回 `(outcome, any_hit)`；调用方在 `!any_hit` 时再走观察模式放行。
+pub fn apply_enforced_gate_rules(
+    mut outcome: GateLayerOutcome,
+    rules: &[EnforcedGateRule],
+    fire_factors: &JsVal,
+) -> Result<(GateLayerOutcome, bool), String> {
+    if rules.is_empty() {
+        return Ok((outcome, false));
+    }
+    let fr_val = fire_factors.to_js_value();
+    let fr = richer_strategy::FactorResults::from_js_value(&fr_val);
+    let ev = richer_strategy::ConditionEvaluator::new();
+    let mut evaluated: Vec<(&EnforcedGateRule, bool)> = Vec::with_capacity(rules.len());
+    for rule in rules {
+        let hit = ev
+            .evaluate_str(&rule.condition, &fr)
+            .map_err(|e| format!("因子门 {} 评估失败: {}", rule.code, e.message()))?;
+        evaluated.push((rule, hit));
+    }
+    let any_hit = evaluated.iter().any(|(_, h)| *h);
+    let first_hit_code = evaluated
+        .iter()
+        .find(|(_, h)| *h)
+        .map(|(r, _)| r.code.clone());
+
+    // 追加门行到 factorCheck.gates（与 FP 行同形状：id/hit/code/line/group/label/value/source/blocked/category/activated）
+    let factor_check_old = outcome.sections.prop("factorCheck");
+    let old_gates: Vec<JsVal> = match factor_check_old.prop("gates") {
+        JsVal::Array(a) => a.as_ref().clone(),
+        _ => Vec::new(),
+    };
+    let mut new_rows: Vec<JsVal> = old_gates.clone();
+    let mut hit_codes: Vec<String> = Vec::new();
+    for (rule, hit) in &evaluated {
+        let value = format_gate_value(rule, fire_factors);
+        let row = JsVal::object_pairs([
+            ("id".to_string(), JsVal::str(rule.code.clone())),
+            ("hit".to_string(), JsVal::Bool(*hit)),
+            ("code".to_string(), JsVal::str(rule.code.clone())),
+            ("line".to_string(), JsVal::str(rule.line.clone())),
+            ("group".to_string(), JsVal::str("fp")),
+            ("label".to_string(), JsVal::str(rule.label.clone())),
+            ("value".to_string(), JsVal::String(value)),
+            ("source".to_string(), JsVal::str("gate")),
+            ("blocked".to_string(), JsVal::Bool(*hit)),
+            ("category".to_string(), JsVal::str(rule.category.clone())),
+            ("activated".to_string(), JsVal::Bool(true)),
+        ]);
+        new_rows.push(row);
+        if *hit {
+            hit_codes.push(rule.code.clone());
+        }
+    }
+    let gates_new = JsVal::array(new_rows.clone());
+    let summary_new = summarize_rows(&new_rows);
+
+    // factorCheck 段（sections 与 meta_update 各有一份）
+    let mut factor_check_new = js_obj_set(factor_check_old.clone(), "gates", gates_new.clone());
+    if let Some(code) = &first_hit_code {
+        factor_check_new = js_obj_set(factor_check_new, "pass", JsVal::Bool(false));
+        factor_check_new = js_obj_set(
+            factor_check_new,
+            "reason",
+            JsVal::str(code.clone()),
+        );
+        let mut raw_hits: Vec<JsVal> = match factor_check_old.prop("rawHits") {
+            JsVal::Array(a) => a.as_ref().clone(),
+            _ => Vec::new(),
+        };
+        for c in &hit_codes {
+            let already = raw_hits
+                .iter()
+                .any(|v| matches!(v, JsVal::String(s) if s == c));
+            if !already {
+                raw_hits.push(JsVal::str(c.clone()));
+            }
+        }
+        factor_check_new =
+            js_obj_set(factor_check_new, "rawHits", JsVal::array(raw_hits));
+    }
+    outcome.sections = js_obj_set(outcome.sections.clone(), "factorCheck", factor_check_new.clone());
+
+    // gateLayer 段
+    let mut gate_layer = js_obj_set(outcome.gate_layer.clone(), "summary", summary_new);
+    if let Some(code) = &first_hit_code {
+        let reason_code = format!("factor_gate_{code}");
+        gate_layer = js_obj_set(gate_layer, "pass", JsVal::Bool(false));
+        gate_layer = js_obj_set(
+            gate_layer,
+            "primary",
+            JsVal::object_pairs([
+                ("gate".to_string(), JsVal::str("fp")),
+                ("code".to_string(), JsVal::String(reason_code.clone())),
+            ]),
+        );
+        outcome.pass = false;
+        outcome.reason = JsVal::String(format!("因子门拒买（{}）", code));
+        outcome.primary = JsVal::object_pairs([
+            ("gate".to_string(), JsVal::str("fp")),
+            ("code".to_string(), JsVal::String(reason_code.clone())),
+        ]);
+        outcome.status_update = Some(JsVal::object_pairs([
+            ("message".to_string(), JsVal::String(format!("因子门拒买: {}", code))),
+            ("reason".to_string(), JsVal::String(reason_code)),
+        ]));
+        outcome.fa_projection = Some(JsVal::object_pairs([
+            ("blocked".to_string(), JsVal::Number(1.0)),
+            ("reason".to_string(), JsVal::str(code.clone())),
+        ]));
+    }
+    outcome.gate_layer = gate_layer.clone();
+
+    if let Some(meta) = outcome.meta_update.as_ref() {
+        let meta_new = js_obj_set(meta.clone(), "factorCheck", factor_check_new);
+        let meta_new = js_obj_set(meta_new, "gateLayer", gate_layer);
+        outcome.meta_update = Some(meta_new);
+    }
+    Ok((outcome, any_hit))
+}
+
 fn object_pairs(mut entries: Vec<(String, JsVal)>) -> JsVal {
     // preserve insertion order, filter out `Undefined` property values (JS spread of undefined
     // does not occur here because callers only push present keys).

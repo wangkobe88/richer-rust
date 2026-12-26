@@ -507,11 +507,21 @@ impl AbstractEngine {
             is_live,
         );
         *self.gate_pull_platform.borrow_mut() = None;
-        let mut outcome = outcome_res?;
-        if matches!(
-            self.ws_merged.get("gateLayerObserveOnly"),
-            Some(serde_json::Value::Bool(true))
-        ) {
+        let outcome = outcome_res?;
+        let enforced = crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
+            .map_err(|e| format!("gateLayerEnforcedGates 配置非法: {e}"))?;
+        let (mut outcome, enforced_hit) =
+            crate::r#abstract::gate_orchestrator::apply_enforced_gate_rules(
+                outcome,
+                &enforced,
+                &ctx.fire_factors,
+            )?;
+        if !enforced_hit
+            && matches!(
+                self.ws_merged.get("gateLayerObserveOnly"),
+                Some(serde_json::Value::Bool(true))
+            )
+        {
             outcome = crate::r#abstract::gate_orchestrator::mark_gate_observe_only(outcome);
         }
         // effects in JS order: metadata queue → status failed → FA projection

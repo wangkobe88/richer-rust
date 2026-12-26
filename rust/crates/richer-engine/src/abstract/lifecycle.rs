@@ -1406,6 +1406,8 @@ impl AbstractEngine {
             self.ws_section,
             Some(&self.experiment_config),
         );
+        crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
+            .map_err(|e| EngineError::new(format!("gateLayerEnforcedGates 配置非法: {e}")))?;
         self.ws = apply_ws_config(&self.ws_merged);
         self.reserve_native = self.ws.reserve_native.clone();
         for key in retired_sell_debounce_keys(&self.experiment_config, self.ws_section) {
@@ -1536,6 +1538,9 @@ impl AbstractEngine {
         let mut fa_keys: FactorKeySet =
             FactorKeySet::from_strings(self.ports.fa.get_factor_keys(now).into_iter());
         for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+            fa_keys.insert_str(k);
+        }
+        for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             fa_keys.insert_str(k);
         }
         let available = get_available_factor_ids_from(&fa_keys);
@@ -2594,6 +2599,11 @@ pub fn build_factor_values_for_time_series(factors: &JsVal) -> Value {
             continue;
         }
         if explicit.contains(k.as_str()) {
+            continue;
+        }
+        // 派生合成键（如 tailBuyShare4s）只用于条件/门层评估，不进 trendFactors 快照
+        // （保持既有信号 metadata 键集/row 夹具不变）。
+        if richer_core::synthetic::is_synthetic_derived_key(k) {
             continue;
         }
         out.insert(k.clone(), jsval_to_json(v));
