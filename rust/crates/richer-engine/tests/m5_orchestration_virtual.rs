@@ -36,6 +36,7 @@ fn process_signal_buy_virtual_full_accounting() {
     let out = w.engine.process_signal(&sig, None).unwrap();
     assert!(out.success);
     assert!(out.trade_id.is_some());
+    assert!(!out.trade_id.as_ref().unwrap().starts_with("trade_"), "virtual DB trade id must be uuid-style, not internal trade_*");
     assert_eq!(out.price_usd, Some(2.0));
     // PM: 0.1 BNB at price 2 → 0.05 tokens; cash = 100 - 0.1 - 0.0005
     let pf = w.engine.portfolio_manager.get_portfolio(&w.engine.portfolio_id).unwrap();

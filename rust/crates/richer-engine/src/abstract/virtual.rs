@@ -267,7 +267,8 @@ impl AbstractEngine {
             .get("timestamp")
             .and_then(parse_date_ms)
             .unwrap_or_else(|| self.now_ms());
-        let trade_id = self.ports.ids.trade_id(self.now_ms());
+        // JS `new Trade({...})` without id -> uuidv4; trades.id is DB uuid.
+        let trade_id = self.ports.ids.uuid_v4();
         let input_currency = if is_buy {
             "BNB".to_string()
         } else {
