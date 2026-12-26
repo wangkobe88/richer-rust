@@ -181,7 +181,14 @@ pub fn build_backtest_strategy_bundle_with_registry(
             }
         }
     }
-    let fa_keys = FactorKeySet::from_strings(fa_keys_vec);
+    let fa_keys = {
+        let mut set = FactorKeySet::from_strings(fa_keys_vec);
+        // RSI 合成因子（评估前注入）加入本实验可用因子集，保留 baseline 490 契约不变。
+        for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+            set.insert_str(k);
+        }
+        set
+    };
     let available = get_available_factor_ids_from(&fa_keys);
     // Gate 0 ensures legacy fields are empty; pass empty preBuy/GMGN key sets
     // (never construct PreBuyCheckService/GmgnRiskCheckService).

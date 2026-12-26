@@ -1533,8 +1533,11 @@ impl AbstractEngine {
         let buy_legs = assemble_buy_legs(&strategy_config);
         let sell_legs = assemble_sell_legs(&strategy_config);
         let now = self.now_ms();
-        let fa_keys: FactorKeySet =
+        let mut fa_keys: FactorKeySet =
             FactorKeySet::from_strings(self.ports.fa.get_factor_keys(now).into_iter());
+        for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+            fa_keys.insert_str(k);
+        }
         let available = get_available_factor_ids_from(&fa_keys);
         let pre_buy = richer_strategy::strategy::pre_buy_baseline_key_set();
         let gmgn = richer_strategy::strategy::gmgn_baseline_key_set();

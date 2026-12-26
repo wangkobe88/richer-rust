@@ -155,8 +155,12 @@ fn scan_pack_legs(
 /// Pure scanner over the fetched rows (exact JS output/finding text).
 pub fn scan_documents(experiments: &[JsVal], packs: &[JsVal]) -> Vec<String> {
     let ev = ConditionEvaluator::new();
+    let mut fa_keys = get_available_factor_ids();
+    for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
+        fa_keys.insert_str(k);
+    }
     let ks = KeySets {
-        fa: get_available_factor_ids(),
+        fa: fa_keys,
         pb: pre_buy_baseline_key_set(),
         gm: gmgn_baseline_key_set(),
     };
