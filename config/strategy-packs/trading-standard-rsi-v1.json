@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）。",
   "version": 1,
   "definition": {
     "modules": {
@@ -448,23 +448,6 @@
           "maxWaitMs": 120000
         },
         "bypassDebounce": false
-      },
-      {
-        "id": "spikeUpTrim",
-        "name": "尖刺上涨-冲高落袋1卡",
-        "action": "sell",
-        "priority": 5,
-        "condition": "chg5Pct >= 30 AND profitPercent >= 20",
-        "cards": 1,
-        "maxExecutions": null,
-        "cooldownSec": 60,
-        "bypassDebounce": false,
-        "sellDebounce": {
-          "debounceMs": 1500,
-          "minTicks": 3,
-          "maxWaitMs": 60000
-        },
-        "description": "T265 尖刺上涨腿（2026-11-30 用户裁定特殊情况处理：「尖刺上涨，检测价格出现超短时间大幅度拉升，卖出1卡，去抖改为 1500ms，冷却 60 秒」；判据初值 = 滚动 5 秒涨幅 chg5Pct >= 30 ∧ 浮盈 profitPercent >= 20——浮盈门槛为用户裁定「要求浮盈 ≥20%」：买入时正值拉升的票不得入场即被卖 1 卡）：冲高落袋 1 张卡；maxExecutions 刻意不设（待调初值——60s 冷却下至多 4 次尖刺清仓）；去抖 1500ms·≥3tick·60s；冷却 60s；priority 5 排毕业①之后、收益100%止盈之前。条件不含 fallLegSec（不继承 T257 签名豁免，卖出过滤门照常管）；null 语义：chg5Pct/profitPercent 缺席 → 恒 false"
       },
       {
         "id": "profitTakeProfit100",
