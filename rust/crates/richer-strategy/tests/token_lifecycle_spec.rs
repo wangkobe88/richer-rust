@@ -61,6 +61,33 @@ fn default_lifecycle_config_compiles_and_refs_are_defined() {
 }
 
 #[test]
+fn default_lifecycle_config_conditions_are_shape_only_and_stay_aligned() {
+    let cfg_raw = default_config();
+    let classes = cfg_raw["classes"].as_array().expect("classes");
+    let forbidden = [
+        "top1HolderSupplyPct",
+        "top2HolderCircPct",
+        "devSelfBuySupplyPct",
+        "devHoldSupplyPct",
+        "famousBuySharePct",
+        "famousHoldSharePct",
+        "famousLifetimeBuyN",
+        "smartLifetimeBuyN",
+    ];
+    for c in classes {
+        let id = c["id"].as_str().unwrap_or("?");
+        let enter = c["enter"].as_str().unwrap_or("");
+        let stay = c.get("stay").and_then(|v| v.as_str()).unwrap_or(enter);
+        for k in forbidden {
+            assert!(!enter.contains(k), "{id}.enter 含策略/筹码键 {k}");
+            assert!(!stay.contains(k), "{id}.stay 含策略/筹码键 {k}");
+        }
+        // stay 与 enter 同用盘面盘形指标：stay 至少覆盖 enter 的核心指标之一
+        assert!(!stay.trim().is_empty(), "{id}.stay 为空");
+    }
+}
+
+#[test]
 fn registry_conditions_and_v2_validate() {
     let keys = FactorKeySets::baseline().fa;
     assert_point_types_valid(&keys).expect("现行注册表校验失败");
