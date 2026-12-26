@@ -2833,7 +2833,7 @@ impl AbstractEngine {
                 None => return,
             },
         };
-        let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
+        let st = self.token_lifecycle_tracker.observe_at(token, &cfg, block, ts as i64, &fr);
         self.token_lifecycle_segments
             .observe(token, block, ts as i64, &st);
         self.token_lifecycle_last.insert(token.to_string(), (block, ts));
@@ -2880,7 +2880,7 @@ impl AbstractEngine {
         }
         // 当前因子口径：直接使用 factorsUpdated 已算好的当前因子（不再额外重建）。
         let fr = FactorResults::from_js_value(&factors.to_js_value());
-        let st = self.token_lifecycle_tracker.observe(token, &cfg, block, &fr);
+        let st = self.token_lifecycle_tracker.observe_at(token, &cfg, block, ts.round() as i64, &fr);
         self.token_lifecycle_segments
             .observe(token, block, ts as i64, &st);
         self.note_token_lifecycle_tick(token, block, ts);

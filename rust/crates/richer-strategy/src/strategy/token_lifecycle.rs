@@ -51,6 +51,9 @@ pub struct LifecycleClass {
     pub stay: Option<String>,
     pub exit: Option<String>,
     pub min_dwell_blocks: u64,
+    /// 进入确认时长（秒）：候选类别的 enter 条件必须连续满足满该秒数才真正切换进入；
+    /// 0 = 立即进入（旧行为）。
+    pub min_enter_sec: f64,
     /// 分类条件引用的因子键并集（不含 tokenType）。
     pub refs: Vec<String>,
 }
@@ -243,6 +246,13 @@ pub fn compile_token_lifecycle_config(
                 .filter(|n| *n >= 1)
                 .ok_or_else(|| format!("类别 {id} 的 minDwellBlocks 必须是 >=1 的整数"))?,
         };
+        let min_enter_sec = match c.get("minEnterSec") {
+            None | Some(Value::Null) => 0.0,
+            Some(v) => v
+                .as_f64()
+                .filter(|n| n.is_finite() && *n >= 0.0)
+                .ok_or_else(|| format!("类别 {id} 的 minEnterSec 必须是非负有限数"))?,
+        };
         let mut refs: Vec<String> = Vec::new();
         let mut push = |mut r: Vec<String>| {
             for k in r.drain(..) {
@@ -277,6 +287,7 @@ pub fn compile_token_lifecycle_config(
             stay,
             exit,
             min_dwell_blocks,
+            min_enter_sec,
             refs,
         });
         plans.push(ClassPlans {
@@ -305,6 +316,10 @@ pub fn compile_token_lifecycle_config(
         canonical.push_str(c.exit.as_deref().unwrap_or(""));
         canonical.push('\x1e');
         canonical.push_str(&c.min_dwell_blocks.to_string());
+        if c.min_enter_sec > 0.0 {
+            canonical.push('\x1e');
+            canonical.push_str(&format!("minEnterSec={:.3}", c.min_enter_sec));
+        }
     }
     let version = format!("TL-{:012x}", fnv1a64(canonical.as_bytes()) & 0xffff_ffff_ffff);
 
@@ -329,6 +344,10 @@ pub struct LifecycleState {
     /// 命中类别的因子证据（只含该类 refs 里的键）。
     pub evidence: Vec<(String, Value)>,
     pub version: String,
+    /// 进入确认挂起：候选类别与其 enter 条件首次满足时刻（epoch ms；0=未开始）。
+    /// 不写入 metadata/段，仅状态机内部用于 minEnterSec 确认窗。
+    pub pending_type: Option<String>,
+    pub pending_since_ms: i64,
 }
 
 impl LifecycleState {
@@ -381,6 +400,8 @@ fn make_state(
             rule,
             evidence,
             version: cfg.version.clone(),
+            pending_type: None,
+            pending_since_ms: 0,
         },
         None => LifecycleState {
             token_type: cfg.fallback.clone(),
@@ -392,6 +413,8 @@ fn make_state(
             rule,
             evidence: Vec::new(),
             version: cfg.version.clone(),
+            pending_type: None,
+            pending_since_ms: 0,
         },
     }
 }
@@ -418,8 +441,61 @@ fn pick_enter_idx(
 
 enum LifecycleStep {
     Unchanged,
-    UpdateDwellLast { dwell: u64, last_block: i64 },
     Replace(LifecycleState),
+}
+
+fn attempt_enter_step(
+    cfg: &TokenLifecycleConfig,
+    prev: &LifecycleState,
+    idx: usize,
+    block_number: i64,
+    factors: &FactorResults,
+    dwell: u64,
+    now_ms: i64,
+) -> LifecycleStep {
+    let c = &cfg.classes[idx];
+    if c.min_enter_sec <= 0.0 {
+        return LifecycleStep::Replace(make_state(
+            cfg,
+            Some(c),
+            block_number,
+            format!("enter:{}", c.id),
+            evidence_for(&c.refs, factors),
+        ));
+    }
+    let mut s = prev.clone();
+    s.last_block = block_number;
+    s.dwell_blocks = dwell;
+    let target_ms = if s.pending_type.as_deref() == Some(c.id.as_str()) && s.pending_since_ms > 0 {
+        s.pending_since_ms
+    } else {
+        now_ms
+    };
+    if now_ms > 0
+        && target_ms > 0
+        && now_ms - target_ms >= (c.min_enter_sec * 1000.0).ceil() as i64
+    {
+        LifecycleStep::Replace(make_state(
+            cfg,
+            Some(c),
+            block_number,
+            format!("enter:{}", c.id),
+            evidence_for(&c.refs, factors),
+        ))
+    } else {
+        s.pending_type = Some(c.id.clone());
+        s.pending_since_ms = target_ms;
+        LifecycleStep::Replace(s)
+    }
+}
+
+fn keep_current_clearing_pending(prev: &LifecycleState, dwell: u64, block_number: i64) -> LifecycleStep {
+    let mut s = prev.clone();
+    s.last_block = block_number;
+    s.dwell_blocks = dwell;
+    s.pending_type = None;
+    s.pending_since_ms = 0;
+    LifecycleStep::Replace(s)
 }
 
 fn lifecycle_step(
@@ -427,6 +503,7 @@ fn lifecycle_step(
     prev: &LifecycleState,
     block_number: i64,
     factors: &FactorResults,
+    now_ms: i64,
 ) -> LifecycleStep {
     if block_number == prev.last_block || block_number < prev.last_block {
         return LifecycleStep::Unchanged;
@@ -434,20 +511,8 @@ fn lifecycle_step(
     let dwell = prev.dwell_blocks + 1;
     if prev.token_type == cfg.fallback {
         return match pick_enter_idx(cfg, factors, None) {
-            Some(i) => {
-                let c = &cfg.classes[i];
-                LifecycleStep::Replace(make_state(
-                    cfg,
-                    Some(c),
-                    block_number,
-                    format!("enter:{}", c.id),
-                    evidence_for(&c.refs, factors),
-                ))
-            }
-            None => LifecycleStep::UpdateDwellLast {
-                dwell,
-                last_block: block_number,
-            },
+            Some(i) => attempt_enter_step(cfg, prev, i, block_number, factors, dwell, now_ms),
+            None => keep_current_clearing_pending(prev, dwell, block_number),
         };
     }
     let Some(cur_idx) = cfg.classes.iter().position(|c| c.id == prev.token_type) else {
@@ -474,25 +539,16 @@ fn lifecycle_step(
     };
     let cur = &cfg.classes[cur_idx];
     if prev.dwell_blocks < cur.min_dwell_blocks {
-        return LifecycleStep::UpdateDwellLast {
-            dwell,
-            last_block: block_number,
-        };
+        return keep_current_clearing_pending(prev, dwell, block_number);
     }
     // 数组顺序=优先级：更高优先级类别的 enter 成立时立即升级（不被当前类别
     // 的 stay 锁死；否则低门槛类别如 suspected/cold 一旦进入就永远无法
-    // 升级到 regular/early 等目标类别）。
+    // 升级到 regular/early 等目标类别）——若目标类别配置了 minEnterSec，
+    // 需连续满足满确认时长后才真正切换。
     if cur_idx > 0 {
         for i in 0..cur_idx {
             if eval_plan_enter(cfg, i, factors) {
-                let better = &cfg.classes[i];
-                return LifecycleStep::Replace(make_state(
-                    cfg,
-                    Some(better),
-                    block_number,
-                    format!("enter:{}", better.id),
-                    evidence_for(&better.refs, factors),
-                ));
+                return attempt_enter_step(cfg, prev, i, block_number, factors, dwell, now_ms);
             }
         }
     }
@@ -502,20 +558,10 @@ fn lifecycle_step(
         None => eval_plan_enter(cfg, cur_idx, factors),
     };
     if !exited && stayed {
-        return LifecycleStep::UpdateDwellLast {
-            dwell,
-            last_block: block_number,
-        };
+        return keep_current_clearing_pending(prev, dwell, block_number);
     }
     if let Some(i) = pick_enter_idx(cfg, factors, Some(cur_idx)) {
-        let c = &cfg.classes[i];
-        return LifecycleStep::Replace(make_state(
-            cfg,
-            Some(c),
-            block_number,
-            format!("enter:{}", c.id),
-            evidence_for(&c.refs, factors),
-        ));
+        return attempt_enter_step(cfg, prev, i, block_number, factors, dwell, now_ms);
     }
     LifecycleStep::Replace(make_state(
         cfg,
@@ -531,56 +577,68 @@ fn lifecycle_step(
 }
 
 /// 推进单 token 分类状态（纯函数；同块/迟到旧块返回原状态）。
-pub fn advance_token_lifecycle(
+/// `now_ms` 为当前 tick 时刻（epoch ms），仅用于 `minEnterSec` 进入确认窗；
+/// 兼容旧调用方（无时刻信息）等价于 now_ms=0（minEnterSec=0 配置行为不变）。
+pub fn advance_token_lifecycle_at(
     cfg: &TokenLifecycleConfig,
     prev: Option<&LifecycleState>,
     block_number: i64,
+    now_ms: i64,
     factors: &FactorResults,
 ) -> LifecycleState {
     let Some(prev) = prev else {
         return match pick_enter_idx(cfg, factors, None) {
             Some(i) => {
                 let c = &cfg.classes[i];
-                make_state(
-                    cfg,
-                    Some(c),
-                    block_number,
-                    format!("init:{}", c.id),
-                    evidence_for(&c.refs, factors),
-                )
+                if c.min_enter_sec <= 0.0 {
+                    make_state(
+                        cfg,
+                        Some(c),
+                        block_number,
+                        format!("init:{}", c.id),
+                        evidence_for(&c.refs, factors),
+                    )
+                } else {
+                    let fallback_initial =
+                        make_state(cfg, None, block_number, "init:fallback".into(), Vec::new());
+                    match attempt_enter_step(cfg, &fallback_initial, i, block_number, factors, 1, now_ms) {
+                        LifecycleStep::Replace(s) => s,
+                        _ => fallback_initial,
+                    }
+                }
             }
             None => make_state(cfg, None, block_number, "init:fallback".into(), Vec::new()),
         };
     };
-    match lifecycle_step(cfg, prev, block_number, factors) {
+    match lifecycle_step(cfg, prev, block_number, factors, now_ms) {
         LifecycleStep::Unchanged => prev.clone(),
-        LifecycleStep::UpdateDwellLast { dwell, last_block } => {
-            let mut s = prev.clone();
-            s.dwell_blocks = dwell;
-            s.last_block = last_block;
-            s
-        }
         LifecycleStep::Replace(s) => s,
     }
 }
 
-fn advance_state_in_place(
+/// 兼容包装：无时刻信息（now_ms=0）；minEnterSec>0 的配置请用 `advance_token_lifecycle_at`。
+pub fn advance_token_lifecycle(
+    cfg: &TokenLifecycleConfig,
+    prev: Option<&LifecycleState>,
+    block_number: i64,
+    factors: &FactorResults,
+) -> LifecycleState {
+    advance_token_lifecycle_at(cfg, prev, block_number, 0, factors)
+}
+
+fn advance_state_in_place_at(
     cfg: &TokenLifecycleConfig,
     state: &mut LifecycleState,
     block_number: i64,
+    now_ms: i64,
     factors: &FactorResults,
 ) {
-    match lifecycle_step(cfg, state, block_number, factors) {
+    match lifecycle_step(cfg, state, block_number, factors, now_ms) {
         LifecycleStep::Unchanged => {}
-        LifecycleStep::UpdateDwellLast { dwell, last_block } => {
-            state.dwell_blocks = dwell;
-            state.last_block = last_block;
-        }
         LifecycleStep::Replace(s) => *state = s,
     }
 }
 
-/// 多 token 状态容器；状态本身仍由 `advance_token_lifecycle` 纯推进。
 #[derive(Debug, Clone, Default)]
 pub struct TokenLifecycleTracker {
     pub states: HashMap<String, LifecycleState>,
@@ -588,6 +646,24 @@ pub struct TokenLifecycleTracker {
 
 impl TokenLifecycleTracker {
     /// 原地推进并返回状态引用（热路径用；无每 tick clone / 字符串分配）。
+    pub fn observe_ref_at(
+        &mut self,
+        token: &str,
+        cfg: &TokenLifecycleConfig,
+        block_number: i64,
+        now_ms: i64,
+        factors: &FactorResults,
+    ) -> &LifecycleState {
+        if !self.states.contains_key(token) {
+            let st = advance_token_lifecycle_at(cfg, None, block_number, now_ms, factors);
+            self.states.insert(token.to_string(), st);
+            return self.states.get(token).expect("lifecycle state just inserted");
+        }
+        let st = self.states.get_mut(token).expect("checked contains_key");
+        advance_state_in_place_at(cfg, st, block_number, now_ms, factors);
+        st
+    }
+
     pub fn observe_ref(
         &mut self,
         token: &str,
@@ -595,14 +671,18 @@ impl TokenLifecycleTracker {
         block_number: i64,
         factors: &FactorResults,
     ) -> &LifecycleState {
-        if !self.states.contains_key(token) {
-            let st = advance_token_lifecycle(cfg, None, block_number, factors);
-            self.states.insert(token.to_string(), st);
-            return self.states.get(token).expect("lifecycle state just inserted");
-        }
-        let st = self.states.get_mut(token).expect("checked contains_key");
-        advance_state_in_place(cfg, st, block_number, factors);
-        st
+        self.observe_ref_at(token, cfg, block_number, 0, factors)
+    }
+
+    pub fn observe_at(
+        &mut self,
+        token: &str,
+        cfg: &TokenLifecycleConfig,
+        block_number: i64,
+        now_ms: i64,
+        factors: &FactorResults,
+    ) -> LifecycleState {
+        self.observe_ref_at(token, cfg, block_number, now_ms, factors).clone()
     }
 
     pub fn observe(
@@ -854,6 +934,40 @@ mod tests {
         assert_eq!(s2.token_type, "hot"); // minDwellBlocks=2：第二块仍保持
         let s3 = advance_token_lifecycle(&c, Some(&s2), 3, &factors(0.0));
         assert_eq!(s3.token_type, "cold"); // x<=2 命中 cold
+    }
+
+    #[test]
+    fn min_enter_sec_requires_continuous_confirmation() {
+        let c = compile_token_lifecycle_config(
+            &json!({
+                "fallback": "other",
+                "classes": [
+                    {"id":"hot","label":"高热","family":"heat","enter":"x >= 10","stay":"x >= 5","minDwellBlocks":1,"minEnterSec":2}
+                ]
+            }),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let s1 = advance_token_lifecycle_at(&c, None, 1, 1000, &factors(10.0));
+        assert_eq!(s1.token_type, "other");
+        assert_eq!(s1.pending_type.as_deref(), Some("hot"));
+        let s2 = advance_token_lifecycle_at(&c, Some(&s1), 2, 2500, &factors(10.0));
+        assert_eq!(s2.token_type, "other");
+        let s3 = advance_token_lifecycle_at(&c, Some(&s2), 3, 3000, &factors(10.0));
+        assert_eq!(s3.token_type, "hot");
+        assert!(s3.pending_type.is_none());
+        // 中途 enter 失效 → 挂起清零，重新计时
+        let a = advance_token_lifecycle_at(&c, None, 1, 1000, &factors(10.0));
+        let b = advance_token_lifecycle_at(&c, Some(&a), 2, 1500, &factors(0.0));
+        assert_eq!(b.token_type, "other");
+        assert!(b.pending_type.is_none());
+        let d = advance_token_lifecycle_at(&c, Some(&b), 3, 2000, &factors(10.0));
+        assert_eq!(d.token_type, "other");
+        let e = advance_token_lifecycle_at(&c, Some(&d), 4, 3500, &factors(10.0));
+        assert_eq!(e.token_type, "other");
+        let f = advance_token_lifecycle_at(&c, Some(&e), 5, 4000, &factors(10.0));
+        assert_eq!(f.token_type, "hot");
     }
 
     #[test]

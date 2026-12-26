@@ -904,7 +904,7 @@ impl BacktestRuntime {
             &mut self.lifecycle_segments,
             &mut self.lifecycle_pending,
         );
-        let st = tracker.observe_ref(token, cfg, block, factors);
+        let st = tracker.observe_ref_at(token, cfg, block, ts.round() as i64, factors);
         segments.observe(token, block, ts.round() as i64, st);
         let completed = segments.take_completed();
         pending.extend(completed);
@@ -3669,7 +3669,7 @@ impl LoopRuntime for BacktestRuntime {
             &mut self.lifecycle_pending,
             &mut self.lifecycle_last,
         );
-        let st = tracker.observe_ref(token_address, cfg, block_number, &fr);
+        let st = tracker.observe_ref_at(token_address, cfg, block_number, tick_ts.round() as i64, &fr);
         segments.observe(token_address, block_number, tick_ts.round() as i64, st);
         match last.get_mut(token_address) {
             Some(v) => *v = (block_number, tick_ts),
