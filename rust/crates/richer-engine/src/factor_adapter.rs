@@ -171,6 +171,31 @@ pub fn inject_synthetic_into_jsval(
     JsVal::Object(std::sync::Arc::new(entries))
 }
 
+/// 给因子 JsVal 对象附加 `tradableAgeSec`（评估时刻该 token 连续处于可交易类别
+/// 集合的时长，秒；来自生命周期 tracker，不来自 FA 因子表）。
+/// `None`（当前不在可交易类别 / 未记录）→ 写 `Null`，条件串用 `IS NULL OR` 判。
+pub fn inject_tradable_age_sec(
+    factors: &richer_strategy::strategy::value::JsVal,
+    age_sec: Option<f64>,
+) -> richer_strategy::strategy::value::JsVal {
+    use richer_strategy::strategy::value::JsVal;
+    let JsVal::Object(arc) = factors else {
+        return factors.clone();
+    };
+    let mut entries = arc.as_ref().clone();
+    let val = match age_sec {
+        Some(n) if n.is_finite() => JsVal::Number(n),
+        _ => JsVal::Null,
+    };
+    let key = richer_core::synthetic::TRADABLE_AGE_SEC_KEY;
+    if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
+        entries[pos].1 = val;
+    } else {
+        entries.push((key.to_string(), val));
+    }
+    JsVal::Object(std::sync::Arc::new(entries))
+}
+
 /// Counter proving "exactly one conversion per evaluation frame".
 ///
 /// `begin_frame` starts a frame; `adapter_for_frame_counted` records one

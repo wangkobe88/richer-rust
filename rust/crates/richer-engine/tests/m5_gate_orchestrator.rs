@@ -1389,4 +1389,46 @@ fn enforced_gate_rules_parse_validate_and_block() {
     assert!(matches!(rows2[1].prop("hit"), JsVal::Bool(false)));
     assert_eq!(meta2.prop("gateLayer").prop("summary").prop("total").to_string(), "2");
     assert_eq!(meta2.prop("gateLayer").prop("summary").prop("hit").to_string(), "0");
+
+    // 门 + 豁免臂：notoriousWalletSupplyPct > 4.723 AND (tradableAgeSec IS NULL OR tradableAgeSec < 60)
+    // tradableAgeSec 为合成键（SYNTHETIC_DERIVED_FACTOR_KEYS）——parse 必须认得；
+    // 连续可交易时长 >= 60s 豁免；null（不在可交易类别/未记录）→ IS NULL 命中整条 → 拦。
+    let cfg_exempt = json!({"gateLayerEnforcedGates": [{
+        "code": "notorious_wallet_supply_high",
+        "label": "臭名钱包持筹高",
+        "category": "anti_cheat",
+        "condition": "notoriousWalletSupplyPct > 4.723 AND (tradableAgeSec IS NULL OR tradableAgeSec < 60)",
+        "valueKey": "notoriousWalletSupplyPct",
+        "valueUnit": "%",
+        "line": "notoriousWalletSupplyPct > 4.723 且 可交易类别连续时长 < 60s"
+    }]});
+    let rules_ex = parse_enforced_gates(&cfg_exempt).unwrap();
+    let run_ex = |fire: Value| -> bool {
+        let mut services = FakeServices::default();
+        let mut c = ctx();
+        c.fire_factors = jsv(fire);
+        let out = evaluate_gate_layer(
+            &mut services,
+            &FakeKernel::all_active(),
+            "0xtoken",
+            &base_token(),
+            &base_fa_state(),
+            Some("sig1"),
+            &base_strategy(),
+            &c,
+            "exp1",
+            true,
+            false,
+            None,
+        )
+        .unwrap();
+        apply_enforced_gate_rules(out, &rules_ex, &c.fire_factors)
+            .unwrap()
+            .1
+    };
+    assert!(run_ex(json!({"notoriousWalletSupplyPct": 6.0, "tradableAgeSec": 30.0})));
+    assert!(run_ex(json!({"notoriousWalletSupplyPct": 6.0})));
+    assert!(run_ex(json!({"notoriousWalletSupplyPct": 6.0, "tradableAgeSec": null})));
+    assert!(!run_ex(json!({"notoriousWalletSupplyPct": 6.0, "tradableAgeSec": 69.0})));
+    assert!(!run_ex(json!({"notoriousWalletSupplyPct": 3.0, "tradableAgeSec": 30.0})));
 }

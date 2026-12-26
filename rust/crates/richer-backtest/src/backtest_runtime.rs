@@ -1438,6 +1438,15 @@ impl BacktestRuntime {
             lifecycle_token_type.as_deref(),
             rsi_snapshot.as_ref(),
         );
+        // 连续处于可交易类别集合时长（秒；强制因子门豁免条件用；不来自 FA 因子表）
+        let tradable_age_sec = self
+            .lifecycle_tracker
+            .tradable_age_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factors_val = richer_engine::factor_adapter::inject_tradable_age_sec(
+            &factors_val,
+            tradable_age_sec,
+        );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let mut metadata = Map::new();
         metadata.insert("price".into(), Value::from(latest_price));

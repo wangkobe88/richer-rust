@@ -175,3 +175,17 @@ fn derived_tail_buy_share4s_injected_into_fr_and_jsval() {
     let out_null = inject_rsi_into_jsval(&JsVal::from_json_value(&serde_json::json!({})), None);
     assert!(matches!(out_null.prop("tailBuyShare4s"), JsVal::Null));
 }
+
+#[test]
+fn tradable_age_sec_injected_into_jsval() {
+    use richer_strategy::strategy::value::JsVal;
+    let j = JsVal::from_json_value(&serde_json::json!({"tokenType": "popular"}));
+    let out = inject_tradable_age_sec(&j, Some(69.0));
+    assert!(matches!(out.prop("tradableAgeSec"), JsVal::Number(n) if (n - 69.0).abs() < 1e-12));
+    assert!(matches!(out.prop("tokenType"), JsVal::String(s) if s == "popular"));
+    // None（不在可交易类别/未记录）→ Null，条件串 IS NULL 可判
+    let out_null = inject_tradable_age_sec(&j, None);
+    assert!(matches!(out_null.prop("tradableAgeSec"), JsVal::Null));
+    // 非 Object 原样返回
+    assert!(matches!(inject_tradable_age_sec(&JsVal::Null, Some(1.0)), JsVal::Null));
+}

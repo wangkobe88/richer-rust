@@ -578,10 +578,19 @@ impl AbstractEngine {
             .token_lifecycle_tracker
             .get(token_address)
             .map(|st| st.token_type.clone());
+        // 连续处于可交易类别集合时长（秒；门层强制门豁免条件用；不来自 FA 因子表）
+        let tradable_age_sec = self
+            .token_lifecycle_tracker
+            .tradable_age_ms(token_address, now.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
         let rsi_factors_owned = crate::factor_adapter::inject_synthetic_into_jsval(
             factors,
             token_type.as_deref(),
             rsi_snapshot.as_ref(),
+        );
+        let rsi_factors_owned = crate::factor_adapter::inject_tradable_age_sec(
+            &rsi_factors_owned,
+            tradable_age_sec,
         );
         let factors = &rsi_factors_owned;
 

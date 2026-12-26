@@ -6,12 +6,19 @@
 //! - `tailBuyShare4s` = `tailBuyBnb4s / actTotalBnb`（买点前 4s 买单额 ÷ 近 10s
 //!   买+卖总成交额，0–1 比例）；`actTotalBnb` 缺失或 ≤ 0 → `None`（缺证据 null，
 //!   条件串用 `IS NULL OR` 放行臂 fail-open）。
+//! - `tradableAgeSec` = 买入评估时刻该 token 连续处于可交易类别集合（策略包买腿
+//!   tokenType 引用集合）的时长（秒）；当前不在可交易类别 / 未记录 → `None`（null，
+//!   门条件用 `IS NULL OR` 臂 fail-open）。由引擎/回测评估前注入（不来自 FA 因子表），
+//!   供强制因子门等使用。
 
 /// 派生合成因子键。
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
+/// 连续处于可交易类别集合时长（秒）。
+pub const TRADABLE_AGE_SEC_KEY: &str = "tradableAgeSec";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 1] = [TAIL_BUY_SHARE4S_KEY];
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 2] =
+    [TAIL_BUY_SHARE4S_KEY, TRADABLE_AGE_SEC_KEY];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
 pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTotalBnb"];
@@ -65,6 +72,9 @@ mod tests {
     fn synthetic_key_sets() {
         assert!(is_synthetic_derived_key(TAIL_BUY_SHARE4S_KEY));
         assert!(is_synthetic_factor_key(TAIL_BUY_SHARE4S_KEY));
+        assert!(is_synthetic_derived_key(TRADABLE_AGE_SEC_KEY));
+        assert!(is_synthetic_factor_key(TRADABLE_AGE_SEC_KEY));
+        assert!(synthetic_dependency_keys(TRADABLE_AGE_SEC_KEY).is_empty());
         assert!(is_synthetic_factor_key("rsiLife"));
         assert!(!is_synthetic_factor_key("tailBuyBnb4s"));
         assert_eq!(
