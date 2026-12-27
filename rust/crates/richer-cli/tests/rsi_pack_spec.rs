@@ -29,6 +29,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     for l in legs {
         let c = l["condition"].as_str().expect("condition string");
         assert!(!c.starts_with("tokenType == \"market_maker_early\""), "market_maker_early 停交易");
+        assert!(
+            c.contains(" AND tradableAgeSec >= 12 AND "),
+            "全部买腿须带 tradableAgeSec >= 12（连续可交易 12s 门槛）: {c}"
+        );
         if c.starts_with("tokenType == \"popular\"") {
             assert!(
                 c.contains("tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND "),

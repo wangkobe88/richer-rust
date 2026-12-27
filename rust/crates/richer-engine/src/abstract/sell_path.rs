@@ -912,10 +912,26 @@ impl AbstractEngine {
             .token_lifecycle_tracker
             .out_of_tradable_ms(token_address, richer_core::js::js_math_round(now_ms) as i64)
             .map(|ms| ms as f64 / 1000.0);
+        let tradable_total_sec = self
+            .token_lifecycle_tracker
+            .tradable_total_ms(token_address, richer_core::js::js_math_round(now_ms) as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let tradable_age_sec = self
+            .token_lifecycle_tracker
+            .tradable_age_ms(token_address, richer_core::js::js_math_round(now_ms) as i64)
+            .map(|ms| ms as f64 / 1000.0);
         let factors = crate::factor_adapter::inject_synthetic_into_jsval(
             &base,
             token_type.as_deref(),
             rsi.as_ref(),
+        );
+        let factors = crate::factor_adapter::inject_tradable_total_sec(
+            &factors,
+            tradable_total_sec,
+        );
+        let factors = crate::factor_adapter::inject_tradable_age_sec(
+            &factors,
+            tradable_age_sec,
         );
         Some(crate::factor_adapter::inject_out_of_tradable_sec(
             &factors,

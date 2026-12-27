@@ -20,15 +20,19 @@
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
 /// 整个生命周期中累计处于可交易类别集合时长（秒，as-of）。
 pub const TRADABLE_TOTAL_SEC_KEY: &str = "tradableTotalSec";
+/// 当前连续处于可交易类别集合的时长（秒，as-of；离开集合即清零/为 null；用于
+/// 买入腿 12s 可交易进入门槛，等价旧 `tokenLifecycle.minTradableAgeSec` 连续口径）。
+pub const TRADABLE_AGE_SEC_KEY: &str = "tradableAgeSec";
 /// 当前连续处于非可交易类别集合（跌出可交易类型）的时长（秒，as-of）。
 pub const OUT_OF_TRADABLE_SEC_KEY: &str = "outOfTradableSec";
 /// 当块主动买盘占比（%）= `100 - curBlockSellSharePct`（[0,100]；卖占比缺失 → None）。
 pub const CUR_BLK_BUY_SHARE_PCT_KEY: &str = "curBlkBuySharePct";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 4] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 5] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
+    TRADABLE_AGE_SEC_KEY,
     OUT_OF_TRADABLE_SEC_KEY,
     CUR_BLK_BUY_SHARE_PCT_KEY,
 ];
@@ -100,6 +104,9 @@ mod tests {
         assert!(is_synthetic_derived_key(TRADABLE_TOTAL_SEC_KEY));
         assert!(is_synthetic_factor_key(TRADABLE_TOTAL_SEC_KEY));
         assert!(synthetic_dependency_keys(TRADABLE_TOTAL_SEC_KEY).is_empty());
+        assert!(is_synthetic_derived_key(TRADABLE_AGE_SEC_KEY));
+        assert!(is_synthetic_factor_key(TRADABLE_AGE_SEC_KEY));
+        assert!(synthetic_dependency_keys(TRADABLE_AGE_SEC_KEY).is_empty());
         assert!(is_synthetic_derived_key(OUT_OF_TRADABLE_SEC_KEY));
         assert!(is_synthetic_factor_key(OUT_OF_TRADABLE_SEC_KEY));
         assert!(synthetic_dependency_keys(OUT_OF_TRADABLE_SEC_KEY).is_empty());

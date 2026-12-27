@@ -198,6 +198,15 @@ impl AbstractEngine {
             &rsi_factors_owned,
             tradable_age_sec,
         );
+        // 当前连续处于可交易类别集合的时长（秒，as-of；买腿 12s 进入门槛用）
+        let tradable_episode_age_sec = self
+            .token_lifecycle_tracker
+            .tradable_age_ms(token_address, (now + 0.5).floor() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let rsi_factors_owned = crate::factor_adapter::inject_tradable_age_sec(
+            &rsi_factors_owned,
+            tradable_episode_age_sec,
+        );
         // 当前连续跌出可交易类别集合的时长（秒，as-of；卖腿「跌出可交易类型一段时间」用）
         let out_of_tradable_sec = self
             .token_lifecycle_tracker

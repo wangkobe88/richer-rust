@@ -215,6 +215,30 @@ pub fn inject_tradable_total_sec(
     JsVal::Object(std::sync::Arc::new(entries))
 }
 
+/// 给因子 JsVal 对象附加 `tradableAgeSec`（评估时刻该 token 当前连续处于可交易
+/// 类别集合的时长，秒，as-of；不在可交易集合/未记录 → Null，条件裸比较恒 false）。
+pub fn inject_tradable_age_sec(
+    factors: &richer_strategy::strategy::value::JsVal,
+    age_sec: Option<f64>,
+) -> richer_strategy::strategy::value::JsVal {
+    use richer_strategy::strategy::value::JsVal;
+    let JsVal::Object(arc) = factors else {
+        return factors.clone();
+    };
+    let mut entries = arc.as_ref().clone();
+    let val = match age_sec {
+        Some(n) if n.is_finite() => JsVal::Number(n),
+        _ => JsVal::Null,
+    };
+    let key = richer_core::synthetic::TRADABLE_AGE_SEC_KEY;
+    if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
+        entries[pos].1 = val;
+    } else {
+        entries.push((key.to_string(), val));
+    }
+    JsVal::Object(std::sync::Arc::new(entries))
+}
+
 /// 给因子 JsVal 对象附加 `outOfTradableSec`（评估时刻该 token 当前连续跌出可交易类别
 /// 集合的时长，秒，as-of；仅离开可交易集合后存在；当前可交易/从未进入/未记录 → Null）。
 pub fn inject_out_of_tradable_sec(
