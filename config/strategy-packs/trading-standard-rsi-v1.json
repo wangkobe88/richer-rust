@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 21 卖腿（含 RSI 上涨缩量滞涨/反转卖腿）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）。",
+  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 21 卖腿（含 RSI 上涨缩量滞涨/反转卖腿）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -56,7 +56,7 @@
       {
         "action": "buy",
         "priority": 24,
-        "condition": "tokenType == \"popular\" AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL)",
+        "condition": "tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -116,7 +116,7 @@
       {
         "action": "buy",
         "priority": 29,
-        "condition": "tokenType == \"popular\" AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL)",
+        "condition": "tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -176,7 +176,7 @@
       {
         "action": "buy",
         "priority": 34,
-        "condition": "tokenType == \"popular\" AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5)",
+        "condition": "tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,
@@ -236,7 +236,7 @@
       {
         "action": "buy",
         "priority": 39,
-        "condition": "tokenType == \"popular\" AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0)",
+        "condition": "tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0)",
         "maxExecutions": null,
         "signalGate": {
           "maxTriggers": 3,

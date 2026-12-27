@@ -29,6 +29,14 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     for l in legs {
         let c = l["condition"].as_str().expect("condition string");
         assert!(!c.starts_with("tokenType == \"market_maker_early\""), "market_maker_early 停交易");
+        if c.starts_with("tokenType == \"popular\"") {
+            assert!(
+                c.contains("tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND "),
+                "热门币买腿须带 famousLifetimeBuyN >= 1（2026-12-27 用户裁定落买入腿）: {c}"
+            );
+        } else {
+            assert!(!c.contains("famousLifetimeBuyN >= 1"), "非热门币买腿不带 famousLifetimeBuyN 约束: {c}");
+        }
         let start = c.find('"').expect("tokenType quote") + 1;
         let end = c[start..].find('"').expect("tokenType quote end") + start;
         types.push(c[start..end].to_string());

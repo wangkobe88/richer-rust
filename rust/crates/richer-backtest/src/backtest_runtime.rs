@@ -903,6 +903,15 @@ impl BacktestRuntime {
         let rsi_snapshot = ctx.fa.rsi_factors(token_address);
         let mut factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
         let lifecycle_token_type = self.lifecycle_token_type_for_eval(&factor_results, token_address);
+        // 生命周期累计可交易类别时长（秒，as-of；买腿条件可引用 tradableTotalSec）
+        let tradable_total_sec = self
+            .lifecycle_tracker
+            .tradable_total_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        factor_results = factor_results.with_extra_numbers([(
+            richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+            tradable_total_sec,
+        )]);
         if let Some(tt) = lifecycle_token_type.as_deref() {
             if self.lifecycle_tradable_age_too_young(token_address, tt, now_ts) {
                 return Ok(());
@@ -937,7 +946,11 @@ impl BacktestRuntime {
         let mut factors_current_owned: Option<FactorMap> = None;
         if trigger_only {
             if let Some(full) = ctx.fa.build_factor_map(token_address, now_ts) {
-                let full_fr = with_rsi_factors(adapter_for_frame(&full), rsi_snapshot.as_ref());
+                let full_fr = with_rsi_factors(adapter_for_frame(&full), rsi_snapshot.as_ref())
+                    .with_extra_numbers([(
+                        richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+                        tradable_total_sec,
+                    )]);
                 factor_results_current = match lifecycle_token_type.as_deref() {
                     Some(tt) => full_fr.with_token_type(tt),
                     None => full_fr,
@@ -2357,10 +2370,18 @@ impl LoopRuntime for BacktestRuntime {
                         None
                     };
                     let cheap_rsi = ctx.fa.rsi_factors(token_address);
+                    let cheap_tradable_total_sec = self
+                        .lifecycle_tracker
+                        .tradable_total_ms(token_address, fire_ts.round() as i64)
+                        .map(|ms| ms as f64 / 1000.0);
                     let fr = with_rsi_factors(
                         adapter_for_frame_with_token_type(&cf, cheap_token_type),
                         cheap_rsi.as_ref(),
-                    );
+                    )
+                    .with_extra_numbers([(
+                        richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+                        cheap_tradable_total_sec,
+                    )]);
                     let excl = if self.init.signal_gate_real {
                         self.signal_gate_excluded_ids(token_address, fire_ts)
                     } else {
@@ -2401,7 +2422,11 @@ impl LoopRuntime for BacktestRuntime {
                             let old_fr = with_rsi_factors(
                                 adapter_for_frame(&cf),
                                 cheap_rsi.as_ref(),
-                            );
+                            )
+                            .with_extra_numbers([(
+                                richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+                                cheap_tradable_total_sec,
+                            )]);
                             let old_key_set_owned;
                             let old_key_set: &FactorKeySet =
                                 match self.cheap_key_set.as_ref() {
