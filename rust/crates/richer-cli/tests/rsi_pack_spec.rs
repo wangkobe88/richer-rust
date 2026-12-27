@@ -1,5 +1,7 @@
-//! trading-standard-rsi-v1 策略包 v11 结构校验（零 DB / 零网络）：
-//! market_maker_early 停交易（移除买腿）+ 五类别买腿条件含 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct / dipTriggerDropPct / max10sDropPct 过滤。
+//! trading-standard-rsi-v1 策略包结构校验（零 DB / 零网络）：
+//! 五类别 × 上升腿/下跌腿双买臂（10 买腿）；上升腿 fallLegSec<=0/NULL cards=8；
+//! 下跌腿 fallLegSec>0 + smartCopyWalletCircPct<=0/NULL cards=3；
+//! 两条买臂均保留 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct / dipTriggerDropPct / max10sDropPct 过滤。
 
 use std::path::PathBuf;
 
@@ -21,7 +23,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
-    assert_eq!(legs.len(), 5, "market_maker_early buy leg removed");
+    assert_eq!(legs.len(), 10, "五类别 × 上升/下跌 双买臂 = 10 买腿");
     let mut types = Vec::new();
     for l in legs {
         let c = l["condition"].as_str().expect("condition string");
@@ -47,6 +49,23 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             c.contains("(max10sDropPct < 65)"),
             "max10sDropPct 过滤（不接急跌）: {c}"
         );
+        let prio = l["priority"].as_i64().expect("priority number");
+        let cards = l["cards"].as_i64().expect("cards number");
+        let is_rise = prio < 30;
+        if is_rise {
+            assert!(
+                c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)"),
+                "上升腿 fallLegSec 守卫: {c}"
+            );
+            assert!(!c.contains("smartCopyWalletCircPct"), "上升腿不加 smartCopy 过滤: {c}");
+            assert_eq!(cards, 8, "上升腿加量 cards=8");
+        } else {
+            assert!(
+                c.contains("fallLegSec > 0 AND (smartCopyWalletCircPct <= 0 OR smartCopyWalletCircPct IS NULL)"),
+                "下跌腿 fallLegSec 守卫 + 质量过滤: {c}"
+            );
+            assert_eq!(cards, 3, "下跌腿缩量 cards=3");
+        }
     }
     assert_eq!(
         types,
@@ -55,9 +74,16 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "market_maker_late",
             "market_maker_regular",
             "suspected_market_maker",
+            "popular",
+            "strong_market_maker",
+            "market_maker_late",
+            "market_maker_regular",
+            "suspected_market_maker",
             "popular"
         ]
     );
+    let priorities: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    assert_eq!(priorities, vec![20, 21, 22, 24, 25, 30, 31, 32, 34, 35]);
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     assert_eq!(sell_legs.len(), 25, "profitLockExit 5 腿已删除");
