@@ -1,5 +1,5 @@
-//! trading-standard-rsi-v1 策略包 v10 结构校验（零 DB / 零网络）：
-//! market_maker_early 停交易（移除买腿）+ 五类别买腿条件含 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct / dipTriggerDropPct 过滤。
+//! trading-standard-rsi-v1 策略包 v11 结构校验（零 DB / 零网络）：
+//! market_maker_early 停交易（移除买腿）+ 五类别买腿条件含 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct / dipTriggerDropPct / max10sDropPct 过滤。
 
 use std::path::PathBuf;
 
@@ -42,6 +42,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         assert!(
             c.contains("(dipTriggerDropPct >= -23.68)"),
             "dipTriggerDropPct 过滤（不接急跌）: {c}"
+        );
+        assert!(
+            c.contains("(max10sDropPct < 65)"),
+            "max10sDropPct 过滤（不接急跌）: {c}"
         );
     }
     assert_eq!(
