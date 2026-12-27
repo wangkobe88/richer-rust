@@ -1018,6 +1018,15 @@ impl BacktestRuntime {
             &factors_val,
             tradable_age_sec,
         );
+        // 连续可交易时长注入信号快照/强制门（与实时 buy_path 对齐）
+        let tradable_age_sec_strict = self
+            .lifecycle_tracker
+            .tradable_age_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factors_val = richer_engine::factor_adapter::inject_tradable_age_sec(
+            &factors_val,
+            tradable_age_sec_strict,
+        );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let mut metadata = Map::new();
         metadata.insert("price".into(), Value::from(latest_price));
@@ -1512,11 +1521,36 @@ impl BacktestRuntime {
             .lifecycle_tracker
             .out_of_tradable_ms(token_address, now_ts.round() as i64)
             .map(|ms| ms as f64 / 1000.0);
-        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref())
-            .with_extra_numbers([(
-                richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
-                out_of_tradable_sec,
-            )]);
+        let token_type = self
+            .lifecycle_tracker
+            .get(token_address)
+            .map(|s| s.token_type.clone());
+        let tradable_total_sec = self
+            .lifecycle_tracker
+            .tradable_total_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let tradable_age_sec = self
+            .lifecycle_tracker
+            .tradable_age_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let mut factor_results =
+            with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref()).with_extra_numbers([
+                (
+                    richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
+                    out_of_tradable_sec,
+                ),
+                (
+                    richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+                    tradable_total_sec,
+                ),
+                (
+                    richer_core::synthetic::TRADABLE_AGE_SEC_KEY,
+                    tradable_age_sec,
+                ),
+            ]);
+        if let Some(tt) = token_type.as_deref() {
+            factor_results = factor_results.with_token_type(tt);
+        }
         let token_js = self.eligibility_token_jsval(token_address, token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,
@@ -1654,11 +1688,36 @@ impl BacktestRuntime {
             .lifecycle_tracker
             .out_of_tradable_ms(token_address, now_ts.round() as i64)
             .map(|ms| ms as f64 / 1000.0);
-        let factor_results = with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref())
-            .with_extra_numbers([(
-                richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
-                out_of_tradable_sec,
-            )]);
+        let token_type = self
+            .lifecycle_tracker
+            .get(token_address)
+            .map(|s| s.token_type.clone());
+        let tradable_total_sec = self
+            .lifecycle_tracker
+            .tradable_total_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let tradable_age_sec = self
+            .lifecycle_tracker
+            .tradable_age_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let mut factor_results =
+            with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref()).with_extra_numbers([
+                (
+                    richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
+                    out_of_tradable_sec,
+                ),
+                (
+                    richer_core::synthetic::TRADABLE_TOTAL_SEC_KEY,
+                    tradable_total_sec,
+                ),
+                (
+                    richer_core::synthetic::TRADABLE_AGE_SEC_KEY,
+                    tradable_age_sec,
+                ),
+            ]);
+        if let Some(tt) = token_type.as_deref() {
+            factor_results = factor_results.with_token_type(tt);
+        }
         let token_js = self.eligibility_token_jsval(token_address, &token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,
@@ -1792,6 +1851,31 @@ impl BacktestRuntime {
             &factor_map_to_jsval(factors),
             token_type.as_deref(),
             rsi_snapshot.as_ref(),
+        );
+        // 卖信号快照补齐 tradable 系列合成键（与实时 build_factors_jsval 对齐）
+        let out_of_tradable_sec = self
+            .lifecycle_tracker
+            .out_of_tradable_ms(&addr, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let tradable_total_sec = self
+            .lifecycle_tracker
+            .tradable_total_ms(&addr, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let tradable_age_sec = self
+            .lifecycle_tracker
+            .tradable_age_ms(&addr, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factors_val = richer_engine::factor_adapter::inject_tradable_total_sec(
+            &factors_val,
+            tradable_total_sec,
+        );
+        let factors_val = richer_engine::factor_adapter::inject_tradable_age_sec(
+            &factors_val,
+            tradable_age_sec,
+        );
+        let factors_val = richer_engine::factor_adapter::inject_out_of_tradable_sec(
+            &factors_val,
+            out_of_tradable_sec,
         );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let strategy_js = JsVal::from_json_value(strategy_val);
