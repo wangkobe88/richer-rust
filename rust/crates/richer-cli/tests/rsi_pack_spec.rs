@@ -97,7 +97,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         .iter()
         .find(|l| l["id"] == "outTradableTypeExit")
         .expect("outTradableTypeExit exists");
-    assert_eq!(out_exit["condition"].as_str().unwrap(), "outOfTradableSec >= 15");
+    assert_eq!(out_exit["condition"].as_str().unwrap(), "outOfTradableSec >= 10");
     assert_eq!(out_exit["cards"].as_str().unwrap(), "all");
     assert_eq!(out_exit["bypassDebounce"].as_bool().unwrap(), true);
 }
