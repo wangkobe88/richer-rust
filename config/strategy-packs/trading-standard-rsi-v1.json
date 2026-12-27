@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。 2026-12-27 v26：hardStopLoss 条件追加 fallLegSecAfterEntry >= 15（下跌持续确认；静态 28 笔硬止损中 fallSec<15 的 20 笔卖后 MFE30 中位 20.2%，>=15 的 8 笔 5.9%）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -281,9 +281,9 @@
         "name": "硬止损-浮亏30%全清(兜底)",
         "cards": "all",
         "priority": 2,
-        "condition": "profitPercent <= -30",
+        "condition": "profitPercent <= -30 AND fallLegSecAfterEntry >= 15",
         "cooldownSec": null,
-        "description": "止损臂-30（T259 自主研究 2026-11-29：-40→-30——持仓期最大浮亏扫描〔wss_price_ticks 重建 378 票〕dd[-40,-30) 桶 22 票 21 终亏 −0.654/仅 1 收复 +0.063，-30 截断正期望；-25 太浅〔误杀面含 +0.627 大收复〕；历史：2026-11-04 用户指令 P0(-50)/P2(-35) 合并为单一 -40）：fire 时刻成本锚起算浮亏达 30% 全清；profitPercent null（无锚）→ 恒 false fail-closed 同 P0 口径；maxExecutions 刻意不设（卖出失败每轮重试直到清仓）；minTicks 8 继承原 -35 主止损确认门；断流冻结票归 stall 断流卖腿（T233 腿化，55s）管。T265（2026-11-30 卖出体系重整）：保留作最后兜底（用户裁定「保留硬止损 −30 作兜底」）——下跌止损 A/B 排在它之前（3 tick 证据门比 8 tick 更快），它是价格下限的最后一道〔T313 2026-12-10 做市两版并存：做市买入类型由一个扩为两个（强势做市币 / 普通做市币）——排除条件同步认两个类型，非做市仓位行为不变",
+        "description": "【v26 硬止损加下跌持续确认：fallLegSecAfterEntry >= 15（无持续下跌腿/null 不触发）】止损臂-30（T259 自主研究 2026-11-29：-40→-30——持仓期最大浮亏扫描〔wss_price_ticks 重建 378 票〕dd[-40,-30) 桶 22 票 21 终亏 −0.654/仅 1 收复 +0.063，-30 截断正期望；-25 太浅〔误杀面含 +0.627 大收复〕；历史：2026-11-04 用户指令 P0(-50)/P2(-35) 合并为单一 -40）：fire 时刻成本锚起算浮亏达 30% 全清；profitPercent null（无锚）→ 恒 false fail-closed 同 P0 口径；maxExecutions 刻意不设（卖出失败每轮重试直到清仓）；minTicks 8 继承原 -35 主止损确认门；断流冻结票归 stall 断流卖腿（T233 腿化，55s）管。T265（2026-11-30 卖出体系重整）：保留作最后兜底（用户裁定「保留硬止损 −30 作兜底」）——下跌止损 A/B 排在它之前（3 tick 证据门比 8 tick 更快），它是价格下限的最后一道〔T313 2026-12-10 做市两版并存：做市买入类型由一个扩为两个（强势做市币 / 普通做市币）——排除条件同步认两个类型，非做市仓位行为不变",
         "sellDebounce": {
           "debounceMs": 3500,
           "minTicks": 8,

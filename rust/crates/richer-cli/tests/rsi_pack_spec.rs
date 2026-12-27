@@ -89,6 +89,12 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     assert_eq!(sell_legs.len(), 25, "profitLockExit 5 腿已删除");
+    let hard_stop = sell_legs.iter().find(|l| l["id"] == "hardStopLoss").expect("hardStopLoss exists");
+    assert!(
+        hard_stop["condition"].as_str().unwrap().contains("profitPercent <= -30 AND fallLegSecAfterEntry >= 15"),
+        "hardStopLoss 含下跌持续确认: {}",
+        hard_stop["condition"]
+    );
     assert!(
         sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("profitLockExit")),
         "不应残留 profitLockExit 卖腿"
