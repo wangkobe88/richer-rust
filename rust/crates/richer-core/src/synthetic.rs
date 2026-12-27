@@ -27,14 +27,18 @@ pub const TRADABLE_AGE_SEC_KEY: &str = "tradableAgeSec";
 pub const OUT_OF_TRADABLE_SEC_KEY: &str = "outOfTradableSec";
 /// 当块主动买盘占比（%）= `100 - curBlockSellSharePct`（[0,100]；卖占比缺失 → None）。
 pub const CUR_BLK_BUY_SHARE_PCT_KEY: &str = "curBlkBuySharePct";
+/// 当前持仓卡数（卡牌模式；来自引擎/回测卡片账本，不来自 FA 因子表）。
+/// 卖腿条件可用它实现「先卖一半留 runner / 小仓全清」等分批卖出逻辑。
+pub const TOKEN_CARDS_KEY: &str = "tokenCards";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 5] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 6] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
     OUT_OF_TRADABLE_SEC_KEY,
     CUR_BLK_BUY_SHARE_PCT_KEY,
+    TOKEN_CARDS_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
@@ -122,6 +126,9 @@ mod tests {
             synthetic_dependency_keys(CUR_BLK_BUY_SHARE_PCT_KEY),
             &["curBlockSellSharePct"]
         );
+        assert!(is_synthetic_derived_key(TOKEN_CARDS_KEY));
+        assert!(is_synthetic_factor_key(TOKEN_CARDS_KEY));
+        assert!(synthetic_dependency_keys(TOKEN_CARDS_KEY).is_empty());
     }
 
     #[test]

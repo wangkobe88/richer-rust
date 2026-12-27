@@ -263,6 +263,30 @@ pub fn inject_out_of_tradable_sec(
     JsVal::Object(std::sync::Arc::new(entries))
 }
 
+/// 给因子 JsVal 对象附加 `tokenCards`（当前持仓卡数；来自引擎/回测卡片账本）。
+/// `None` → 写 Null（卖腿条件需自行处理 null）。
+pub fn inject_token_cards(
+    factors: &richer_strategy::strategy::value::JsVal,
+    cards: Option<f64>,
+) -> richer_strategy::strategy::value::JsVal {
+    use richer_strategy::strategy::value::JsVal;
+    let JsVal::Object(arc) = factors else {
+        return factors.clone();
+    };
+    let mut entries = arc.as_ref().clone();
+    let val = match cards {
+        Some(n) if n.is_finite() => JsVal::Number(n),
+        _ => JsVal::Null,
+    };
+    let key = richer_core::synthetic::TOKEN_CARDS_KEY;
+    if let Some(pos) = entries.iter().position(|(k, _)| k == key) {
+        entries[pos].1 = val;
+    } else {
+        entries.push((key.to_string(), val));
+    }
+    JsVal::Object(std::sync::Arc::new(entries))
+}
+
 /// Counter proving "exactly one conversion per evaluation frame".
 ///
 /// `begin_frame` starts a frame; `adapter_for_frame_counted` records one
@@ -464,5 +488,30 @@ mod tests {
         if let FactorResults::Object(o) = &none {
             assert!(o.get_str("tokenType").is_none());
         }
+    }
+
+    #[test]
+    fn inject_token_cards_sets_replaces_and_nulls() {
+        use richer_strategy::strategy::value::JsVal;
+        let base = JsVal::Object(std::sync::Arc::new(vec![(
+            "a".to_string(),
+            JsVal::Number(1.0),
+        )]));
+        let get = |v: &JsVal| -> Option<JsVal> {
+            match v {
+                JsVal::Object(arc) => arc
+                    .iter()
+                    .find(|(k, _)| k == richer_core::synthetic::TOKEN_CARDS_KEY)
+                    .map(|(_, v)| v.clone()),
+                _ => None,
+            }
+        };
+        let out = inject_token_cards(&base, Some(8.0));
+        assert!(matches!(get(&out), Some(JsVal::Number(n)) if (n - 8.0).abs() < 1e-12));
+        let out4 = inject_token_cards(&out, Some(4.0));
+        assert!(matches!(get(&out4), Some(JsVal::Number(n)) if (n - 4.0).abs() < 1e-12));
+        assert_eq!(out4.prop("a").js_to_number(), 1.0);
+        let none = inject_token_cards(&out4, None);
+        assert!(matches!(get(&none), Some(JsVal::Null)));
     }
 }

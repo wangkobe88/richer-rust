@@ -1533,6 +1533,7 @@ impl BacktestRuntime {
             .lifecycle_tracker
             .tradable_age_ms(token_address, now_ts.round() as i64)
             .map(|ms| ms as f64 / 1000.0);
+        let token_cards = state.token_cards.get(token_address).copied();
         let mut factor_results =
             with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref()).with_extra_numbers([
                 (
@@ -1547,6 +1548,7 @@ impl BacktestRuntime {
                     richer_core::synthetic::TRADABLE_AGE_SEC_KEY,
                     tradable_age_sec,
                 ),
+                (richer_core::synthetic::TOKEN_CARDS_KEY, token_cards),
             ]);
         if let Some(tt) = token_type.as_deref() {
             factor_results = factor_results.with_token_type(tt);
@@ -1700,6 +1702,7 @@ impl BacktestRuntime {
             .lifecycle_tracker
             .tradable_age_ms(token_address, now_ts.round() as i64)
             .map(|ms| ms as f64 / 1000.0);
+        let token_cards = state.token_cards.get(token_address).copied();
         let mut factor_results =
             with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref()).with_extra_numbers([
                 (
@@ -1714,6 +1717,7 @@ impl BacktestRuntime {
                     richer_core::synthetic::TRADABLE_AGE_SEC_KEY,
                     tradable_age_sec,
                 ),
+                (richer_core::synthetic::TOKEN_CARDS_KEY, token_cards),
             ]);
         if let Some(tt) = token_type.as_deref() {
             factor_results = factor_results.with_token_type(tt);
@@ -1876,6 +1880,11 @@ impl BacktestRuntime {
         let factors_val = richer_engine::factor_adapter::inject_out_of_tradable_sec(
             &factors_val,
             out_of_tradable_sec,
+        );
+        let token_cards_now = state.token_cards.get(&addr).copied();
+        let factors_val = richer_engine::factor_adapter::inject_token_cards(
+            &factors_val,
+            token_cards_now,
         );
         let trend_factors = build_factor_values_for_time_series(&factors_val);
         let strategy_js = JsVal::from_json_value(strategy_val);

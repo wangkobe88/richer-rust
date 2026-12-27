@@ -933,9 +933,19 @@ impl AbstractEngine {
             &factors,
             tradable_age_sec,
         );
-        Some(crate::factor_adapter::inject_out_of_tradable_sec(
+        let factors = crate::factor_adapter::inject_out_of_tradable_sec(
             &factors,
             out_of_tradable_sec,
+        );
+        // 当前持仓卡数（卡牌账本；分批卖腿条件用）
+        let token_cards = self
+            .token_cards
+            .get(token_address)
+            .copied()
+            .map(|c| c as f64);
+        Some(crate::factor_adapter::inject_token_cards(
+            &factors,
+            token_cards,
         ))
     }
 

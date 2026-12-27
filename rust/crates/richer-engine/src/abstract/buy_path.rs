@@ -216,6 +216,14 @@ impl AbstractEngine {
             &rsi_factors_owned,
             out_of_tradable_sec,
         );
+        // 当前持仓卡数（卡牌账本；分批卖腿条件用；未持仓 → None/Null）
+        let token_cards_now = self
+            .token_cards
+            .get(token_address)
+            .copied()
+            .map(|c| c as f64);
+        let rsi_factors_owned =
+            crate::factor_adapter::inject_token_cards(&rsi_factors_owned, token_cards_now);
         let factors = &rsi_factors_owned;
 
         // 3. token pool lookup
