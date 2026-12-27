@@ -1472,7 +1472,15 @@ impl BacktestRuntime {
             return TradeOutcome::fail("卖出执行中");
         }
         let rsi_snapshot = ctx.fa.rsi_factors(token_address);
-        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
+        let out_of_tradable_sec = self
+            .lifecycle_tracker
+            .out_of_tradable_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref())
+            .with_extra_numbers([(
+                richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
+                out_of_tradable_sec,
+            )]);
         let token_js = self.eligibility_token_jsval(token_address, token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,
@@ -1593,7 +1601,15 @@ impl BacktestRuntime {
             return TradeOutcome::fail("无有效因子");
         };
         let rsi_snapshot = ctx.fa.rsi_factors(token_address);
-        let factor_results = with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref());
+        let out_of_tradable_sec = self
+            .lifecycle_tracker
+            .out_of_tradable_ms(token_address, now_ts.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factor_results = with_rsi_factors(adapter_for_frame(&factors), rsi_snapshot.as_ref())
+            .with_extra_numbers([(
+                richer_core::synthetic::OUT_OF_TRADABLE_SEC_KEY,
+                out_of_tradable_sec,
+            )]);
         let token_js = self.eligibility_token_jsval(token_address, &token);
         let strategy: Strategy = match self.init.strategy_engine.evaluate(
             &factor_results,

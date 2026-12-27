@@ -189,3 +189,17 @@ fn tradable_age_sec_injected_into_jsval() {
     // 非 Object 原样返回
     assert!(matches!(inject_tradable_total_sec(&JsVal::Null, Some(1.0)), JsVal::Null));
 }
+
+#[test]
+fn out_of_tradable_sec_injected_into_jsval() {
+    use richer_strategy::strategy::value::JsVal;
+    let j = JsVal::from_json_value(&serde_json::json!({"tokenType": "cold"}));
+    let out = inject_out_of_tradable_sec(&j, Some(30.5));
+    assert!(matches!(out.prop("outOfTradableSec"), JsVal::Number(n) if (n - 30.5).abs() < 1e-12));
+    assert!(matches!(out.prop("tokenType"), JsVal::String(s) if s == "cold"));
+    // 当前可交易/从未跌出 → Null，条件 outOfTradableSec >= N 裸比较恒 false
+    let out_null = inject_out_of_tradable_sec(&j, None);
+    assert!(matches!(out_null.prop("outOfTradableSec"), JsVal::Null));
+    // 非 Object 原样返回
+    assert!(matches!(inject_out_of_tradable_sec(&JsVal::Null, Some(1.0)), JsVal::Null));
+}

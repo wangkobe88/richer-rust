@@ -885,10 +885,18 @@ impl AbstractEngine {
             .token_lifecycle_tracker
             .get(token_address)
             .map(|st| st.token_type.clone());
-        Some(crate::factor_adapter::inject_synthetic_into_jsval(
+        let out_of_tradable_sec = self
+            .token_lifecycle_tracker
+            .out_of_tradable_ms(token_address, now_ms.round() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let factors = crate::factor_adapter::inject_synthetic_into_jsval(
             &base,
             token_type.as_deref(),
             rsi.as_ref(),
+        );
+        Some(crate::factor_adapter::inject_out_of_tradable_sec(
+            &factors,
+            out_of_tradable_sec,
         ))
     }
 

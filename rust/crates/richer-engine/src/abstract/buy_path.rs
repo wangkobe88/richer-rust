@@ -198,6 +198,15 @@ impl AbstractEngine {
             &rsi_factors_owned,
             tradable_age_sec,
         );
+        // 当前连续跌出可交易类别集合的时长（秒，as-of；卖腿「跌出可交易类型一段时间」用）
+        let out_of_tradable_sec = self
+            .token_lifecycle_tracker
+            .out_of_tradable_ms(token_address, (now + 0.5).floor() as i64)
+            .map(|ms| ms as f64 / 1000.0);
+        let rsi_factors_owned = crate::factor_adapter::inject_out_of_tradable_sec(
+            &rsi_factors_owned,
+            out_of_tradable_sec,
+        );
         let factors = &rsi_factors_owned;
 
         // 3. token pool lookup

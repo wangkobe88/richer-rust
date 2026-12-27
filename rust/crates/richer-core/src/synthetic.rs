@@ -11,15 +11,24 @@
 //!   进入继续累加）；从未进入 / 未记录 → `None`（null，门条件用 `IS NULL OR` 臂
 //!   fail-open）。由引擎/回测评估前从生命周期 tracker 注入（不来自 FA 因子表），
 //!   供强制因子门等使用。
+//! - `outOfTradableSec` = 当前连续处于非可交易类别集合（跌出可交易类型）的时长
+//!   （秒，as-of）；仅在离开可交易集合后存在，重新进入可交易集合清零；当前可交易 /
+//!   从未进入过可交易类别 / 未记录 → `None`（null，条件裸比较恒 false，不误触发）。
+//!   由引擎/回测评估前从生命周期 tracker 注入（不来自 FA 因子表）。
 
 /// 派生合成因子键。
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
 /// 整个生命周期中累计处于可交易类别集合时长（秒，as-of）。
 pub const TRADABLE_TOTAL_SEC_KEY: &str = "tradableTotalSec";
+/// 当前连续处于非可交易类别集合（跌出可交易类型）的时长（秒，as-of）。
+pub const OUT_OF_TRADABLE_SEC_KEY: &str = "outOfTradableSec";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 2] =
-    [TAIL_BUY_SHARE4S_KEY, TRADABLE_TOTAL_SEC_KEY];
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 3] = [
+    TAIL_BUY_SHARE4S_KEY,
+    TRADABLE_TOTAL_SEC_KEY,
+    OUT_OF_TRADABLE_SEC_KEY,
+];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
 pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTotalBnb"];
@@ -76,6 +85,9 @@ mod tests {
         assert!(is_synthetic_derived_key(TRADABLE_TOTAL_SEC_KEY));
         assert!(is_synthetic_factor_key(TRADABLE_TOTAL_SEC_KEY));
         assert!(synthetic_dependency_keys(TRADABLE_TOTAL_SEC_KEY).is_empty());
+        assert!(is_synthetic_derived_key(OUT_OF_TRADABLE_SEC_KEY));
+        assert!(is_synthetic_factor_key(OUT_OF_TRADABLE_SEC_KEY));
+        assert!(synthetic_dependency_keys(OUT_OF_TRADABLE_SEC_KEY).is_empty());
         assert!(is_synthetic_factor_key("rsiLife"));
         assert!(!is_synthetic_factor_key("tailBuyBnb4s"));
         assert_eq!(
