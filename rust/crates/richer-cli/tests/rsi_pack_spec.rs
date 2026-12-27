@@ -87,11 +87,16 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     let priorities: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
     assert_eq!(priorities, vec![20, 21, 22, 24, 25, 30, 31, 32, 34, 35]);
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
+    // 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒的 weakZhuang* 死检测腿（卖 25→21）
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    assert_eq!(sell_legs.len(), 25, "profitLockExit 5 腿已删除");
+    assert_eq!(sell_legs.len(), 21, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除");
     assert!(
         sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("profitLockExit")),
         "不应残留 profitLockExit 卖腿"
+    );
+    assert!(
+        sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("weakZhuang")),
+        "不应残留恒被门拒的 weakZhuang* 死检测腿"
     );
 }
 

@@ -94,6 +94,20 @@ impl TokenLifecycleConfig {
         self.classes.iter().find(|c| c.id == id)
     }
 
+    /// 退化类别判定（用于 `outOfTradableSec` 跌出退圈计时）：fallback 或
+    /// family ∈ {cold, zhuang}。不在买腿可交易集合但**向上/中性**的类别
+    /// （如 hot、market_maker_early）不算退化，不得启动跌出退圈计时
+    /// （否则主升浪涨入 hot 满 10s 会被 P0 退圈腿当跌出可交易类型强平）。
+    pub fn is_degradation_type(&self, token_type: &str) -> bool {
+        if token_type == self.fallback {
+            return true;
+        }
+        match self.class_by_id(token_type) {
+            Some(c) => c.family == "cold" || c.family == "zhuang",
+            None => false,
+        }
+    }
+
     pub fn known_type_ids(&self) -> HashSet<String> {
         self.classes
             .iter()
@@ -673,7 +687,13 @@ impl TokenLifecycleTracker {
         self.tradable_types = Some(types);
     }
 
-    fn update_tradable_clock(&mut self, token: &str, token_type: &str, now_ms: i64) {
+    fn update_tradable_clock(
+        &mut self,
+        token: &str,
+        token_type: &str,
+        now_ms: i64,
+        degradation: bool,
+    ) {
         let is_tradable = self
             .tradable_types
             .as_ref()
@@ -685,15 +705,23 @@ impl TokenLifecycleTracker {
                 .or_insert(now_ms);
             // 重新进入可交易集合：跌出计时清零。
             self.out_of_tradable_since_ms.remove(token);
-        } else if let Some(since) = self.tradable_since_ms.remove(token) {
-            // 离开可交易集合：本段结算进累计可交易时长，并起连续跌出计时。
-            if now_ms > since {
-                *self.tradable_acc_ms.entry(token.to_string()).or_insert(0) +=
-                    now_ms - since;
+        } else {
+            if let Some(since) = self.tradable_since_ms.remove(token) {
+                // 离开可交易集合：本段结算进累计可交易时长。
+                if now_ms > since {
+                    *self.tradable_acc_ms.entry(token.to_string()).or_insert(0) +=
+                        now_ms - since;
+                }
             }
-            self.out_of_tradable_since_ms
-                .entry(token.to_string())
-                .or_insert(now_ms);
+            if degradation {
+                // 退化类别（cold / 弱庄 / fallback）：起连续跌出计时。
+                self.out_of_tradable_since_ms
+                    .entry(token.to_string())
+                    .or_insert(now_ms);
+            } else {
+                // 向上/中性非可交易类别（如 hot、做市早段）：不算跌出可交易类型。
+                self.out_of_tradable_since_ms.remove(token);
+            }
         }
     }
 
@@ -740,13 +768,15 @@ impl TokenLifecycleTracker {
             let st = advance_token_lifecycle_at(cfg, None, block_number, now_ms, factors);
             let tt = st.token_type.clone();
             self.states.insert(token.to_string(), st);
-            self.update_tradable_clock(token, &tt, now_ms);
+            let degradation = cfg.is_degradation_type(&tt);
+            self.update_tradable_clock(token, &tt, now_ms, degradation);
             return self.states.get(token).expect("lifecycle state just inserted");
         }
         let st = self.states.get_mut(token).expect("checked contains_key");
         advance_state_in_place_at(cfg, st, block_number, now_ms, factors);
         let tt = st.token_type.clone();
-        self.update_tradable_clock(token, &tt, now_ms);
+        let degradation = cfg.is_degradation_type(&tt);
+        self.update_tradable_clock(token, &tt, now_ms, degradation);
         self.states.get(token).expect("checked contains_key")
     }
 
@@ -1113,6 +1143,36 @@ mod tests {
             &json!({"fallback":"other","minTradableAgeSec":-1,"classes":[{"id":"a","label":"A","family":"mm","enter":"x >= 10"}]}),
             None
         ).is_err());
+    }
+
+    #[test]
+    fn upward_neutral_class_does_not_start_out_of_tradable_clock() {
+        let c = compile_token_lifecycle_config(
+            &json!({
+                "fallback": "other",
+                "classes": [
+                    {"id":"a","label":"A","family":"mm","enter":"x >= 10","minDwellBlocks":1},
+                    {"id":"hot","label":"高热","family":"heat","enter":"x >= 2 AND x < 10","minDwellBlocks":1},
+                    {"id":"cold","label":"冷门","family":"cold","enter":"x <= 1","minDwellBlocks":1}
+                ]
+            }),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let mut tr = TokenLifecycleTracker::default();
+        tr.set_tradable_types(["a".to_string()].into_iter().collect());
+        tr.observe_at("t", &c, 1, 1000, &factors(10.0));
+        assert_eq!(tr.observe_at("t", &c, 2, 2000, &factors(10.0)).token_type, "a");
+        // 涨入 hot（非可交易类别但非退化）：不得起跌出退圈计时
+        assert_eq!(tr.observe_at("t", &c, 3, 3000, &factors(5.0)).token_type, "hot");
+        assert_eq!(tr.out_of_tradable_ms("t", 15000), None);
+        // 之后退化到 cold：才从进入 cold 时刻起算跌出计时
+        assert_eq!(tr.observe_at("t", &c, 4, 16000, &factors(0.0)).token_type, "cold");
+        assert_eq!(tr.out_of_tradable_ms("t", 18000), Some(2000));
+        // 再次向上回 hot：跌出计时清零
+        assert_eq!(tr.observe_at("t", &c, 5, 20000, &factors(5.0)).token_type, "hot");
+        assert_eq!(tr.out_of_tradable_ms("t", 25000), None);
     }
 
     #[test]

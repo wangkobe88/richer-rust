@@ -270,7 +270,7 @@ impl AbstractEngine {
         let leg_js = strategy_jsval(&strategy);
         let fsf = self.factor_sell_filter_evaluate(&token, &leg_js, factors, now);
         if Self::fsf_blocked(&fsf) {
-            self.clear_sell_confirm(token_address);
+            self.clear_sell_confirm_for_leg(token_address, &leg_js);
             self.start_sell_leg_cooldown(&token, &leg_js, now);
             return TradeOutcome::fail(format!("因子卖出过滤拦截（{}）", Self::fsf_rule(&fsf)));
         }
@@ -305,7 +305,8 @@ impl AbstractEngine {
             Some(params.min_ticks),
             Some(params.max_wait_ms),
             None,
-        );
+        )
+        .with_strategy_id(strategy_id(&leg_js).as_deref());
         let events = self.sell_confirm_debouncer.touch_real(
             &mut *self.ports.timer,
             token_address,
@@ -322,6 +323,17 @@ impl AbstractEngine {
     fn clear_sell_confirm(&mut self, token_address: &str) {
         self.sell_confirm_debouncer
             .clear_with_scheduler(&mut *self.ports.timer, token_address);
+    }
+
+    /// 门拒分支：只清本腿武装的在途确认窗，不打断其它卖腿已累积的确认进度。
+    fn clear_sell_confirm_for_leg(&mut self, token_address: &str, leg_js: &JsVal) {
+        match strategy_id(leg_js) {
+            Some(sid) => {
+                self.sell_confirm_debouncer
+                    .clear_if_strategy_with_scheduler(&mut *self.ports.timer, token_address, &sid);
+            }
+            None => self.clear_sell_confirm(token_address),
+        }
     }
 
     fn handle_sell_confirm_fire(&mut self, ev: SellConfirmFireEvent) {

@@ -242,17 +242,34 @@ fn addr_display(v: &Option<JsonValue>) -> String {
 }
 
 fn point_type_of_signal(s: &JsonValue) -> String {
-    // (s.metadata && s.metadata.pointType && s.metadata.pointType.type) || 'unknown'
-    let val = s
-        .get("metadata")
-        .filter(|m| m.truthy())
+    // 回合分组键：优先旧口径 (s.metadata.pointType.type)；
+    // 脱离 pointType 的新架构（tokenLifecycle + RSI）读 metadata.tokenLifecycle.tokenType；
+    // 再退到 metadata.strategyId（买腿 id），最后 unknown。
+    let meta = s.get("metadata").filter(|m| m.truthy());
+    let legacy = meta
         .and_then(|m| m.get("pointType"))
         .filter(|p| p.truthy())
         .and_then(|p| p.get("type"));
-    match val {
-        Some(v) if v.truthy() => v.js_to_string(),
-        _ => "unknown".to_string(),
+    if let Some(v) = legacy {
+        if v.truthy() {
+            return v.js_to_string();
+        }
     }
+    let lifecycle = meta
+        .and_then(|m| m.get("tokenLifecycle"))
+        .filter(|p| p.truthy())
+        .and_then(|p| p.get("tokenType"));
+    if let Some(v) = lifecycle {
+        if v.truthy() {
+            return v.js_to_string();
+        }
+    }
+    if let Some(v) = meta.and_then(|m| m.get("strategyId")) {
+        if v.truthy() {
+            return v.js_to_string();
+        }
+    }
+    "unknown".to_string()
 }
 
 /// `attributeExperiment(db, svc, expId)` pure core given already-fetched
@@ -548,5 +565,37 @@ pub fn merge_by_type(acc: &mut Vec<(String, TypeAgg)>, add: &[(String, TypeAgg)]
         } else {
             acc.push((pt.clone(), s.clone()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pj(s: &str) -> JsonValue {
+        js_json::parse_json(s).expect("parse json")
+    }
+
+    #[test]
+    fn point_type_of_signal_prefers_legacy_then_lifecycle_then_strategy_id() {
+        // 旧口径 pointType.type 优先（保持历史回测归因兼容）
+        let legacy = pj(
+            r#"{"metadata":{"pointType":{"type":"market_maker_regular_pit"},"tokenLifecycle":{"tokenType":"popular"}}}"#,
+        );
+        assert_eq!(point_type_of_signal(&legacy), "market_maker_regular_pit");
+        // 新架构（tokenLifecycle + RSI）：无 pointType 时读 tokenLifecycle.tokenType
+        let lifecycle = pj(r#"{"metadata":{"tokenLifecycle":{"tokenType":"strong_market_maker"}}}"#);
+        assert_eq!(point_type_of_signal(&lifecycle), "strong_market_maker");
+        // 再无 → metadata.strategyId（买腿 id）
+        let strat = pj(r#"{"metadata":{"strategyId":"buy_20"}}"#);
+        assert_eq!(point_type_of_signal(&strat), "buy_20");
+        // 空串 pointType.type 也要回退
+        let empty = pj(
+            r#"{"metadata":{"pointType":{"type":""},"tokenLifecycle":{"tokenType":"popular"}}}"#,
+        );
+        assert_eq!(point_type_of_signal(&empty), "popular");
+        // 全缺 → unknown
+        assert_eq!(point_type_of_signal(&pj(r#"{"metadata":{}}"#)), "unknown");
+        assert_eq!(point_type_of_signal(&pj(r#"{}"#)), "unknown");
     }
 }

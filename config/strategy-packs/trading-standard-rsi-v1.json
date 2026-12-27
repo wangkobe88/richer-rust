@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒（c12a7c6 后 entryWeakZhuangShape 恒 0）却抢占单腿评估槽/误清在途确认窗的 weakZhuang* 死检测腿（卖 25→21 腿）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -391,82 +391,6 @@
           "maxWaitMs": 60000
         },
         "description": "【T440 下跌止损 F 拆分腿：低市值6~8.1】拆分自 T265/T265 续二/T277/T438 下跌止损 F 腿（基础：买入后有效下跌腿已持续 ≥5s ∧ 买入后新增跌幅 ≥15% ∧ anchorTickIsBuy == 0（mcap≥6））。原单腿条件 = 基础条件 AND ((boughtByPointType == 'market_maker_rhythm_pit' OR boughtByPointType == 'mm_early_organic_momentum' OR boughtByPointType == 'high_momentum_cool_turnover' OR boughtByPointType == 'market_maker_regular_pit' OR boughtByPointType == 'mm_early_confirm' OR boughtByPointType == 'mm_early_sellpoint_block' OR boughtByPointType == 'market_maker_late_pit' OR boughtByPointType == 'mm_early_sellpoint_famous' OR boughtByPointType == 'mm_early_sellpoint_peakcap' OR boughtByPointType == 'mm_early_sellpoint_effective_buy' OR boughtByPointType == 'mm_early_absorption_rebound' OR boughtByPointType == 'mm_early_sellpoint' OR boughtByPointType == 'mm_early_organic_absorption') AND profitPercent <= -25 OR 四档市值强度线 OR 低档不设线)；T440 按分支拆成 5 条独立卖腿，本腿 = 基础条件 ∧ marketCap ∈ [6, 8.1)（不设额外强度线）（写出为等价合取式，逐帧与原腿 union 等价）。逐腿继承原 F 腿 priority=1 / cards:'all' / cooldownSec=3 / 原 sellDebounce 配置（等价逐帧，零行为变化）。保持 anchorTickIsBuy == 0（不卖在买入 tick 上，T309）。"
-      },
-      {
-        "id": "weakZhuangTime60",
-        "name": "状态检测-持仓1分钟",
-        "action": "sell",
-        "priority": 2,
-        "condition": "realHoldDuration >= 60",
-        "sellKind": "detection",
-        "passGate": "weak_zhuang",
-        "cards": "all",
-        "maxExecutions": null,
-        "cooldownSec": 3600,
-        "bypassDebounce": false,
-        "sellDebounce": {
-          "debounceMs": 1500,
-          "minTicks": 3,
-          "maxWaitMs": 60000
-        },
-        "description": "T268 检测腿 ① + T29X 改检测腿（2026-11-30 用户裁定「增加 上涨50%/持仓1/3/5分钟 的卖出触发信号」；2026-12-03 用户裁定卖出信号二分类——condition 去掉 entryWeakZhuangShape 前缀、改 sellKind=detection + passGate=weak_zhuang；同日用户裁定「各只检测一次（或冷却 1 小时），每个代币一般最多四次主动检测」——cooldownSec 60 → 3600）：持仓满 60s → 触发「检测」评估（全清）。触发是触发、检测是检测：管辖=卖出通过门「弱庄币且未变热」（weak_zhuang，kind='pass'）——FA latch entryWeakZhuangShape==1 ∧ 触发时刻近 30s 成交 <0.19B（未热）→ 通过卖出；未检出/变热 → 拦截留痕持有。四个时间触发点（60/180/300/profit50）各只检测一次、被拦=冷却 1 小时不反复重试（留痕最多四次）。priority 2。null 语义：entryWeakZhuangShape null（未锁存/手工买/重启恢复）→ 通过门不过、留痕持有（fail-closed 宁不评估不误卖）。去抖=默认确认窗 1500ms·3tick·60s"
-      },
-      {
-        "id": "weakZhuangTime180",
-        "name": "状态检测-持仓3分钟",
-        "action": "sell",
-        "priority": 2,
-        "condition": "realHoldDuration >= 180",
-        "sellKind": "detection",
-        "passGate": "weak_zhuang",
-        "cards": "all",
-        "maxExecutions": null,
-        "cooldownSec": 3600,
-        "bypassDebounce": false,
-        "sellDebounce": {
-          "debounceMs": 1500,
-          "minTicks": 3,
-          "maxWaitMs": 60000
-        },
-        "description": "T268 检测腿 ② + T29X 改检测腿（2026-11-30 用户裁定「持仓3分钟」评估点）：判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）。3min 时点独立评估：1min 被 hold 的票在此重新看形态——形态又冷（通过门过）则放行卖出；仍热继续 hold。与 ① 腿并存时同 priority 数组序评估（① 在前）"
-      },
-      {
-        "id": "weakZhuangTime300",
-        "name": "状态检测-持仓5分钟",
-        "action": "sell",
-        "priority": 2,
-        "condition": "realHoldDuration >= 300",
-        "sellKind": "detection",
-        "passGate": "weak_zhuang",
-        "cards": "all",
-        "maxExecutions": null,
-        "cooldownSec": 3600,
-        "bypassDebounce": false,
-        "sellDebounce": {
-          "debounceMs": 1500,
-          "minTicks": 3,
-          "maxWaitMs": 60000
-        },
-        "description": "T268 检测腿 ③ + T29X 改检测腿（2026-11-30 用户裁定「持仓5分钟」评估点；「hold 只到某时点，之后交给常规卖腿」）：判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）。5min 是最后一个时间评估点——四个检测点（60/180/300/profit50）各只检测一次、冷却 1 小时不反复重试，此后仍热的票交给常规卖腿体系自然接管"
-      },
-      {
-        "id": "weakZhuangProfit50",
-        "name": "状态检测-上涨50%",
-        "action": "sell",
-        "priority": 2,
-        "condition": "profitPercent >= 50",
-        "sellKind": "detection",
-        "passGate": "weak_zhuang",
-        "cards": "all",
-        "maxExecutions": null,
-        "cooldownSec": 3600,
-        "bypassDebounce": false,
-        "sellDebounce": {
-          "debounceMs": 1500,
-          "minTicks": 3,
-          "maxWaitMs": 60000
-        },
-        "description": "T268 检测腿 ④ + T29X 改检测腿（2026-11-30 用户裁定「上涨50%」评估点）：浮盈达 +50% → 触发「检测」评估（全清）。判据/门控/冷却/去抖与持仓 1 分钟腿同款（详见 weakZhuangTime60）——浮盈 +50% 时若弱庄且未热（通过门过）→ 卖出落袋；弱庄变热（有人接力）→ hold 拿住（如 0x9cfb +697%）；非弱庄 → 留痕持有。profitPercent null（无锚）→ 恒 false fail-closed"
       },
       {
         "id": "downtrendStopAFloor",

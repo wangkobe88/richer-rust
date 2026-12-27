@@ -61,6 +61,9 @@ pub struct SellLegOpts {
     pub min_ticks: Option<JsNum>,
     pub max_wait_ms: Option<JsNum>,
     pub type_key: Option<String>,
+    /// 武装该确认窗的卖腿 id（引擎侧注入；非 JS 字段，不参与快照/序列化）。
+    /// 门拒清理确认窗时只清本腿武装的窗，不打断其它卖腿在途确认窗。
+    pub strategy_id: Option<String>,
 }
 
 impl SellLegOpts {
@@ -87,6 +90,7 @@ impl SellLegOpts {
             min_ticks: read_num("minTicks"),
             max_wait_ms: read_num("maxWaitMs"),
             type_key,
+            strategy_id: None,
         }
     }
 
@@ -101,7 +105,14 @@ impl SellLegOpts {
             min_ticks: min_ticks.map(JsNum::Number),
             max_wait_ms: max_wait_ms.map(JsNum::Number),
             type_key: type_key.map(|s| s.to_string()),
+            strategy_id: None,
         }
+    }
+
+    /// 绑定的卖腿 id（引擎/回测构造 opts 时调用）。
+    pub fn with_strategy_id(mut self, strategy_id: Option<&str>) -> Self {
+        self.strategy_id = strategy_id.map(|s| s.to_string());
+        self
     }
 }
 
@@ -175,6 +186,8 @@ struct ScEntry {
     max_wait_ms: JsNum,
     armed: bool,
     type_key: Option<String>,
+    /// 武装该窗的卖腿 id（非 JS 字段；只用于门拒时的同腿判定）。
+    strategy_id: Option<String>,
     debounce_timer: Option<TimerHandle>,
     max_timer: Option<TimerHandle>,
 }
@@ -395,7 +408,7 @@ impl SellConfirmDebouncer {
         }
     }
 
-    fn resolve_opts(&self, leg_opts: Option<&SellLegOpts>) -> (JsNum, JsNum, JsNum, Option<String>) {
+    fn resolve_opts(&self, leg_opts: Option<&SellLegOpts>) -> (JsNum, JsNum, JsNum, Option<String>, Option<String>) {
         let opt = leg_opts;
         let debounce_ms = opt
             .and_then(|o| o.debounce_ms.clone())
@@ -407,7 +420,8 @@ impl SellConfirmDebouncer {
             .and_then(|o| o.max_wait_ms.clone())
             .unwrap_or_else(|| self.max_wait_ms.clone());
         let type_key = opt.and_then(|o| o.type_key.clone());
-        (debounce_ms, min_ticks, max_wait_ms, type_key)
+        let strategy_id = opt.and_then(|o| o.strategy_id.clone());
+        (debounce_ms, min_ticks, max_wait_ms, type_key, strategy_id)
     }
 
     /// Virtual touch: starts on first truth (never resets), counts later ticks as
@@ -418,7 +432,7 @@ impl SellConfirmDebouncer {
         tick: Option<&Value>,
         leg_opts: Option<&SellLegOpts>,
     ) -> RicherResult<Vec<SellConfirmFireEvent>> {
-        let (debounce_ms, min_ticks, max_wait_ms, type_key) = self.resolve_opts(leg_opts);
+        let (debounce_ms, min_ticks, max_wait_ms, type_key, strategy_id) = self.resolve_opts(leg_opts);
         if debounce_ms.to_number() <= 0.0 {
             self.stats.fired += 1;
             let fire_ts = if self.mode == DebounceMode::Virtual {
@@ -480,6 +494,7 @@ impl SellConfirmDebouncer {
             max_wait_ms,
             armed,
             type_key,
+            strategy_id,
             debounce_timer: None,
             max_timer: None,
         };
@@ -498,7 +513,7 @@ impl SellConfirmDebouncer {
         leg_opts: Option<&SellLegOpts>,
         now_ms: TimeMs,
     ) -> Vec<SellConfirmFireEvent> {
-        let (debounce_ms, min_ticks, max_wait_ms, type_key) = self.resolve_opts(leg_opts);
+        let (debounce_ms, min_ticks, max_wait_ms, type_key, strategy_id) = self.resolve_opts(leg_opts);
         if debounce_ms.to_number() <= 0.0 {
             self.stats.fired += 1;
             return vec![SellConfirmFireEvent {
@@ -555,6 +570,7 @@ impl SellConfirmDebouncer {
             max_wait_ms: max_wait_ms.clone(),
             armed,
             type_key,
+            strategy_id,
             debounce_timer: None,
             max_timer: None,
         };
@@ -784,6 +800,39 @@ impl SellConfirmDebouncer {
             if let Some(removed) = self.pending.remove(token) {
                 self.archive_entry(removed);
             }
+        }
+    }
+
+    /// 当前在途确认窗绑定的卖腿 id（无窗 / 未绑定 → None）。
+    pub fn pending_strategy_id(&self, token: &str) -> Option<&str> {
+        self.pending
+            .get(token)
+            .and_then(|e| e.strategy_id.as_deref())
+    }
+
+    /// 仅当在途确认窗由 `strategy_id` 武装时清除（门拒分支用：异腿被拒不得
+    /// 打断其它卖腿已累积的确认进度）。返回是否清除。
+    pub fn clear_if_strategy(&mut self, token: &str, strategy_id: &str) -> bool {
+        if self.pending_strategy_id(token) == Some(strategy_id) {
+            self.clear(token);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 同 `clear_if_strategy`，但清除时同步撤销注入的定时器。
+    pub fn clear_if_strategy_with_scheduler(
+        &mut self,
+        scheduler: &mut dyn TimerScheduler,
+        token: &str,
+        strategy_id: &str,
+    ) -> bool {
+        if self.pending_strategy_id(token) == Some(strategy_id) {
+            self.clear_with_scheduler(scheduler, token);
+            true
+        } else {
+            false
         }
     }
 
@@ -1675,5 +1724,33 @@ mod tests {
         assert_eq!(info_v["typeKey"], json!("7"));
         // Arithmetic/comparison coerce ("100" -> 100ms)
         assert_eq!(f[0].fire_ts, JsNum::Number(1100.0));
+    }
+
+    #[test]
+    fn clear_if_strategy_only_clears_same_leg_window() {
+        let opts_a = SellLegOpts::from_f64s(Some(2500.0), Some(3.0), Some(60000.0), None)
+            .with_strategy_id(Some("downtrendStopA"));
+        let opts_b = SellLegOpts::from_f64s(Some(1500.0), Some(3.0), Some(60000.0), None)
+            .with_strategy_id(Some("weakZhuangTime60"));
+        let mut d = SellConfirmDebouncer::new(None, 0.0, 120000.0, DebounceMode::Virtual);
+        let t1 = tick(1000.0);
+        let t2 = tick(1500.0);
+        d.touch_virtual("T", Some(&t1), Some(&opts_a)).unwrap();
+        d.touch_virtual("T", Some(&t2), Some(&opts_a)).unwrap();
+        assert_eq!(d.pending_strategy_id("T"), Some("downtrendStopA"));
+        // 异腿门拒：不清同 token 上其它卖腿在途确认窗
+        assert!(!d.clear_if_strategy("T", "weakZhuangTime60"));
+        assert_eq!(d.size(), 1);
+        assert_eq!(d.pending_strategy_id("T"), Some("downtrendStopA"));
+        // 同腿门拒：清（原行为）
+        assert!(d.clear_if_strategy("T", "downtrendStopA"));
+        assert_eq!(d.size(), 0);
+        // 无在途窗：false 不 panic
+        assert!(!d.clear_if_strategy("T", "downtrendStopA"));
+        // 未绑定 strategy_id 的窗（旧调用方）：clear_if_strategy 不误清
+        let mut d2 = SellConfirmDebouncer::new(None, 0.0, 120000.0, DebounceMode::Virtual);
+        d2.touch_virtual("T", Some(&t1), Some(&opts_b)).unwrap();
+        assert_eq!(d2.pending_strategy_id("T"), Some("weakZhuangTime60"));
+        assert!(!d2.clear_if_strategy("T", "downtrendStopA"));
     }
 }

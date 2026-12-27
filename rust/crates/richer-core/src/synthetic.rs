@@ -22,16 +22,20 @@ pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
 pub const TRADABLE_TOTAL_SEC_KEY: &str = "tradableTotalSec";
 /// 当前连续处于非可交易类别集合（跌出可交易类型）的时长（秒，as-of）。
 pub const OUT_OF_TRADABLE_SEC_KEY: &str = "outOfTradableSec";
+/// 当块主动买盘占比（%）= `100 - curBlockSellSharePct`（[0,100]；卖占比缺失 → None）。
+pub const CUR_BLK_BUY_SHARE_PCT_KEY: &str = "curBlkBuySharePct";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 3] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 4] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     OUT_OF_TRADABLE_SEC_KEY,
+    CUR_BLK_BUY_SHARE_PCT_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
 pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTotalBnb"];
+pub const CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS: [&str; 1] = ["curBlockSellSharePct"];
 
 pub fn is_synthetic_derived_key(key: &str) -> bool {
     SYNTHETIC_DERIVED_FACTOR_KEYS.contains(&key)
@@ -46,8 +50,19 @@ pub fn is_synthetic_factor_key(key: &str) -> bool {
 pub fn synthetic_dependency_keys(key: &str) -> &'static [&'static str] {
     if key == TAIL_BUY_SHARE4S_KEY {
         &TAIL_BUY_SHARE4S_DEPENDENCY_KEYS
+    } else if key == CUR_BLK_BUY_SHARE_PCT_KEY {
+        &CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS
     } else {
         &[]
+    }
+}
+
+/// `curBlkBuySharePct = 100 - curBlockSellSharePct`（当块主动买盘占比 %）。
+/// 卖占比缺失/非有限/越界 → None（null fail-closed，条件用 IS NULL 臂放行）。
+pub fn cur_blk_buy_share_pct(sell_share_pct: Option<f64>) -> Option<f64> {
+    match sell_share_pct {
+        Some(s) if s.is_finite() && (0.0..=100.0).contains(&s) => Some(100.0 - s),
+        _ => None,
     }
 }
 
@@ -95,5 +110,20 @@ mod tests {
             &["tailBuyBnb4s", "actTotalBnb"]
         );
         assert!(synthetic_dependency_keys("rsiLife").is_empty());
+        assert!(is_synthetic_derived_key(CUR_BLK_BUY_SHARE_PCT_KEY));
+        assert_eq!(
+            synthetic_dependency_keys(CUR_BLK_BUY_SHARE_PCT_KEY),
+            &["curBlockSellSharePct"]
+        );
+    }
+
+    #[test]
+    fn derive_cur_blk_buy_share() {
+        assert_eq!(cur_blk_buy_share_pct(Some(0.0)), Some(100.0));
+        assert_eq!(cur_blk_buy_share_pct(Some(45.0)), Some(55.0));
+        assert_eq!(cur_blk_buy_share_pct(Some(100.0)), Some(0.0));
+        assert_eq!(cur_blk_buy_share_pct(None), None);
+        assert_eq!(cur_blk_buy_share_pct(Some(f64::NAN)), None);
+        assert_eq!(cur_blk_buy_share_pct(Some(120.0)), None);
     }
 }

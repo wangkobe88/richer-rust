@@ -87,13 +87,21 @@ pub fn with_rsi_factors(
     snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
 ) -> FactorResults {
     let tail_share = derived_tail_buy_share_from_fr(&fr);
-    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(15);
+    let cur_blk_buy_share = richer_core::synthetic::cur_blk_buy_share_pct(factor_results_number(
+        &fr,
+        "curBlockSellSharePct",
+    ));
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(18);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
     }
     pairs.push((
         richer_core::synthetic::TAIL_BUY_SHARE4S_KEY,
         tail_share,
+    ));
+    pairs.push((
+        richer_core::synthetic::CUR_BLK_BUY_SHARE_PCT_KEY,
+        cur_blk_buy_share,
     ));
     fr.with_extra_numbers(pairs)
 }
@@ -142,6 +150,17 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::TAIL_BUY_SHARE4S_KEY,
+        val,
+    );
+    let cur_blk_buy_share =
+        richer_core::synthetic::cur_blk_buy_share_pct(num(&entries, "curBlockSellSharePct"));
+    let val = match cur_blk_buy_share {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::CUR_BLK_BUY_SHARE_PCT_KEY,
         val,
     );
     JsVal::Object(std::sync::Arc::new(entries))

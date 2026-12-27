@@ -1517,7 +1517,15 @@ impl BacktestRuntime {
         let factors_js = factor_map_to_jsval(factors);
         let fsf = self.fsf_eval(token, &leg_js, factors, Some(&factors_js), now_ts, ctx, state);
         if matches!(fsf.prop("blocked"), JsVal::Bool(true)) {
-            ctx.sell_confirm_debouncer.clear(token_address);
+            // 门拒：只清本腿武装的确认窗，不打断其它卖腿在途确认进度。
+            match leg_js.prop("id") {
+                JsVal::String(sid) => {
+                    ctx.sell_confirm_debouncer.clear_if_strategy(token_address, &sid);
+                }
+                _ => {
+                    ctx.sell_confirm_debouncer.clear(token_address);
+                }
+            }
             self.start_sell_leg_cooldown(token, &leg_js, now_ts, ctx, state);
             let rule = match fsf.prop("rule") {
                 JsVal::String(s) => s,
@@ -1559,12 +1567,17 @@ impl BacktestRuntime {
             Some(p) => p,
             None => return TradeOutcome::fail("卖出确认去抖中"),
         };
+        let strat_id_str = match leg_js.prop("id") {
+            JsVal::String(s) => Some(s),
+            _ => None,
+        };
         let opts = SellLegOpts::from_f64s(
             Some(params.debounce_ms),
             Some(params.min_ticks),
             Some(params.max_wait_ms),
             None,
-        );
+        )
+        .with_strategy_id(strat_id_str.as_deref());
         let tick_val = tick.map(|t| t.to_json());
         if let Ok(events) = ctx
             .sell_confirm_debouncer
