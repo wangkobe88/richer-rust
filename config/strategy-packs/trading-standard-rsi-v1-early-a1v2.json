@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-early-a1v2",
-  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。 2026-12-27 EM-A1v2 臂（agy QA 修正）：v37 + P43/44 早期首波回踩（curBlkRecoveryRatio OR 卖占比<=15）。",
+  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。 2026-12-27 EM-A1v2 臂（agy QA 修正）：v37 + P43/44 早期首波回踩（curBlkRecoveryRatio OR 卖占比<=15）。 ｜ preFilter 修正：早期腿不再使用 tokenAgeSec/age 子句（会激活 FA preFilter 并按 [10,45s] 过滤全部基线腿，第一轮 early-a1 因此只剩 21 票），改用 tradableAgeSec<=45 承接早期窗口。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -248,7 +248,7 @@
       {
         "action": "buy",
         "priority": 43,
-        "condition": "tokenType == \"market_maker_early\" AND tradableAgeSec >= 4 AND tokenAgeSec >= 10 AND tokenAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28 AND currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130 AND marketCap >= 5.5 AND marketCap <= 12.5 AND athVsLaunchPct >= 45 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30 AND max10sDropPct < 45 AND rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0 AND (curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15) AND tailBuyBnb4s >= 0.03 AND lifetimeBuyVolumeBnb >= 2.5 AND uniqueTraderCount >= 14 AND holdersExDust >= 10 AND maxBlockBuyCircPct <= 62.8",
+        "condition": "tokenType == \"market_maker_early\" AND tradableAgeSec >= 4 AND tradableAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28 AND currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130 AND marketCap >= 5.5 AND marketCap <= 12.5 AND athVsLaunchPct >= 45 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30 AND max10sDropPct < 45 AND rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0 AND (curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15) AND tailBuyBnb4s >= 0.03 AND lifetimeBuyVolumeBnb >= 2.5 AND uniqueTraderCount >= 14 AND holdersExDust >= 10 AND maxBlockBuyCircPct <= 62.8",
         "maxExecutions": 1,
         "signalGate": {
           "maxTriggers": 2,
@@ -260,7 +260,7 @@
       {
         "action": "buy",
         "priority": 44,
-        "condition": "tokenType == \"popular\" AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND tradableAgeSec >= 5 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND tokenAgeSec >= 10 AND tokenAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28 AND currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130 AND marketCap >= 5.5 AND marketCap <= 12.5 AND athVsLaunchPct >= 45 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30 AND max10sDropPct < 45 AND rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0 AND (curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15) AND tailBuyBnb4s >= 0.03 AND lifetimeBuyVolumeBnb >= 2.5 AND uniqueTraderCount >= 14 AND holdersExDust >= 10 AND maxBlockBuyCircPct <= 62.8",
+        "condition": "tokenType == \"popular\" AND (famousLifetimeBuyN >= 1 OR smartLifetimeBuyN >= 1) AND tradableAgeSec >= 5 AND firstBlockBuySupplyPct < 25 AND launchBundleClusterSharePct <= 40 AND tradableAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28 AND currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130 AND marketCap >= 5.5 AND marketCap <= 12.5 AND athVsLaunchPct >= 45 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30 AND max10sDropPct < 45 AND rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0 AND (curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15) AND tailBuyBnb4s >= 0.03 AND lifetimeBuyVolumeBnb >= 2.5 AND uniqueTraderCount >= 14 AND holdersExDust >= 10 AND maxBlockBuyCircPct <= 62.8",
         "maxExecutions": 1,
         "signalGate": {
           "maxTriggers": 2,
