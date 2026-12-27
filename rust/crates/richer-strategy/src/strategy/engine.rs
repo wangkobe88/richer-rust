@@ -533,6 +533,14 @@ impl StrategyEngine {
                 None
             }
         };
+        let reentry_cooldown_sec = {
+            let n = prop("reentryCooldownSec")?.js_to_number();
+            if n.is_finite() && n > 0.0 {
+                Some(n)
+            } else {
+                None
+            }
+        };
         let stalled_scan_after_sec = {
             let n = prop("stalledScanAfterSec")?.js_to_number();
             if n.is_finite() && n > 0.0 {
@@ -587,6 +595,7 @@ impl StrategyEngine {
             cumulative_loss_lock_pct,
             cards,
             cooldown_sec,
+            reentry_cooldown_sec,
             stalled_scan_after_sec,
             sell_kind,
             pass_gate,

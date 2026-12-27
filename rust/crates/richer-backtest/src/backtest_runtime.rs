@@ -851,6 +851,11 @@ impl BacktestRuntime {
         {
             return;
         }
+        if let Some(until) = state.reentry_cooldowns.get(token_address) {
+            if now_ts < *until {
+                return;
+            }
+        }
         if let Some(lock) = self.init.cum_loss_lock_pct {
             let total = state.cum_loss_totals.get(token_address).copied().unwrap_or(0.0);
             if total <= lock {
@@ -1939,6 +1944,16 @@ impl BacktestRuntime {
                     &format!("卖出后锁定代币禁止买入 | {}", addr),
                 );
             }
+            let reentry_cd_sec = strategy.and_then(|s| s.reentry_cooldown_sec);
+            if let Some(sec) = reentry_cd_sec {
+                state.reentry_cooldowns.insert(addr.clone(), now_ts + sec * 1000.0);
+                ctx.logger.log(
+                    LogLevel::Info,
+                    Some(&self.init.experiment_id),
+                    "reentryCooldown",
+                    &format!("卖出后冷却禁止再买 {:.0}s | {}", sec, addr),
+                );
+            }
             sync_token_cards(
                 state,
                 &addr,
@@ -2269,6 +2284,11 @@ impl LoopRuntime for BacktestRuntime {
                 || state.token_locks.contains(token_address)
             {
                 return;
+            }
+            if let Some(until) = state.reentry_cooldowns.get(token_address) {
+                if fire_ts < *until {
+                    return;
+                }
             }
             if let Some(lock) = self.init.cum_loss_lock_pct {
                 let total = state.cum_loss_totals.get(token_address).copied().unwrap_or(0.0);

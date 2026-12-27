@@ -676,6 +676,8 @@ pub struct ReplayState {
     pub selling_tokens: IndexSet<String>,
     pub token_blacklist: IndexSet<String>,
     pub token_locks: IndexSet<String>,
+    /// 卖腿 `reentryCooldownSec`：卖出成功后该 token 禁止再买至该时刻（ms）。
+    pub reentry_cooldowns: HashMap<String, f64>,
     pub cum_loss_totals: HashMap<String, f64>,
     pub token_cards: HashMap<String, f64>,
     pub graduation_sold_tokens: IndexSet<String>,
@@ -702,6 +704,7 @@ impl ReplayState {
             selling_tokens: IndexSet::new(),
             token_blacklist: IndexSet::new(),
             token_locks: IndexSet::new(),
+            reentry_cooldowns: HashMap::new(),
             cum_loss_totals: HashMap::new(),
             token_cards: HashMap::new(),
             graduation_sold_tokens: IndexSet::new(),

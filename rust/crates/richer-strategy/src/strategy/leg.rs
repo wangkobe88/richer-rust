@@ -41,6 +41,8 @@ pub struct Strategy {
     pub cumulative_loss_lock_pct: JsVal,
     pub cards: Cards,
     pub cooldown_sec: Option<f64>,
+    /// 卖出成功后按 token 记录「禁止再买」冷却窗（秒）；None=不生效。
+    pub reentry_cooldown_sec: Option<f64>,
     pub stalled_scan_after_sec: Option<f64>,
     pub sell_kind: SellKind,
     pub pass_gate: Option<String>,
@@ -138,6 +140,13 @@ impl Strategy {
             },
         );
         map.insert(
+            "reentryCooldownSec".into(),
+            match self.reentry_cooldown_sec {
+                Some(n) => number_to_fixture_json(n),
+                None => serde_json::Value::Null,
+            },
+        );
+        map.insert(
             "stalledScanAfterSec".into(),
             match self.stalled_scan_after_sec {
                 Some(n) => number_to_fixture_json(n),
@@ -206,7 +215,7 @@ pub fn strategies_to_fixture_json(strategies: &[Strategy]) -> serde_json::Value 
 }
 
 /// Marker for the emitted key count (test / audit helper).
-pub const STRATEGY_KEY_COUNT: usize = 27;
+pub const STRATEGY_KEY_COUNT: usize = 28;
 
 /// `Strategy` keys in exact JS object literal order.
 pub const STRATEGY_KEYS: &[&str] = &[
@@ -234,6 +243,7 @@ pub const STRATEGY_KEYS: &[&str] = &[
     "cumulativeLossLockPct",
     "cards",
     "cooldownSec",
+    "reentryCooldownSec",
     "stalledScanAfterSec",
     "sellKind",
     "passGate",

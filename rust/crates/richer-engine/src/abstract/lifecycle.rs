@@ -583,6 +583,8 @@ pub struct AbstractEngine {
     pub buying_tokens: IndexSet<String>,
     pub selling_tokens: IndexSet<String>,
     pub token_locks: IndexSet<String>,
+    /// 卖腿 `reentryCooldownSec`：卖出成功后该 token 禁止再买至该时刻（ms）。
+    pub reentry_cooldowns: IndexMap<String, f64>,
     pub cum_loss_totals: IndexMap<String, f64>,
     pub manual_buy_locks: IndexSet<String>,
     pub manual_sell_locks: IndexSet<String>,
@@ -721,6 +723,7 @@ impl AbstractEngine {
             buying_tokens: IndexSet::new(),
             selling_tokens: IndexSet::new(),
             token_locks: IndexSet::new(),
+            reentry_cooldowns: IndexMap::new(),
             cum_loss_totals: IndexMap::new(),
             manual_buy_locks: IndexSet::new(),
             manual_sell_locks: IndexSet::new(),

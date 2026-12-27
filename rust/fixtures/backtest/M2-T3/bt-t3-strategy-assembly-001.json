@@ -65,6 +65,7 @@
       "sellPercentage",
       "cards",
       "cooldownSec",
+      "reentryCooldownSec",
       "sellKind",
       "passGate",
       "groups",

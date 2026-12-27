@@ -876,6 +876,10 @@ pub fn assemble_sell_legs(strategies_config: &JsVal) -> Vec<JsVal> {
             ("cards".to_string(), s.prop("cards")),
             ("cooldownSec".to_string(), s.prop("cooldownSec")),
             (
+                "reentryCooldownSec".to_string(),
+                or_default(s.prop("reentryCooldownSec"), JsVal::Null),
+            ),
+            (
                 "sellKind".to_string(),
                 or_default(s.prop("sellKind"), JsVal::Null),
             ),
@@ -900,7 +904,7 @@ pub fn assemble_sell_legs(strategies_config: &JsVal) -> Vec<JsVal> {
 /// cheatCheckCondition,signalGate,narrativeCallCondition,
 /// narrativeTriggerCondition,bypassDebounce,lockTokenAfterSell,
 /// cumulativeLossLockPct,sellDebounce,sellPercentage,cards,cooldownSec,
-/// sellKind,passGate,groups,cycle,enabled. Not transmitted:
+/// reentryCooldownSec,sellKind,passGate,groups,cycle,enabled. Not transmitted:
 /// pointType/stalledScanAfterSec/factorSellFilter/narrativePrefetchCondition.
 pub fn assemble_backtest_strategy_array(strategies_config: &JsVal) -> Vec<JsVal> {
     let mut out = Vec::new();
@@ -995,6 +999,13 @@ pub fn assemble_backtest_strategy_array(strategies_config: &JsVal) -> Vec<JsVal>
                 ("sellPercentage".to_string(), s.prop("sellPercentage")),
                 ("cards".to_string(), s.prop("cards")),
                 ("cooldownSec".to_string(), s.prop("cooldownSec")),
+                (
+                    "reentryCooldownSec".to_string(),
+                    match s.prop("reentryCooldownSec") {
+                        JsVal::Number(_) => s.prop("reentryCooldownSec"),
+                        _ => JsVal::Null,
+                    },
+                ),
                 (
                     "sellKind".to_string(),
                     or_default(s.prop("sellKind"), JsVal::Null),

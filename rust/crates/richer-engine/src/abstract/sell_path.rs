@@ -647,6 +647,17 @@ impl AbstractEngine {
                 let m = format!("[stopLossLock] {} 卖后锁定禁止再买", token.token);
                 self.log_info("SellEval", &m);
             }
+            if let JsVal::Number(sec) = strategy.prop("reentryCooldownSec") {
+                if sec.is_finite() && sec > 0.0 {
+                    let until = signal.timestamp_ms + sec * 1000.0;
+                    self.reentry_cooldowns.insert(token.token.clone(), until);
+                    let m = format!(
+                        "[reentryCooldown] {} 卖后禁止再买 {:.0}s",
+                        token.token, sec
+                    );
+                    self.log_info("SellEval", &m);
+                }
+            }
             return TradeOutcome::ok();
         }
         TradeOutcome::fail(
@@ -887,7 +898,7 @@ impl AbstractEngine {
             .map(|st| st.token_type.clone());
         let out_of_tradable_sec = self
             .token_lifecycle_tracker
-            .out_of_tradable_ms(token_address, now_ms.round() as i64)
+            .out_of_tradable_ms(token_address, richer_core::js::js_math_round(now_ms) as i64)
             .map(|ms| ms as f64 / 1000.0);
         let factors = crate::factor_adapter::inject_synthetic_into_jsval(
             &base,

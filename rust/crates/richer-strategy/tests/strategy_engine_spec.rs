@@ -931,6 +931,25 @@ fn load_strategies_output_shape_and_defaults() {
         let s = load_ok(set(leg_base(), "stalledScanAfterSec", v), None);
         assert_eq!(s.stalled_scan_after_sec, exp);
     }
+    // reentryCooldownSec：卖出成功后按 token 禁止再买 N 秒（>0 有限数生效；其余 None）
+    for (v, exp) in [
+        (JsVal::Number(60.0), Some(60.0)),
+        (JsVal::Number(0.0), None),
+        (JsVal::Number(-5.0), None),
+        (JsVal::str("60"), Some(60.0)),
+        (JsVal::str("0"), None),
+        (JsVal::str(""), None),
+        (JsVal::str("x"), None),
+        (JsVal::Null, None),
+    ] {
+        let s = load_ok(set(sell_base(), "reentryCooldownSec", v), None);
+        assert_eq!(s.reentry_cooldown_sec, exp);
+        let json = s.to_fixture_json();
+        match exp {
+            Some(n) => assert_eq!(json["reentryCooldownSec"].as_f64(), Some(n)),
+            None => assert_eq!(json["reentryCooldownSec"], serde_json::Value::Null),
+        }
+    }
     // Q5: non-string truthy condition fields accepted and preserved; non-string cheat only-buy still enforced
     let s = load_ok(set(leg_base(), "narrativeCallCondition", JsVal::Number(5.0)), None);
     assert_eq!(s.narrative_call_condition, JsVal::Number(5.0));

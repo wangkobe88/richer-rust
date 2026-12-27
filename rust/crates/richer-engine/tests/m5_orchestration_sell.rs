@@ -4,6 +4,7 @@
 mod m5_orchestration_support;
 
 use m5_orchestration_support::*;
+use richer_engine::r#abstract::buy_path::ResumeOpts;
 use richer_engine::r#abstract::lifecycle::EngineMode;
 use richer_fa::types::{FirstBlockExit, PostFillBuyStats, SlamHit};
 use serde_json::{json, Value};
@@ -137,6 +138,66 @@ fn bypass_sell_emits_trade_and_side_effects() {
     assert_eq!(meta["strategyName"], "卖出策略 P0");
     assert!(w.logger.contains("触发卖出策略: 卖出策略 P0"));
     assert!(!w.engine.graduation_sold_tokens.contains("0xaaa"));
+}
+
+#[test]
+fn reentry_cooldown_blocks_buy_after_stop_loss_sell() {
+    let mut sell = default_sell_leg();
+    sell["id"] = json!("hardStopLoss15");
+    sell["condition"] = json!("profitPercent <= -15");
+    sell["reentryCooldownSec"] = json!(60);
+    let mut w = start_world(
+        pure_pack(
+            json!([{"condition": "tokenAgeSec >= 3"}]),
+            json!([sell]),
+        ),
+        json!({"tradeAmount": 0.1, "fourmemeWs": {"buySignalCooldownMs": 0}}),
+    );
+    w.clock.set(1_700_000_000_000.0);
+    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
+    if let Some(t) = w.engine.token_pool.get_token_mut("0xaaa", Some("bsc")) {
+        t.buy_time = Some(w.clock.now() - 1000.0);
+    }
+    let f = jf(base_factors(-20.0, 1.6));
+    let out = w.engine.evaluate_sell_path("0xaaa", &f, None);
+    assert!(out.success, "{out:?}");
+    assert_eq!(
+        w.engine.reentry_cooldowns.get("0xaaa").copied(),
+        Some(w.clock.now() + 60_000.0)
+    );
+    assert!(w.logger.contains("[reentryCooldown]"));
+    // 冷却期内：新买点与直进评估都被拒
+    let bf = jf(json!({
+        "tokenAgeSec": 10.0,
+        "currentPrice": 2.0,
+        "currentPriceBnb": 0.004,
+        "profitPercent": 0.0
+    }));
+    let rej = w.engine.evaluate_buy_path("0xaaa", &bf, None, ResumeOpts::new());
+    assert_eq!(rej.reason.as_deref(), Some("卖出后冷却期内禁止买入"));
+    w.clock.advance(59_999.0);
+    let rej2 = w.engine.evaluate_buy_path("0xaaa", &bf, None, ResumeOpts::new());
+    assert_eq!(rej2.reason.as_deref(), Some("卖出后冷却期内禁止买入"));
+    // 冷却到期后不再被冷却拦（进入正常策略评估）
+    w.clock.advance(2.0);
+    let after = w.engine.evaluate_buy_path("0xaaa", &bf, None, ResumeOpts::new());
+    assert_ne!(after.reason.as_deref(), Some("卖出后冷却期内禁止买入"));
+    // 没有配 reentryCooldownSec 的卖腿不写冷却
+    assert!(w.engine.reentry_cooldowns.len() == 1);
+}
+
+#[test]
+fn sell_without_reentry_cooldown_leaves_map_empty() {
+    let mut w = simple_started();
+    w.clock.set(1_700_000_000_000.0);
+    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
+    if let Some(t) = w.engine.token_pool.get_token_mut("0xaaa", Some("bsc")) {
+        t.buy_time = Some(w.clock.now() - 1000.0);
+    }
+    let f = jf(base_factors(30.0, 2.6));
+    let out = w.engine.evaluate_sell_path("0xaaa", &f, None);
+    assert!(out.success, "{out:?}");
+    assert!(w.engine.reentry_cooldowns.is_empty());
 }
 
 #[test]

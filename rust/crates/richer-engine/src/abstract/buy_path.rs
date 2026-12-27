@@ -518,6 +518,11 @@ impl AbstractEngine {
         if self.token_locks.contains(token_address) {
             return TradeOutcome::fail("token 已锁定禁止买入");
         }
+        if let Some(until) = self.reentry_cooldowns.get(token_address) {
+            if now < *until {
+                return TradeOutcome::fail("卖出后冷却期内禁止买入");
+            }
+        }
         if let Some(lock) = self.cumulative_loss_lock_pct {
             let cum = self.cum_loss_totals.get(token_address).copied().unwrap_or(0.0);
             if cum <= lock {
@@ -541,6 +546,11 @@ impl AbstractEngine {
     ) -> TradeOutcome {
         if self.buying_tokens.contains(token_address) {
             return TradeOutcome::fail("买入评估中");
+        }
+        if let Some(until) = self.reentry_cooldowns.get(token_address) {
+            if self.now_ms() < *until {
+                return TradeOutcome::fail("卖出后冷却期内禁止买入");
+            }
         }
         self.buying_tokens.insert(token_address.to_string());
         let outcome = self.evaluate_buy_path_inner(token_address, factors, tick, &opts);
