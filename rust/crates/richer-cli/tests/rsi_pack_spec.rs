@@ -1,6 +1,6 @@
 //! trading-standard-rsi-v1 策略包结构校验（零 DB / 零网络）：
 //! 五类别 × 上升腿/下跌腿双买臂（10 买腿）；上升腿 fallLegSec<=0/NULL cards=8；
-//! 下跌腿 fallLegSec>0 + smartCopyWalletCircPct<=0/NULL cards=3；
+//! 下跌腿 fallLegSec>0 cards=3（无 smartCopy 过滤）；
 //! 两条买臂均保留 uniqueTraderCount / tailBuy* / fallLegMaxDrop3sPct / dipTriggerDropPct / max10sDropPct 过滤。
 
 use std::path::PathBuf;
@@ -61,9 +61,11 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             assert_eq!(cards, 8, "上升腿加量 cards=8");
         } else {
             assert!(
-                c.contains("fallLegSec > 0 AND (smartCopyWalletCircPct <= 0 OR smartCopyWalletCircPct IS NULL)"),
-                "下跌腿 fallLegSec 守卫 + 质量过滤: {c}"
+                c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)") == false
+                    && c.contains("fallLegSec > 0"),
+                "下跌腿 fallLegSec 守卫: {c}"
             );
+            assert!(!c.contains("smartCopyWalletCircPct"), "下跌腿不挂 smartCopy 过滤: {c}");
             assert_eq!(cards, 3, "下跌腿缩量 cards=3");
         }
     }
