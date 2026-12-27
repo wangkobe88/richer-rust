@@ -7,8 +7,8 @@
       "id": "strong_market_maker",
       "label": "强势做市币",
       "family": "mm",
-      "enter": "tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND tradedBlkCount <= 20 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND sinceLaunchTrades <= 80",
-      "stay": "tradesPerSecSinceLaunch >= 1.0 AND blockGapLe1Pct16 >= 75 AND bundleBlockDensityPct >= 45 AND tradedBlkCount >= 5 AND tradedBlkCount <= 30 AND minMaxBlockSpan >= 5 AND bundle2WalletBnbSharePct >= 50 AND sinceLaunchTrades <= 120",
+      "enter": "actTotalBnb >= 3.75 AND tradesPerSecSinceLaunch >= 1.5 AND blockGapLe1Pct16 >= 85 AND bundleBlockDensityPct >= 55 AND firstBlockBuyAmountSharePct < 25 AND tradedBlkCount >= 7 AND tradedBlkCount <= 20 AND minMaxBlockSpan >= 7 AND bundle2WalletBnbSharePct >= 60 AND launchBundleClusterSharePct <= 40 AND sinceLaunchTrades <= 80",
+      "stay": "actTotalBnb >= 1.9 AND tradesPerSecSinceLaunch >= 1.0 AND blockGapLe1Pct16 >= 75 AND bundleBlockDensityPct >= 45 AND tradedBlkCount >= 5 AND tradedBlkCount <= 30 AND minMaxBlockSpan >= 5 AND bundle2WalletBnbSharePct >= 50 AND sinceLaunchTrades <= 120",
       "minDwellBlocks": 2
     },
     {
@@ -44,19 +44,11 @@
       "minDwellBlocks": 2
     },
     {
-      "id": "hot",
-      "label": "高热币",
-      "family": "heat",
-      "enter": "actTotalBnb >= 2.1 AND tradesPerSecSinceLaunch >= 1.5 AND chg30Pct >= 175",
-      "stay": "actTotalBnb >= 1.0 AND tradesPerSecSinceLaunch >= 0.8 AND chg30Pct >= 100",
-      "minDwellBlocks": 2
-    },
-    {
       "id": "popular",
       "label": "热门币",
       "family": "heat",
-      "enter": "actTotalBnb >= 0.8 AND actTradesPerSec >= 0.3 AND buyWallets >= 3",
-      "stay": "actTotalBnb >= 0.5 AND actTradesPerSec >= 0.2 AND buyWallets >= 2",
+      "enter": "actTotalBnb >= 0.8 AND actTradesPerSec >= 0.3 AND buyWallets >= 3 AND actTradesPerSec30s >= 0.3 AND actTotalBnb30s >= 2.4",
+      "stay": "actTotalBnb >= 0.5 AND actTradesPerSec >= 0.2 AND buyWallets >= 2 AND actTradesPerSec30s >= 0.2 AND actTotalBnb30s >= 1.5",
       "minDwellBlocks": 2
     },
     {

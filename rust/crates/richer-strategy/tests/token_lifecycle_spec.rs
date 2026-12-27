@@ -68,6 +68,22 @@ fn default_lifecycle_config_conditions_are_shape_only_and_stay_aligned() {
         }
         // stay 与 enter 同用盘面盘形指标：stay 至少覆盖 enter 的核心指标之一
         assert!(!stay.trim().is_empty(), "{id}.stay 为空");
+        // 强势做市币必须有单位时间成交额门槛（10s 窗 actTotalBnb；与旧强势做市币
+        // pointType 3.75 同线），不得只靠笔数/块间隔/捆绑占比（低额票会被误归强势）
+        if id == "strong_market_maker" {
+            assert!(enter.contains("actTotalBnb >="), "{id}.enter 缺单位时间成交额门槛");
+            assert!(stay.contains("actTotalBnb >="), "{id}.stay 缺单位时间成交额门槛");
+        }
+        // 热门币：10s 瞬时热度之外还必须有 30s 滚动窗口平均热度（笔速 + 交易量），
+        // 不用 sinceLaunch 全期均值（避免热度起得晚的票被早期冷清稀释）
+        if id == "popular" {
+            assert!(enter.contains("actTradesPerSec30s >="), "{id}.enter 缺 30s 平均笔速门槛");
+            assert!(stay.contains("actTradesPerSec30s >="), "{id}.stay 缺 30s 平均笔速门槛");
+            assert!(enter.contains("actTotalBnb30s >="), "{id}.enter 缺 30s 交易量门槛");
+            assert!(stay.contains("actTotalBnb30s >="), "{id}.stay 缺 30s 交易量门槛");
+            assert!(!enter.contains("tradesPerSecSinceLaunch"), "{id}.enter 不得用全期均值 sinceLaunch");
+            assert!(!stay.contains("tradesPerSecSinceLaunch"), "{id}.stay 不得用全期均值 sinceLaunch");
+        }
     }
 }
 
