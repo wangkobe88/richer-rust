@@ -14121,3 +14121,18 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **182 部署**：主树快进到 `2a5bf43`（含并行 `5fcaaf6`/`6ecf184`：tokenLifecycle 运行时改读 `config/token-lifecycle/default.json`、忽略内嵌 classes；release binary 21:09 重建完成）；`strategy deploy --pack-file config/strategy-packs/trading-standard-rsi-v1.json --commit` **v33 → v34**（库条目 id `f68d2da1-a226-484c-b2fc-875f5a3f6d73`；回读 `hardStopLoss.cumulativeLossLockPct = -22`）。
   - **虚拟实验切换**：旧 `dc1322c9-c6b7-49bb-9f19-c56022a7d7f2`（`virtual-rsi-v13-split-20261227`，v33；运行期间 0 成交 0 信号）SIGTERM 优雅停止（3s 退出；DB `stopped`、`stopped_at=2026-12-27T13:14:17Z`；留行不删）；新 **`2522ffe9-4c1f-4059-8e6a-72f6680b5f19`**（`virtual-rsi-v14-cl22-20261227`）= clone 自 dc1322c9（`--mode virtual --pack trading-standard-rsi-v1 --per-card-bnb 0.001`，config 与旧实验逐键一致仅 `name` 不同；strategyId=f68d2da1）→ 182 `./rust/target/release/richer-cli run-engine -e 2522ffe9-... --force` 启动（PID 2691081，日志 `logs/virtual-rsi-v14-cl22-20261227.log`），启动横幅 `策略包=trading-standard-rsi-v1 v34 | 买腿=20 卖腿=21 | 卡牌=true perCardBNB=0.001`，日志 WARN/ERROR=0，DB status=running。
   - **运行环境**：新虚拟跑在 T478 代码 + `5fcaaf6` lifecycle 单一真相（`6ecf184` default.json：强势做市 actTotalBnb≥3.75/1.9、删 hot、popular 30s 热度门槛）；并行会话同刻启动 `rsi-tldef-w*` 五窗基线（主包 v34 + 新 lifecycle 配置，`run-rsi-tldef-20261227.sh`）。
+
+
+- **2026-12-27 运行时 tokenLifecycle 改读 default.json 后五窗复跑（主包 v34 cl22 + default.json 8 类；新基线）**
+  - **背景**：`5fcaaf6` 起运行时类别定义单一真相源 = `config/token-lifecycle/default.json`（实验 `config.tokenLifecycle` 仅作开关，内嵌 classes 一律忽略）；`6ecf184` 落定 default.json（`strong_market_maker` 补 `actTotalBnb >= 3.75 / 1.9`、删 `hot`、`popular` 补 `actTradesPerSec30s / actTotalBnb30s` 30s 热度门槛）；`2a5bf43` 落定 `cumulativeLossLockPct=-22` 到主包 `hardStopLoss`（v33→v34）。`minTradableAgeSec` 未补入（当前 default.json 无该键 = 0；用户裁定如需保留应补到买入条件并单独 A/B）。
+  - **实验**（clone 自 `t478b-base-w*`，仅 name/description 差；`BACKTEST_TICK_CACHE_FROZEN=1`；182 HEAD `2a5bf43`，default.json md5 `c9b3ece1beb09aadf7e5568e14d0f71c`、8 类 + other；lifecycle classifier_version `TL-d40de53dddb2`，段类别仅 default 8 类 + `other`，无 `hot`/`zhuang_self_play`）：
+    - w0 `rsi-tldef-w0-20261227` `586e6e71`：103 票 / 75.73%（78 胜）/ +0.077792 / 成本 0.581 / ROI 13.39%
+    - w1 `rsi-tldef-w1-20261227` `a3e38e69`：60 / 75.00%（45）/ +0.039414 / 0.339 / 11.63%
+    - w2 `rsi-tldef-w2-20261227` `cb6cbd05`：53 / 73.58%（39）/ +0.018657 / 0.311 / 6.00%
+    - w3 `rsi-tldef-w3-20261227` `11b4a391`：70 / 70.00%（49）/ +0.038761 / 0.425 / 9.12%
+    - wp `rsi-tldef-wp-20261227` `cbf4d087`：54 / 66.67%（36）/ +0.005969 / 0.278 / 2.15%
+    **五窗合计 340 票 / 247 胜（72.65%）/ 净额 +0.180592 BNB / 成本 1.934 / ROI 9.34%**。
+  - **对比 T478b cl22 臂**（同主包语义 v33+cll-22，旧内嵌 10 类 + minTradableAgeSec=12；185 票 / 144 胜（77.84%）/ +0.155941 / 0.994 / ROI 15.69%）：票 +155（+84%）、胜 +103、胜率 **−5.19pt**、净额 **+0.024651 BNB（+15.8%）**、成本 **+0.940（+94.6%）**、ROI **−6.35pt**；逐窗净额差 +0.015303 / +0.004679 / +0.005840 / +0.005596 / −0.006767（4/5 升），逐窗 ROI 全降（13.39/11.63/6.00/9.12/2.15 vs 20.09/17.20/9.03/13.88/12.74）。
+  - **归因**：生命周期由内嵌 10 类（`hot`/`zhuang_self_play` 沉底、`popular` 要求 `famousLifetimeBuyN >= 1`、minTradableAgeSec=12）切到 default 8 类（无 `hot`/`zhuang_self_play`、`popular` 无 famous 门槛但加 30s 热度、`strong` 加 `actTotalBnb`、无 12s 门槛）→ 可买票/成交大幅增加（票 +84%）；绝对净额略升，但成本接近翻倍、胜率与 ROI 明显下降。
+  - **完整性**：5/5 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v34 | 买20/卖21 腿`。
+  - **状态**：新运行时（v34 + default.json 8 类）五窗基线；`minTradableAgeSec=12` 若需保留按用户裁定改由买入条件表达并 A/B。
