@@ -14136,3 +14136,17 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **归因**：生命周期由内嵌 10 类（`hot`/`zhuang_self_play` 沉底、`popular` 要求 `famousLifetimeBuyN >= 1`、minTradableAgeSec=12）切到 default 8 类（无 `hot`/`zhuang_self_play`、`popular` 无 famous 门槛但加 30s 热度、`strong` 加 `actTotalBnb`、无 12s 门槛）→ 可买票/成交大幅增加（票 +84%）；绝对净额略升，但成本接近翻倍、胜率与 ROI 明显下降。
   - **完整性**：5/5 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v34 | 买20/卖21 腿`。
   - **状态**：新运行时（v34 + default.json 8 类）五窗基线；`minTradableAgeSec=12` 若需保留按用户裁定改由买入条件表达并 A/B。
+
+
+- **2026-12-27 主包 v35：热门币买腿加 `famousLifetimeBuyN >= 1`（直接落定）+ 12s 可交易进入门槛 A/B（`tradableTotalSec >= 12`，落买入腿）**
+  - **改动（`e78431f`）**：
+    - 主包 `trading-standard-rsi-v1` v34→**v35**（DB 已部署，id `f68d2da1`）：4 条 popular 买腿 condition 追加 `famousLifetimeBuyN >= 1`（用户裁定直接落、无需 A/B；`rsi_pack_spec` 锁定；非 popular 买腿不带该约束）。
+    - 回测：`do_evaluate_buy_path` / triggerOnly 重建 / cheap 预筛（含 old_fr）向 `FactorResults` 注入合成键 `tradableTotalSec`（生命周期累计可交易类别时长，as-of；与实时/信号 metadata 同源），使买腿条件可引用。
+    - A/B 臂包 `trading-standard-rsi-v1-ttl12`（id `aad02acc`，v1）：主包 v35 + 全部 20 买腿追加 `tradableTotalSec >= 12`（12s 门槛落买入腿，不进 tokenType 识别；null fail-closed）。
+  - **A/B 实验**（clone 自 `t478b-base-w*`；`BACKTEST_TICK_CACHE_FROZEN=1` 两臂并发；182 HEAD `e78431f`，default.json md5 `c9b3ece1beb09aadf7e5568e14d0f71c` 8 类）：
+    - **ctl（v35，无 12s 门槛）**：w0 `c0ac4646` 93 票 / 75.27%（70 胜）/ +0.072994 / 成本 0.533 / ROI 13.69%；w1 `cceeb6b7` 53 / 77.36%（41）/ +0.044412 / 0.303 / 14.66%；w2 `59dea953` 46 / 73.91%（34）/ +0.019948 / 0.277 / 7.20%；w3 `8b08d75d` 59 / 72.88%（43）/ +0.038610 / 0.380 / 10.16%；wp `c06a841d` 45 / 66.67%（30）/ +0.006818 / 0.221 / 3.09%。**五窗合计 296 票 / 218 胜（73.65%）/ 净额 +0.182782 BNB / 成本 1.714 / ROI 10.66%**。
+    - **ttl12（v35 + `tradableTotalSec >= 12`）**：w0 `54eb7b35` 92 票 / 75.00%（69 胜）/ +0.072434 / 0.525 / 13.80%；w1 `429d25a7`、w2 `4c4f87f8`、w3 `61da454c`、wp `16bb8fc1` 四窗与 ctl 逐位一致。**五窗合计 295 票 / 217 胜（73.56%）/ +0.182222 BNB / 成本 1.706 / ROI 10.68%**。
+    - **对比**：票 −1、胜 −1、胜率 −0.09pt、净额 −0.000560 BNB、成本 −0.008、ROI +0.02pt（10.664%→10.681%）。五窗内 ctl 成交买点里仅 **1 笔** 满足 `tradableTotalSec < 12`（w0 token `0x3897…7777`，买点时刻累计可交易 8.6s）；ttl12 恰好挡掉这 1 笔，其余成交买点 min 12.7s。原因：生命周期 `minDwellBlocks=2` + 可交易类别 enter 条件需积累量能/块数，tokenType 进入可交易类型时通常已 >12s。
+    - **完整性**：10/10 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v35 | 买20/卖21 腿` / `trading-standard-rsi-v1-ttl12 v1 | 买20/卖21 腿`。
+  - **v35 vs v34（famous 条款效果，同 default.json 8 类，v34 为 `rsi-tldef-w*` 340 票/72.65%/+0.180592/1.934/9.34%）**：票 −44（340→296）、胜率 +1.00pt、净额 +0.002190、成本 −0.220、ROI +1.32pt（9.34→10.66%）；famous 约束把无 famous 买过的 popular 票挡掉。
+  - **结论/状态**：v35 为新主包（热门币买腿 famousLifetimeBuyN>=1 直接落定）；**12s 门槛 A/B 无实质效应**（仅影响 1 笔，净额 −0.00056、ROI +0.02pt），**不落定**（若需保留改由买入条件表达，已证明可在买腿条件落地；当前 default.json 无 minTradableAgeSec，运行时 = 0）。10 个 A/B 实验行留档不删。
