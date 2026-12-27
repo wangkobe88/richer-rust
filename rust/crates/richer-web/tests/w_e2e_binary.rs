@@ -173,18 +173,6 @@ fn prepare_repo_root(root: &Path, ave_api_url: &str) {
     )
     .expect("write smart roster");
 
-    let sets = root.join("scripts/buy-point/sets");
-    std::fs::create_dir_all(&sets).expect("create sets dir");
-    std::fs::write(
-        sets.join("s1.json"),
-        r#"{"points":[{"tokenAddress":"0xAAA","id":1},{"tokenAddress":"0xBBB","id":2}],"counts":{"tokens":2},"builtAt":"2026-12-01T00:00:00.000Z","sampleRule":{"source":"trades"}}"#,
-    )
-    .expect("write set");
-    std::fs::write(
-        sets.join("s1-signals.json"),
-        r#"{"marks":{"0xaaa":[{"anchor":"t1"}]}}"#,
-    )
-    .expect("write set signals");
 }
 
 fn write_env_file(path: &Path, vars: &BTreeMap<String, String>) {
@@ -2007,8 +1995,7 @@ fn w2_experiments_crud_data_and_upstream_errors_e2e() {
 fn valid_pack() -> Value {
     json!({
         "buyLegs": [{"condition": "tokenAgeSec >= 0"}],
-        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}],
-        "modules": {"cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2"}
+        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}]
     })
 }
 
@@ -2060,43 +2047,6 @@ fn w3_w4_strategy_library_and_case_collections_e2e() {
     assert_eq!(j["data"][0]["buyLegCount"], json!(1));
     assert_eq!(j["data"][0]["sellLegCount"], json!(1));
     assert_eq!(j["data"][0]["usageCount"], json!(1));
-
-    // W3 code registries — no DB access, literal routes before /:id.
-    stack.fake.clear_requests();
-    let r = request(addr, "GET", "/api/strategy-library/module-versions", &[], None);
-    assert_eq!(r.status, 200);
-    assert_eq!(r.json()["data"]["cheatCheck"], json!(["v1", "v2"]));
-    let r = request(
-        addr,
-        "GET",
-        "/api/strategy-library/point-types?include=condition",
-        &[],
-        None,
-    );
-    assert_eq!(r.status, 200);
-    let j = r.json();
-    assert_eq!(j["data"]["version"], json!("PT333"));
-    let types = j["data"]["types"].as_array().expect("types");
-    assert_eq!(types.len(), 14);
-    let normal = types
-        .iter()
-        .find(|t| t["id"] == json!("normal"))
-        .expect("normal point type");
-    assert_eq!(normal["active"], json!(true));
-    assert_eq!(normal["condition"], Value::Null);
-    assert!(types
-        .iter()
-        .any(|t| t["condition"].as_str().map(|s| !s.is_empty()).unwrap_or(false)));
-    let r = request(addr, "GET", "/api/strategy-library/sell-point-types", &[], None);
-    assert_eq!(r.status, 200);
-    let j = r.json();
-    assert_eq!(j["data"]["version"], json!("SPT8"));
-    assert_eq!(j["data"]["lines"]["usdPerBnb"], json!(745));
-    assert!(!j["data"]["gates"].as_array().expect("gates").is_empty());
-    assert!(
-        stack.fake.requests().is_empty(),
-        "W3 registries must not touch DB"
-    );
 
     // W3 GET detail -> 404 on missing.
     let r = request(addr, "GET", "/api/strategy-library/pack-1", &[], None);
@@ -2430,27 +2380,6 @@ fn w5_w6_wallets_charts_rosters_and_sets_e2e() {
     assert_eq!(j["data"]["wallets"], json!([W1]));
     assert_eq!(j["data"]["profiles"][W1]["tags"], json!(["arbitrager"]));
     assert_eq!(j["data"]["profiles"][W1]["realizedProfitUsd"], json!(4.5));
-
-    // W6 buy-point sets (temp files) + traversal guard.
-    let r = request(addr, "GET", "/api/buy-point-sets", &[], None);
-    assert_eq!(r.status, 200);
-    let sets = r.json()["data"].as_array().expect("sets").clone();
-    assert_eq!(sets.len(), 1);
-    assert_eq!(sets[0]["name"], json!("s1"));
-    assert_eq!(sets[0]["points"], json!(2));
-    assert_eq!(sets[0]["tokens"], json!(2));
-    assert_eq!(sets[0]["source"], json!("trades"));
-    let r = request(addr, "GET", "/api/buy-point-set?set=s1&token=0xaaa", &[], None);
-    assert_eq!(r.status, 200);
-    let j = r.json();
-    assert_eq!(
-        j["data"]["points"],
-        json!([{"tokenAddress": "0xAAA", "id": 1}])
-    );
-    assert_eq!(j["data"]["signals"], json!([{"anchor": "t1"}]));
-    let r = request(addr, "GET", "/api/buy-point-set?set=../evil", &[], None);
-    assert_eq!(r.status, 400);
-    assert_eq!(r.json()["error"], json!("set 名非法: ../evil"));
 
     // W6 chart APIs over fake ticks.
     let r = request(

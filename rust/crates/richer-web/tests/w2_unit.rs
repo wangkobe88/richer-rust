@@ -500,7 +500,7 @@ fn gang_platform_and_missing_strategy_fail_fast() {
 fn independent_oracle_b1_b2_b3_b4_n15_n17_and_swallow() {
     // B1 save failure → 200, constructed timestamps, stoppedAt key omitted.
     let built = build(
-        json!({"strategy_library": [{"id": "11111111-1111-4111-8111-111111111111", "name": "p", "definition": {"buyLegs": [{"condition": "tokenAgeSec >= 0"}], "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}], "modules": {"cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2"}}}]}),
+        json!({"strategy_library": [{"id": "11111111-1111-4111-8111-111111111111", "name": "p", "definition": {"buyLegs": [{"condition": "tokenAgeSec >= 0"}], "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}]}}]}),
         json!({"experiments.upsert": {"message": "save-boom"}}),
         None,
         &[],
@@ -1049,7 +1049,7 @@ fn create_from_config_service_and_load_helpers() {
     let state = build_env_state();
     let ok_pack = json!({
         "id": "11111111-1111-4111-8111-111111111111", "name": "p",
-        "definition": {"buyLegs": [{"condition": "tokenAgeSec >= 0"}], "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}], "modules": {"cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2"}}
+        "definition": {"buyLegs": [{"condition": "tokenAgeSec >= 0"}], "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}]}
     });
     let built = build(json!({"strategy_library": [ok_pack]}), json!({}), None, &[]);
     let _ = &state;
@@ -1400,7 +1400,7 @@ fn b6_create_pack_validate_thrown_returns_js_500_with_single_select() {
             "name": "pack-throw",
             "description": "t",
             "definition": {
-                "buyLegs": [{ "condition": "tokenAgeSec >= 0", "cheatCheckCondition": { "toString": 1 } }],
+                "buyLegs": [{ "condition": "tokenAgeSec >= 0", "narrativeTriggerCondition": { "toString": 1 } }],
                 "sellLegs": [{ "condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true }]
             },
             "version": 1,
@@ -1438,8 +1438,7 @@ fn w2_checked_pack_row() -> Value {
         "version": 1,
         "definition": {
             "buyLegs": [{ "condition": "tokenAgeSec >= 0" }],
-            "sellLegs": [{ "condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true }],
-            "modules": { "cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2" }
+            "sellLegs": [{ "condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true }]
         }
     })
 }

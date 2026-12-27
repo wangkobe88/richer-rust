@@ -634,7 +634,12 @@ pub fn classify_exit_kind(leg: &JsVal) -> &'static str {
 /// `richer_strategy::...::is_premise_fail_leg` is authoritative; expose here for
 /// engine glue).
 pub fn is_premise_fail_leg(leg: &JsVal) -> bool {
-    richer_strategy::strategy::is_premise_fail_leg(leg)
+    let cond = leg.prop("condition");
+    let txt = leg.prop("conditionText");
+    crate::r#abstract::premise::is_premise_fail_leg(
+        cond.as_str(),
+        txt.as_str(),
+    )
 }
 
 /// `isStallSellLeg(leg)` (analysis engine_contract re-export exposes JS semantics).

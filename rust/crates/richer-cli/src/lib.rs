@@ -7,13 +7,8 @@
 
 pub mod backtest;
 pub mod backtest_prod;
-pub mod backtest_token_case;
 pub mod build_token_profiles;
-pub mod buy_point;
-pub mod buy_point_build_set;
-pub mod buy_point_run;
 pub mod case_sync;
-pub mod cheat_regression;
 pub mod clone_experiment;
 pub mod condition;
 pub mod daily_parse;
@@ -29,7 +24,6 @@ pub mod gmgn_client;
 pub mod gmgn_readonly_smoke;
 pub mod gmgn_token_forensics;
 pub mod gmgn_wallet_profiles;
-pub mod golden_dog_miss;
 pub mod instance_lock;
 pub mod logger;
 pub mod mine_ladder;
@@ -64,9 +58,6 @@ pub fn usage() -> String {
         "  build-wallet-profiles [--threshold N] [--days N] [--dry-run] [--resume]",
         "                           离线钱包画像构建（W6 CLI 编排；二进制走真实 PostgREST service-key）",
         "  scan-unknown-factors     存量条件未知因子扫描（只读；退出码 1=有命中）",
-        "  cheat-regression [mode]  作弊盘回归集（--list / --dry / --replay / --update-expect；",
-        "                           需实时 Jev 的入口 UNSUPPORTED_LIVE_LLM exit 3）",
-        "  golden-dog-miss [args]   金狗漏买定位（--exp <id> | --window <s> <e> [--list] [--deep] [--dry]）",
         "  build-token-profiles (--experiment <id> | --days <N>) [--resume <file>]",
         "                           离线批量代币分类（bsc-v3；二进制走真实 PostgREST service-key）",
         "  build-gmgn-wallet-profiles [--days N] [--limit N] [--rank-by tokens|trades|bnb]",
@@ -75,20 +66,14 @@ pub fn usage() -> String {
         "                           离线 GMGN 钱包画像回填（别名 gmgn-wallet-profiles；DB=真实 PostgREST；GMGN HTTP=安全 curl Normal Auth，--commit 才请求）",
         "  gmgn-token-forensics --token <0x40hex> [--anchor <ISO>] [--window <sec>] [--fetch-miss]",
         "                           单票参与者画像复盘（DB=真实 PostgREST；GMGN HTTP=安全 curl Normal Auth，--fetch-miss 才请求）",
-        "  exp-types <id> <csv>     核对实验点位类型有效激活表（只读；0 相符 / 8 不符 / 4 缺实验 / 2 用法）",
         "  exp-window <id> <startISO> <endISO> <名> [描述]",
         "                           改写刚克隆时间窗回测实验窗口（写库；断言失败 exit 9）",
-        "  buy-point build-set-signals --set <name>",
-        "                           买点集合信号标记（sets/<set>-signals.json；DB=真实 PostgREST）",
-        "  buy-point build-set ...  买点测试集构建（DB=真实 PostgREST；DIV-M3-TOOLS-001 definition.buyLegs）",
-        "  buy-point run ...        --dry 确定性组装（非 dry → UNSUPPORTED_LIVE_LLM exit 3）",
         "  strategy <sub>           deploy / derive-pack / migrate-debounce（策略包工具；--commit 写库走真实 PostgREST service-key）",
         "  clone-experiment ...     实验克隆（纯配置变换 + 真实 PostgREST；--dry 零写；只建行不启动）",
         "  noconv-tokens <expId>…   逐票回合归因（加宽买信号匹配；DB=真实 PostgREST）",
         "  case-sync (--collection <名|uuid> [--token 0x…] | --list)",
         "                           Case 集合同步（复用 richer-analysis::case_collection；二进制走真实 PostgREST service-key）",
         "  exp-cleanup [args]       回测实验归档/派生导出/级联删除/回读（缺省 dry-run；--commit 才写库；DB=真实 PostgREST service-key）",
-        "  backtest-token-case [args] 单 token 门链回测（create --commit/--run/--report 走真实 PostgREST；--commit 只建行不启动）",
         "  build-sybil-clusters [args]  sybil 大簇名单构建（读 pair 缓存 gz；--commit 写 roster）",
         "  build-machine-wallets-roster [--write]  机器钱包名单回填（DB=真实 PostgREST）",
         "  scan-copy-trade-clusters [--from-cache] [--commit] [--help]",
@@ -121,11 +106,11 @@ pub fn status_json() -> serde_json::Value {
         },
         "subcommands": [
             "backtest", "build-wallet-profiles", "scan-unknown-factors",
-            "cheat-regression", "golden-dog-miss", "build-token-profiles",
-            "build-gmgn-wallet-profiles", "gmgn-wallet-profiles", "gmgn-token-forensics", "exp-types",
-            "exp-window", "buy-point", "strategy", "clone-experiment", "noconv-tokens",
+            "build-token-profiles",
+            "build-gmgn-wallet-profiles", "gmgn-wallet-profiles", "gmgn-token-forensics",
+            "exp-window", "strategy", "clone-experiment", "noconv-tokens",
             "exp-cleanup", "exp-cleanup-list", "exp-cleanup-archive", "exp-cleanup-delete", "exp-cleanup-readback",
-            "backtest-token-case", "build-sybil-clusters",
+            "build-sybil-clusters",
             "build-machine-wallets-roster", "scan-copy-trade-clusters", "daily-parse", "case-sync",
             "engine", "run-engine", "start-experiment", "web",
             "parity condition", "parity condition-bench",
@@ -226,8 +211,6 @@ pub fn run_cli(args: &[String]) -> i32 {
         Some("scan-unknown-factors") => {
             scan_unknown_factors::run_cli_subcommand(&args[1..])
         }
-        Some("cheat-regression") => cheat_regression::run_cli_subcommand(&args[1..]),
-        Some("golden-dog-miss") => golden_dog_miss::run_cli_subcommand(&args[1..]),
         Some("build-token-profiles") => build_token_profiles::run_cli_subcommand(&args[1..]),
         Some("build-gmgn-wallet-profiles") | Some("gmgn-wallet-profiles") => {
             gmgn_wallet_profiles::run_cli_subcommand(&args[1..])
@@ -236,16 +219,13 @@ pub fn run_cli(args: &[String]) -> i32 {
         Some("token-lifecycle-backfill") => {
             token_lifecycle_backfill::run_cli_subcommand(&args[1..])
         }
-        Some("exp-types") => exp_tools::run_exp_types_cli(&args[1..]),
         Some("exp-window") => exp_tools::run_exp_window_cli(&args[1..]),
-        Some("buy-point") => buy_point::run_cli_subcommand(&args[1..]),
         Some("daily-parse") => daily_parse::run_cli_subcommand(&args[1..]),
         Some("strategy") => strategy_tools::run_cli_subcommand(&args[1..]),
         Some("clone-experiment") => clone_experiment::run_cli_subcommand(&args[1..]),
         Some("noconv-tokens") => noconv_tokens::run_cli_subcommand(&args[1..]),
         Some("case-sync") => case_sync::run_cli_subcommand(&args[1..]),
         Some("exp-cleanup") => exp_cleanup::run_cli_subcommand(&args[1..]),
-        Some("backtest-token-case") => backtest_token_case::run_cli_subcommand(&args[1..]),
         Some("build-sybil-clusters") => daily_tools::run_build_sybil_clusters_cli(&args[1..]),
         Some("build-machine-wallets-roster") => {
             daily_tools::run_build_machine_wallets_roster_cli(&args[1..])

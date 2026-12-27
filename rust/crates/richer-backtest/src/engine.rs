@@ -32,10 +32,7 @@ use crate::init::{
     LoadPipelineOutcome,
 };
 use crate::replay::{ReplayEngine, ReplayRunOutcome};
-use crate::gate0::{
-    check_gate0_config, check_gate0_legs, check_gate0_modules, Gate0Error, Gate0Input,
-    Gate0PackInput,
-};
+use crate::gate0::{check_gate0_config, check_gate0_legs, Gate0Error, Gate0Input, Gate0PackInput};
 use crate::js_json::JsonValue;
 use crate::logging::Logger;
 use crate::runtime::Sleeper;
@@ -204,9 +201,7 @@ impl BacktestEngine {
         // ① config-phase Gate 0 (E1→E5→E6→E7→E8)
         check_gate0_config(&input).map_err(EngineError::Gate0)?;
         if let Some(def) = effective_def {
-            // ③④ E2 non-v2 modules + E2b unified-v2 completeness (before resolveModules)
-            check_gate0_modules(&input).map_err(EngineError::Gate0)?;
-            // ⑤⑥ resolveModules / standard pack validation
+            // ⑤⑥ standard pack validation
             validate_pack_standard(&cfg_js, experiment_id, pack_row, def)?;
             // ⑦ E3/E4 leg fields (after standard validation)
             check_gate0_legs(&input).map_err(EngineError::Gate0)?;
@@ -370,17 +365,7 @@ pub fn validate_pack_standard(
     pack_row: Option<&richer_strategy::PackRow>,
     definition: &JsVal,
 ) -> Result<(), EngineError> {
-    let provider = richer_strategy::strategy::ModuleVersionProvider::baseline();
-    let modules = definition.prop("modules");
-    // `resolveModules`/`assertModuleKey` (unknown module/version standard error).
-    richer_strategy::strategy::resolve_modules(&modules, &provider)
-        .map_err(EngineError::StrategyPack)?;
-    let point_type_module_on = modules.js_truthy() && modules.prop("pointType").js_truthy();
-    if point_type_module_on {
-        let fa_keys = richer_strategy::FactorKeySets::baseline().fa;
-        richer_strategy::strategy::point_type::assert_point_types_valid(&fa_keys)
-            .map_err(EngineError::StrategyPack)?;
-    }
+    let _ = definition;
     let Some(row) = pack_row else {
         // No real PackRow metadata: do not run resolver with fabricated
         // name/version/experiment id (would contaminate error messages).
@@ -400,11 +385,10 @@ pub fn validate_pack_standard(
             definition: row.definition.clone(),
         }),
         pack_error: None,
-        module_versions: provider,
         fa_keys: richer_strategy::FactorKeySets::baseline().fa,
         resolved_at: String::new(),
     };
-    richer_strategy::resolve_strategy_pack_strict(
+    richer_strategy::resolve_strategy_pack(
         cfg_js,
         &JsVal::String(experiment_id.to_string()),
         &deps,

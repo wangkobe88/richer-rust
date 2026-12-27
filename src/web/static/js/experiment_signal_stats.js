@@ -139,12 +139,11 @@ class ExperimentSignalStats {
 
     try {
       // 并行加载实验数据、信号数据、代币数据、叙事分析数据和反作弊检测数据
-      const [experimentRes, signalsRes, tokensRes, narrativeRes, cheatRes] = await Promise.all([
+      const [experimentRes, signalsRes, tokensRes, narrativeRes] = await Promise.all([
         fetch(`/api/experiment/${this.experimentId}`),
         fetch(`/api/experiment/${this.experimentId}/signals?limit=10000`),
         fetch(`/api/experiment/${this.experimentId}/tokens?limit=10000`),
-        fetch(`/api/experiment/${this.experimentId}/narrative`),
-        fetch(`/api/experiment/${this.experimentId}/cheat-detections`)
+        fetch(`/api/experiment/${this.experimentId}/narrative`)
       ]);
 
       if (!experimentRes.ok || !signalsRes.ok || !tokensRes.ok) {
@@ -155,8 +154,7 @@ class ExperimentSignalStats {
       const signalsData = await signalsRes.json();
       const tokensData = await tokensRes.json();
       const narrativeData = narrativeRes.ok ? await narrativeRes.json() : { success: false, data: [] };
-      // 反作弊端点失败不拖垮整页（旧实验/未开 cheatCheck=空数据，列显示 '-'）
-      const cheatData = cheatRes.ok ? await cheatRes.json() : { success: false, data: [] };
+      const cheatData = { success: false, data: [] };
 
       if (!experimentData.success) {
         throw new Error('实验数据格式错误');
@@ -406,7 +404,7 @@ class ExperimentSignalStats {
     if (pageData.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="11" class="px-4 py-8 text-center text-gray-400">
+          <td colspan="10" class="px-4 py-8 text-center text-gray-400">
                 没有找到符合条件的代币
           </td>
         </tr>
@@ -566,7 +564,6 @@ class ExperimentSignalStats {
         </td>
         <td class="px-4 py-3 text-center">${ratingBadge}</td>
         <td class="px-4 py-3 text-center">${humanJudgeBadge}</td>
-        <td class="px-4 py-3 text-center">${this._renderCheatBadge(stat.tokenAddress)}</td>
         <td class="px-4 py-3 text-center">${maxChangeDisplay}</td>
         <td class="px-2 py-3">
           <div class="flex flex-col gap-1 text-xs text-gray-400">

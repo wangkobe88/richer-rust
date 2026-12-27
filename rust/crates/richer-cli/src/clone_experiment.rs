@@ -12,10 +12,6 @@ use std::sync::Arc;
 use richer_analysis::jsutil::prop;
 use richer_core::jsnum;
 use richer_strategy::strategy::clone_config as cc;
-use richer_strategy::strategy::point_type::resolve_point_type_override;
-use richer_strategy::strategy::sell_point_type::{
-    resolve_sell_point_type_override, resolve_sell_point_type_policy_override,
-};
 use richer_strategy::JsVal;
 
 use crate::tools_json::{parse_ordered, pretty_stringify};
@@ -230,10 +226,6 @@ fn clone_inner(args: &[String], env: &mut CloneEnv) -> Result<(), String> {
     let dry = args.iter().any(|a| a == "--dry");
     let pack_arg = arg_of(args, "--pack").filter(|s| !s.is_empty());
     let mode_arg = arg_of(args, "--mode").filter(|s| !s.is_empty());
-    let point_types_arg = arg_of(args, "--point-types");
-    let quota_arg = arg_of(args, "--point-type-quota");
-    let sell_pt_arg = arg_of(args, "--sell-point-types");
-    let sell_policy_arg = arg_of(args, "--sell-policy");
     let executor_id = arg_of(args, "--executor").filter(|s| !s.is_empty());
     let reuse_wallet = arg_of(args, "--reuse-wallet").filter(|s| !s.is_empty());
     let per_card_arg = arg_of(args, "--per-card-bnb");
@@ -287,30 +279,6 @@ fn clone_inner(args: &[String], env: &mut CloneEnv) -> Result<(), String> {
     let mut changes: Vec<String> = Vec::new();
     cc::strip_pack_owned_keys(&mut cfg, &mut changes);
     let (_, is_legacy) = cc::apply_pack_reference(&mut cfg, pack_id.as_ref(), &mut changes)?;
-    let pt_active = match &point_types_arg {
-        Some(spec) => cc::apply_point_types(&mut cfg, spec, &mut changes)?,
-        None => None,
-    };
-    let quota_val = match &quota_arg {
-        Some(spec) => cc::apply_point_type_quota(&mut cfg, spec, &mut changes)?,
-        None => None,
-    };
-    let spt_active = match &sell_pt_arg {
-        Some(spec) => cc::apply_sell_point_types(&mut cfg, spec, &mut changes)?,
-        None => None,
-    };
-    let sell_policy = match &sell_policy_arg {
-        Some(spec) => Some(cc::apply_sell_point_type_policy(&mut cfg, spec, &mut changes)?),
-        None => None,
-    };
-    let spt = prop(&cfg, "sellPointTypes");
-    if !is_nullish(&spt) {
-        resolve_sell_point_type_override(&spt)?;
-        let pol = prop(&spt, "policy");
-        if !is_nullish(&pol) {
-            resolve_sell_point_type_policy_override(&pol)?;
-        }
-    }
     // wallet
     let mut wallet: Option<JsVal> = None;
     if target_mode == "live" && target_mode != base_mode {
@@ -500,66 +468,6 @@ fn clone_inner(args: &[String], env: &mut CloneEnv) -> Result<(), String> {
         env.logs.push(pack_line("引用策略包", &lib));
         let def_raw = prop(&lib, "definition");
         let def = if def_raw.js_truthy() { def_raw } else { JsVal::object() };
-        let pt_cfg = prop(&cfg, "pointTypes");
-        if !is_nullish(&pt_cfg) {
-            let mods = prop(&def, "modules");
-            let has_pt = mods.js_truthy() && !is_nullish(&prop(&mods, "pointType"));
-            if !has_pt {
-                return err_t(format!(
-                    "产物 config.pointTypes 在场但引用策略包 {} v{} 未启用 modules.pointType——点位类型激活覆盖无消费点（换启用 pointType 的包，或 --point-types default 剥除）",
-                    prop(&lib, "name").js_to_string(),
-                    prop(&lib, "version").js_to_string()
-                ));
-            }
-            resolve_point_type_override(&pt_cfg)?;
-        }
-        let pt_obj = prop(&cfg, "pointTypes");
-        let active = prop(&pt_obj, "active");
-        if active.js_truthy() && is_plain_obj(&active) {
-            let off_ids: Vec<String> = match &active {
-                JsVal::Object(arc) => arc
-                    .iter()
-                    .filter(|(k, v)| matches!(v, JsVal::Bool(false)) && k != "normal")
-                    .map(|(k, _)| k.clone())
-                    .collect(),
-                _ => Vec::new(),
-            };
-            let buy_arr = prop(&def, "buyLegs");
-            let mut bound: Vec<String> = Vec::new();
-            let mut off_bound: Vec<String> = Vec::new();
-            if let JsVal::Array(arr) = &buy_arr {
-                for l in arr.iter() {
-                    if l.js_truthy() && is_plain_obj(l) {
-                        let pt = prop(l, "pointType");
-                        if matches!(pt, JsVal::String(_)) {
-                            bound.push(format!("P{}", prop(l, "priority").js_to_string()));
-                        }
-                        if off_ids
-                            .iter()
-                            .any(|x| matches!(pt, JsVal::String(ref s) if s == x))
-                        {
-                            off_bound.push(format!("P{}", prop(l, "priority").js_to_string()));
-                        }
-                    }
-                }
-            }
-            env.logs.push(format!(
-                "专属触发腿绑定: {}{}",
-                if bound.is_empty() {
-                    "（引用包买腿无 pointType 绑定）".to_string()
-                } else {
-                    bound.join("/")
-                },
-                if !off_ids.is_empty() {
-                    format!(
-                        " | 因未激活而不组装: {}",
-                        if off_bound.is_empty() { "无".to_string() } else { off_bound.join("/") }
-                    )
-                } else {
-                    String::new()
-                }
-            ));
-        }
     }
     // summaries
     env.logs.push(format!(
@@ -587,58 +495,6 @@ fn clone_inner(args: &[String], env: &mut CloneEnv) -> Result<(), String> {
         prop(&cfg, "strategyId").js_to_string(),
         if is_legacy { "（旧形状转换）" } else { "" }
     ));
-    let pt_obj = prop(&cfg, "pointTypes");
-    let pt_active_obj = prop(&pt_obj, "active");
-    if pt_active_obj.js_truthy() && is_plain_obj(&pt_active_obj) {
-        let on = keys_where(&pt_active_obj, true);
-        let off = keys_where(&pt_active_obj, false);
-        env.logs.push(format!(
-            "点位类型激活（实验级覆盖{}）: 激活 {} | 未激活 {}",
-            if pt_active.is_some() { "" } else { "：继承基底" },
-            on.join("/"),
-            if off.is_empty() { "无".to_string() } else { off.join("/") }
-        ));
-    }
-    let cq = prop(&pt_obj, "cardQuota");
-    if cq.js_truthy() && is_plain_obj(&cq) {
-        let entries: Vec<String> = match &cq {
-            JsVal::Object(arc) => arc
-                .iter()
-                .map(|(k, v)| format!("{}×{}", k, v.js_to_string()))
-                .collect(),
-            _ => Vec::new(),
-        };
-        env.logs.push(format!(
-            "点位类型卡牌额度（实验级{}）: {}（1=全额 0.5=半额；未列出的类型全额）",
-            if quota_val.is_some() { "" } else { "：继承基底" },
-            entries.join(" / ")
-        ));
-    }
-    let spt_obj = prop(&cfg, "sellPointTypes");
-    let spt_act = prop(&spt_obj, "active");
-    if spt_act.js_truthy() && is_plain_obj(&spt_act) {
-        let on = keys_where(&spt_act, true);
-        let off = keys_where(&spt_act, false);
-        env.logs.push(format!(
-            "卖出点位类型激活（实验级覆盖{}）: 激活 {} | 未激活 {}{}",
-            if spt_active.is_some() { "" } else { "：继承基底" },
-            on.join("/"),
-            if off.is_empty() { "无".to_string() } else { off.join("/") },
-            if !off.is_empty() {
-                "（未激活类型的卖出信号回落后续类型——门控随之改变）"
-            } else {
-                ""
-            }
-        ));
-    }
-    let pol = prop(&spt_obj, "policy");
-    if pol.js_truthy() {
-        env.logs.push(format!(
-            "卖出点位类型 policy 覆盖（实验级{}）: {}（门层各判据读有效 policy：注册表 ← '*' ← 类型专属）",
-            if sell_policy.is_some() { "" } else { "：继承基底" },
-            pol.js_json_stringify()
-        ));
-    }
     env.logs.push(format!(
         "修正 {} 处{}",
         changes.len(),

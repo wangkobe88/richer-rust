@@ -1054,12 +1054,6 @@ class ExperimentSignals {
     try {
       // console.log('📊 loadData方法被调用 - 开始加载交易信号和K线数据...');
 
-      // ⓪类型通路卡判据表达式数据源：点位类型注册表——与实验信息并行拉取，渲染信号前
-      // await（_loadPointTypeRegistry 内部吞错落 _pointTypeRegistryError，不阻塞页面）
-      const pointTypeRegistryLoaded = this._loadPointTypeRegistry();
-      // SPT：卖出点位类型注册表同款（卖信号 ⓪类型卡判据表达式 + 门名/豁免文案的数据源）
-      const sellPointTypeRegistryLoaded = this._loadSellPointTypeRegistry();
-
       // 先加载实验信息
       const experimentResponse = await this.fetchExperiment();
       // console.log('📋 实验信息加载完成');
@@ -1076,10 +1070,6 @@ class ExperimentSignals {
           await this.fetchSourceExperimentInfo();
         }
       }
-
-      // 注册表到位（或已失败落原因）后才渲染信号卡片
-      await pointTypeRegistryLoaded;
-      await sellPointTypeRegistryLoaded;
 
       // 🔥 先解析URL hash参数，自动选择代币（必须在fetchSignals之前）
       await this.parseHashToken();
@@ -1514,7 +1504,7 @@ class ExperimentSignals {
         this.fetchTokenTrades(token.address),
         this.fetchNarrativeRounds(token.address),
         this.fetchObserveSignals(token.address),
-        this.fetchCheatDetections(token.address),
+        Promise.resolve([]),
         this.fetchNarrativeDetail(token.address),
         this.ensureFamousRoster(), // famous 操作标记（memoized，切换代币零成本）
         this.ensureSmartRoster(), // 🧠 聪明钱操作标记（memoized，同上）
@@ -3944,8 +3934,6 @@ class ExperimentSignals {
     document.title = `交易信号 - ${name} - 2025-2026 Become Rich Baby!`;
 
     // 反作弊分析页导航（实验级 cheat_detection 判定全景）
-    const cheatLink = document.getElementById('link-cheat-analysis');
-    if (cheatLink) cheatLink.href = `/experiment/${this.experimentId}/cheat-analysis`;
   }
 
   /**
@@ -6106,6 +6094,46 @@ class ExperimentSignals {
         }
       }
 
+      // 强制因子门（EG1：fourmemeWs.gateLayerEnforcedGates 配置的条件表达式在 fire 因子表上求值）
+      const enforcedGatesInfo = metadata.enforcedGates || null;
+      let enforcedGatesHtml = '';
+      if (enforcedGatesInfo && typeof enforcedGatesInfo === 'object') {
+        const egRows = Array.isArray(enforcedGatesInfo.rows) ? enforcedGatesInfo.rows : [];
+        const egPass = enforcedGatesInfo.pass === true;
+        const egSum = enforcedGatesInfo.summary || {};
+        const egBadge = egPass
+          ? '<span class="text-xs px-2 py-1 bg-green-200 text-green-900 rounded-full font-bold">✅ 放行</span>'
+          : `<span class="text-xs px-2 py-1 bg-red-200 text-red-900 rounded-full font-bold">🚫 拒 ${this._escapeHtml(String(enforcedGatesInfo.reason || ''))}</span>`;
+        const rowHtml = egRows.map((r) => {
+          const hit = r.hit === true;
+          const blocked = r.blocked === true;
+          const stateCls = blocked
+            ? 'bg-red-900/40 text-red-200'
+            : (hit ? 'bg-amber-900/30 text-amber-200' : 'text-gray-300');
+          const stateTxt = blocked ? '🚫 拦' : (hit ? '命中' : '✓ 未命中');
+          const val = r.value == null ? '—' : (typeof r.value === 'number' ? String(Math.round(r.value * 1e4) / 1e4) : String(r.value));
+          return `<tr class="${stateCls}">
+            <td class="px-2 py-1"><code>${this._escapeHtml(String(r.code || ''))}</code></td>
+            <td class="px-2 py-1">${this._escapeHtml(String(r.label || r.code || ''))}</td>
+            <td class="px-2 py-1"><code class="text-xs">${this._escapeHtml(String(r.line || r.condition || ''))}</code></td>
+            <td class="px-2 py-1">${r.valueKey ? `${this._escapeHtml(String(r.valueKey))}=` : ''}${this._escapeHtml(val)}</td>
+            <td class="px-2 py-1 font-bold">${stateTxt}</td>
+          </tr>`;
+        }).join('');
+        enforcedGatesHtml = `
+          <div class="mt-2 p-3 bg-gray-800 rounded-lg border ${egPass ? 'border-emerald-500' : 'border-red-500'}">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-semibold ${egPass ? 'text-emerald-300' : 'text-red-300'}">🧮 强制因子门${enforcedGatesInfo.version ? `（${this._escapeHtml(String(enforcedGatesInfo.version))}）` : ''}</span>
+              ${egBadge}
+            </div>
+            <div class="text-xs text-gray-400 mb-1">共 ${egSum.total ?? egRows.length} 门 · 命中 ${egSum.hit ?? '-'} · 拦 ${egSum.blocked ?? '-'}</div>
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="text-gray-400"><th class="px-2 py-1">code</th><th class="px-2 py-1">门</th><th class="px-2 py-1">条件</th><th class="px-2 py-1">值</th><th class="px-2 py-1">判定</th></tr></thead>
+              <tbody>${rowHtml}</tbody>
+            </table>
+          </div>`;
+      }
+
       preBuyCheckHtml = `
         <div class="mt-2 p-3 bg-gray-800 rounded-lg border border-gray-600">
           <div class="flex items-center justify-between mb-2">
@@ -6118,6 +6146,7 @@ class ExperimentSignals {
           ${strategyConfigHtml}
           ${pointTypeHtml}
           ${signalGateHtml}
+          ${enforcedGatesHtml}
           ${factorGateHtml}
           ${actFrontGateHtml}
           ${failedConditionsHtml}
@@ -6936,24 +6965,20 @@ class ExperimentSignals {
     if (!gl) return '';
     const sm = gl.summary || {};
     const primaryCode = gl.primary ? gl.primary.code : '';
-    const typeName = (st && (st.label || st.type))
-      || (gl.sellPointType && (gl.sellPointType.label || gl.sellPointType.type)) || '—';
     const gatePass = gl.pass === true;
     return `
           <div class="mb-2">
             <div class="flex items-center flex-wrap gap-2 text-xs">
-              <span class="text-blue-900 font-semibold">⚡ 卖信号链路（三层）</span>
+              <span class="text-blue-900 font-semibold">⚡ 卖信号链路</span>
               <span class="bg-white px-2 py-0.5 rounded border border-gray-400 text-gray-800">触发腿 <code>${this._escapeHtml(String(strategyId || '—'))}</code></span>
             </div>
             <div class="flex items-center flex-wrap gap-1.5 mt-1">
               ${seg(OK, '① 卖出触发 · 条件成立', '卖腿 condition（FA 因子表达式，策略包）成立')}
               ${arrow}
-              ${seg(SKIP, `② 判断层 · ${typeName}`, '与触发层同一份卖出评估时刻因子表归类卖出点位类型（零重算）；类型 policy 即本信号的门激活集')}
-              ${arrow}
               ${seg(gatePass ? OK : REJ, gatePass
-                ? `③ 卖出过滤门 · 放行（激活 ${sm.activated ?? '-'} 门）`
-                : `③ 卖出过滤门 · 拦 ${primaryCode}`, gatePass
-                ? '激活的门全部通过（未激活的门算了只展示不拦）' : `主拦门 ${primaryCode}`)}
+                ? `② 卖出过滤门 · 放行（激活 ${sm.activated ?? '-'} 门）`
+                : `② 卖出过滤门 · 拦 ${primaryCode}`, gatePass
+                ? '激活的门全部通过' : `主拦门 ${primaryCode}`)}
               ${arrow}
               ${execSeg}
             </div>
@@ -7243,63 +7268,6 @@ class ExperimentSignals {
       console.log(`[ExperimentSignals] 策略包腿已物化${snap != null ? '（启动快照）' : ''}: ${libName} v${libV} | 买${buyLegs.length}${dropped ? `（包 ${def.buyLegs.length} 腿，专属腿停用 ${[...disabledLegPriorities].map((p) => 'P' + p).join('/')} 不物化=引擎同款）` : ''}/卖${def.sellLegs.length} 腿${this._packVersionNote}`);
     } catch (e) {
       console.warn('[ExperimentSignals] 策略包腿拉取失败（条件表达式/因子 chips 将不展示）:', e);
-    }
-  }
-
-  /**
-   * 拉取点位类型注册表（判据表达式版：GET /api/strategy-library/point-types?include=condition）
-   * ——⓪类型通路卡「判据表达式 + 逐子句因子 chips」的数据源（2026-11-27 用户指令「🧭 点位
-   * 类型通路也请跟 📋 买入条件配置一样，展示完整的表达式，以及每个因子的条件满足情况」）。
-   * 表达式取自当前代码注册表，与 T202 包腿同口径（注册表不存历史版，无法回放信号分类时
-   * 的判据）——信号分类版（metadata.pointType.version）≠ 当前注册表版时卡片带漂移注记。
-   * 失败不抛：落 _pointTypeRegistryError，卡片显式提示「注册表未加载」（不静默缺表达式）。
-   * @private
-   */
-  async _loadPointTypeRegistry() {
-    try {
-      const resp = await fetch('/api/strategy-library/point-types?include=condition');
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      const data = json && json.data;
-      if (!data || typeof data.version !== 'string' || !Array.isArray(data.types)) {
-        throw new Error('注册表形状非法（version/types 缺失）');
-      }
-      this._pointTypeRegistry = { version: data.version, byId: new Map(data.types.map((t) => [t.id, t])) };
-      this._pointTypeRegistryError = '';
-    } catch (e) {
-      this._pointTypeRegistry = null;
-      this._pointTypeRegistryError = e && e.message ? e.message : String(e);
-      console.warn('[ExperimentSignals] 点位类型注册表拉取失败（类型通路卡判据表达式将显式提示不可展示）:', e);
-    }
-  }
-
-  /**
-   * 拉取卖出点位类型注册表（GET /api/strategy-library/sell-point-types?include=condition）
-   * ——SPT 卖信号⓪类型卡「判据表达式 + 逐子句因子 chips」与 🛡 卖出过滤门卡（门名 / 豁免 /
-   * 未激活原因文案）的数据源。失败不抛：落 _sellPointTypeRegistryError，卡片显式提示
-   * 「注册表未加载」（不静默缺表达式——门行自带 label/line/value，门卡不依赖注册表）。
-   * @private
-   */
-  async _loadSellPointTypeRegistry() {
-    try {
-      const resp = await fetch('/api/strategy-library/sell-point-types?include=condition');
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      const data = json && json.data;
-      if (!data || typeof data.version !== 'string' || !Array.isArray(data.types)) {
-        throw new Error('注册表形状非法（version/types 缺失）');
-      }
-      this._sellPointTypeRegistry = {
-        version: data.version,
-        byId: new Map(data.types.map((t) => [t.id, t])),
-        gates: Array.isArray(data.gates) ? data.gates : [],
-        labels: data.labels || { exempt: {}, offBy: {} },
-      };
-      this._sellPointTypeRegistryError = '';
-    } catch (e) {
-      this._sellPointTypeRegistry = null;
-      this._sellPointTypeRegistryError = e && e.message ? e.message : String(e);
-      console.warn('[ExperimentSignals] 卖出点位类型注册表拉取失败（卖信号类型卡判据表达式将显式提示不可展示）:', e);
     }
   }
 

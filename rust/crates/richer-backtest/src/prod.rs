@@ -19,7 +19,6 @@ use serde_json::{json, Value};
 use crate::data_sources::MetadataQueryClient;
 use crate::determinism::{Clock, ClockSite};
 use crate::engine_load::ReplayTick;
-use crate::init::{TpaGatePort, TpaPreloadOutcome, TpaProfileSource, TpaWalletIndexOutcome};
 use crate::js_json::{self, JsonValue};
 use crate::logging::{LogLevel, Logger};
 use crate::replay::{ReplaySink, RichFa, StatsWriteSummary};
@@ -404,76 +403,6 @@ impl GraduationSource for PostgrestBacktestClient {
                 .map(|_| Box::new(self.clone()) as Box<dyn GraduationSource + Send>)
                 .collect(),
         )
-    }
-}
-
-impl TpaProfileSource for PostgrestBacktestClient {
-    fn load_token_profiles(&mut self, tokens: &[String]) -> Result<Vec<Value>, String> {
-        let chunks: Vec<&[String]> = tokens.chunks(100).collect();
-        if chunks.len() > 1 && self.store.is_per_request_transport() {
-            // Concurrent token_profiles chunk fetch (bounded 5, input-order
-            // results, first error in chunk order). Serial fallback below for
-            // shared-transport stores/fakes.
-            let limit = crate::tick_source::LOAD_POOL_CONCURRENCY.min(chunks.len());
-            let mut slots: Vec<Option<Vec<Value>>> = (0..chunks.len()).map(|_| None).collect();
-            let mut first_err: Option<String> = None;
-            let mut pos = 0usize;
-            while pos < chunks.len() && first_err.is_none() {
-                let end = (pos + limit).min(chunks.len());
-                let round = &chunks[pos..end];
-                let round_res: Vec<Result<Vec<Value>, String>> = std::thread::scope(|scope| {
-                    let handles: Vec<_> = round
-                        .iter()
-                        .map(|chunk| {
-                            let client = self.clone();
-                            scope.spawn(move || {
-                                let spec = SelectSpec::new()
-                                    .columns("token_address,category,profile,classified_at,category_visible_at")
-                                    .filter(PgFilter::in_("token_address", chunk.to_vec()));
-                                client
-                                    .store
-                                    .select_rows("token_profiles", &spec)
-                                    .map_err(|e| e.message)
-                            })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| match h.join() {
-                            Ok(r) => r,
-                            Err(p) => std::panic::resume_unwind(p),
-                        })
-                        .collect()
-                });
-                for (offset, r) in round_res.into_iter().enumerate() {
-                    match r {
-                        Ok(rows) => slots[pos + offset] = Some(rows),
-                        Err(e) => {
-                            if first_err.is_none() {
-                                first_err = Some(e);
-                            }
-                        }
-                    }
-                }
-                pos = end;
-            }
-            if let Some(e) = first_err {
-                return Err(e);
-            }
-            return Ok(slots.into_iter().flatten().flatten().collect());
-        }
-        let mut out: Vec<Value> = Vec::new();
-        for chunk in chunks {
-            let spec = SelectSpec::new()
-                .columns("token_address,category,profile,classified_at,category_visible_at")
-                .filter(PgFilter::in_("token_address", chunk.to_vec()));
-            let rows = self
-                .store
-                .select_rows("token_profiles", &spec)
-                .map_err(|e| e.message)?;
-            out.extend(rows);
-        }
-        Ok(out)
     }
 }
 
@@ -1692,91 +1621,4 @@ impl ReplaySink for ProdReplaySink {
             .map(|_| ())
             .map_err(|e| e.message)
     }
-}
-
-// ───────────────────────────── TPA preload port ─────────────────────────────
-
-/// Production TPA port wired to a live `BacktestRuntime` (preload + wallet
-/// index injection into the runtime's own `TpaGateService`).
-pub struct RuntimeTpaPort<'a> {
-    pub runtime: &'a mut crate::backtest_runtime::BacktestRuntime,
-    pub logger: &'a dyn Logger,
-    pub experiment_id: Option<&'a str>,
-}
-
-impl<'a> TpaGatePort for RuntimeTpaPort<'a> {
-    fn preload_token_profiles(
-        &mut self,
-        tokens: &[String],
-        source: &mut dyn TpaProfileSource,
-    ) -> Result<TpaPreloadOutcome, String> {
-        let mut cache = 0usize;
-        for chunk in tokens.chunks(100) {
-            // JS `_queryTokenProfileChunk` error => warn + skip chunk (do not
-            // write cache; tokens stay uncached) — fail-open, never abort load.
-            let rows = match source.load_token_profiles(chunk) {
-                Ok(rows) => rows,
-                Err(e) => {
-                    self.logger.log(
-                        LogLevel::Warn,
-                        self.experiment_id,
-                        "TpaGate",
-                        &format!(
-                            "token_profiles 批量查询失败（{} token）: {}",
-                            chunk.len(),
-                            e
-                        ),
-                    );
-                    continue;
-                }
-            };
-            let js_rows: Vec<richer_strategy::strategy::value::JsVal> = rows
-                .iter()
-                .map(|r| {
-                    let j = serde_to_js(r);
-                    crate::backtest_runtime::js_json_to_jsval(&j)
-                })
-                .collect();
-            // JS `preloadTokenProfiles` returns the cumulative `_tokenProfileCache.size`
-            // (not a per-chunk delta) — assign, never accumulate.
-            cache = self
-                .runtime
-                .preload_tpa_token_profile_rows(chunk, js_rows);
-        }
-        self.logger.log(
-            LogLevel::Info,
-            self.experiment_id,
-            "BacktestEngine",
-            &format!(
-                "TPA 门 token 分类预载: {} token → cache {}",
-                tokens.len(),
-                cache
-            ),
-        );
-        Ok(TpaPreloadOutcome {
-            token_count: tokens.len(),
-            cache_count: cache,
-        })
-    }
-
-    fn set_wallet_ticks_index(
-        &mut self,
-        ticks: &[ReplayTick],
-        patched_block_time: usize,
-    ) -> Result<TpaWalletIndexOutcome, String> {
-        let traders = self.runtime.set_tpa_wallet_ticks_index(ticks);
-        // JS: `const annotated = ensureTicksBlockTime(this._ticks)` (patched
-        // count), not the number of rows that already had block_time.
-        Ok(TpaWalletIndexOutcome {
-            tick_count: ticks.len(),
-            log: format!(
-                "TPA 门钱包索引注入: {} 笔 → {} wallets（补 block_time {} 笔）",
-                ticks.len(),
-                traders,
-                patched_block_time
-            ),
-        })
-    }
-
-    fn destroy(&mut self) {}
 }

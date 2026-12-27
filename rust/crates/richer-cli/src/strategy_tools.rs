@@ -13,9 +13,6 @@ use richer_analysis::jstime::to_iso_string;
 use richer_core::jsnum;
 use richer_core::Clock;
 use richer_strategy::strategy::constants::FactorKeySets;
-use richer_strategy::strategy::pack_derive::{
-    derive_factor_pack, target_default_name, DEFAULT_SRC,
-};
 use richer_strategy::strategy::sell_debounce_migration::{
     migrate_pack_sell_legs, DEFAULT_DEBOUNCE_MS, DEFAULT_MAX_WAIT_MS, DEFAULT_MIN_TICKS,
 };
@@ -410,214 +407,6 @@ fn len_of_truthy_array(v: &JsVal) -> usize {
     }
 }
 
-/// `strategy derive-pack [--src <name|uuid>] [--name <name>] [--only a,b,c] [--to v1|v2] [--commit]`
-pub fn derive_pack(args: &[String], env: &mut StrategyToolEnv) -> i32 {
-    match derive_pack_inner(args, env) {
-        Ok(code) => code,
-        Err(msg) => {
-            env.stderr.push(format!("FATAL {}", msg));
-            1
-        }
-    }
-}
-
-fn derive_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, String> {
-    let src_arg = arg_of(args, "--src")
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_SRC.to_string());
-    let to_arg = arg_of(args, "--to")
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "v2".to_string());
-    if target_default_name(&to_arg).is_none() {
-        return err_t(format!(
-            "--to 仅支持 v1（Jev 代）/ v2（因子代），实际 {}",
-            JsVal::String(to_arg.clone()).js_json_stringify()
-        ));
-    }
-    let name = arg_of(args, "--name")
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| target_default_name(&to_arg).unwrap_or_default().to_string());
-    let only_arg = arg_of(args, "--only");
-    let only_keys: Option<Vec<String>> = only_arg.filter(|s| !s.is_empty()).map(|s| {
-        s.split(',')
-            .map(|x| x.trim().to_string())
-            .filter(|x| !x.is_empty())
-            .collect()
-    });
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        env.logs.push("用法: node scripts/deploy-factor-generation-pack.cjs [--src <源包名|uuid>] [--name <产物包名>] [--only cheatCheck,actFrontGate,buyPointCheck] [--to v1|v2] [--commit]".to_string());
-        return Ok(0);
-    }
-    let src_row = env
-        .repo
-        .get_by_key(&src_arg)
-        .map_err(|e| format!("策略包读取失败: {}", e))?;
-    let src = match src_row {
-        Some(r) if r.js_truthy() => r,
-        _ => return err_t(format!("源策略包不存在: {}", src_arg)),
-    };
-    let src_name = prop(&src, "name");
-    if matches!(&src_name, JsVal::String(s) if s == &name) {
-        return err_t(format!(
-            "产物包名不得与源包同名（\"{}\"）——同名=原位覆盖源包，对拍退化成 A=B；换 --name",
-            name
-        ));
-    }
-    let src_def = prop(&src, "definition");
-    let derived = derive_factor_pack(&src_def, only_keys.as_deref(), &to_arg)?;
-    let definition = prop(&derived, "definition");
-    let check = validate_pack(&definition, &FactorKeySets::baseline());
-    if !check.valid {
-        env.stderr.push(format!(
-            "FATAL 派生包校验失败（不入库）:\n  - {}",
-            check.errors.join("\n  - ")
-        ));
-        return Ok(1);
-    }
-    let src_def_v = prop(&src, "definition");
-    let src_mods = if src_def_v.js_truthy() {
-        prop(&src_def_v, "modules")
-    } else {
-        JsVal::Null
-    };
-    let src_mods_disp = fmt_mods(&src_mods);
-    env.logs.push(format!(
-        "源包: {} v{}（id={}）",
-        prop(&src, "name").js_to_string(),
-        prop(&src, "version").js_to_string(),
-        prop(&src, "id").js_to_string()
-    ));
-    env.logs.push(format!(
-        "  modules: {}",
-        if src_mods_disp.is_empty() { "无" } else { &src_mods_disp }
-    ));
-    env.logs.push(format!("产物: {}", name));
-    let def_mods_disp = fmt_mods(&prop(&definition, "modules"));
-    env.logs.push(format!(
-        "  modules: {}",
-        if def_mods_disp.is_empty() { "无" } else { &def_mods_disp }
-    ));
-    let swapped = prop(&derived, "swapped");
-    let kept = prop(&derived, "kept");
-    let already = prop(&derived, "already");
-    let arr_join = |v: &JsVal, sep: &str| -> String {
-        match v {
-            JsVal::Array(a) => a.iter().map(|x| x.js_to_string()).collect::<Vec<_>>().join(sep),
-            _ => String::new(),
-        }
-    };
-    let swapped_s = arr_join(&swapped, " ");
-    let kept_s = arr_join(&kept, " ");
-    let already_s = arr_join(&already, " ");
-    let swapped_len = len_of_truthy_array(&swapped);
-    env.logs.push(format!(
-        "  换{}: {}{}{}",
-        if to_arg == "v1" { "Jev 代" } else { "因子代" },
-        if swapped_s.is_empty() { "（无）".to_string() } else { swapped_s.clone() },
-        if !kept_s.is_empty() {
-            format!(" | 保留源键: {}", kept_s)
-        } else {
-            String::new()
-        },
-        if !already_s.is_empty() {
-            format!(" | 源已是目标代次: {}", already_s)
-        } else {
-            String::new()
-        }
-    ));
-    let buy_len = len_of_truthy_array(&prop(&definition, "buyLegs"));
-    let sell_len = len_of_truthy_array(&prop(&definition, "sellLegs"));
-    env.logs.push(format!(
-        "  腿: 买 {} / 卖 {}（与源包逐字一致）",
-        buy_len, sell_len
-    ));
-    if swapped_len == 0 {
-        env.logs.push(format!(
-            "\n⚠ 选中门在源包里无一需要换（未开 / 已是目标代次 {}）——产物与源包等价，对拍退化成 A=B；不入库。",
-            to_arg
-        ));
-        return Ok(0);
-    }
-    if !args.iter().any(|a| a == "--commit") {
-        env.logs
-            .push("\n[dry] 校验通过，未写库（--commit 在 182 执行写入）".to_string());
-        return Ok(0);
-    }
-    let description = format!(
-        "{}：由 {} v{} 派生，仅 {} 换版本键 {}{}。⚠源包演进后须重跑 deploy-factor-generation-pack.cjs 重派生。",
-        if to_arg == "v1" {
-            "Jev 代对拍包（因子代主包的 Jev 基线臂）"
-        } else {
-            "因子代对拍包（Jev 退役）"
-        },
-        src_name.js_to_string(),
-        prop(&src, "version").js_to_string(),
-        arr_join(&swapped, "/"),
-        to_arg,
-        if !kept_s.is_empty() {
-            format!("（{} 保留源键）", arr_join(&kept, "/"))
-        } else {
-            String::new()
-        }
-    );
-    let list = env.repo.list()?;
-    let cur = list
-        .iter()
-        .find(|x| matches!(prop(x, "name"), JsVal::String(s) if s.as_str() == name.as_str()))
-        .cloned();
-    let cur = match cur {
-        None => {
-            let payload = JsVal::object_pairs([
-                ("name", JsVal::String(name.clone())),
-                ("description", JsVal::String(description)),
-                ("definition", definition),
-            ]);
-            let row = env.repo.create(&payload)?;
-            env.logs.push(format!(
-                "\n✅ 已创建: {} v{}（id={}）",
-                name,
-                prop(&row, "version").js_to_string(),
-                prop(&row, "id").js_to_string()
-            ));
-            return Ok(0);
-        }
-        Some(c) => c,
-    };
-    let cur_id = prop(&cur, "id").js_to_string();
-    let full = env
-        .repo
-        .get_by_id(&cur_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("策略包不存在: {}", cur_id))?;
-    let full_def = prop(&full, "definition");
-    if definitions_equal(&full_def, &definition) {
-        env.logs.push(format!(
-            "\nSKIP: {} v{} definition 无变化",
-            name,
-            prop(&full, "version").js_to_string()
-        ));
-        return Ok(0);
-    }
-    let payload = JsVal::object_pairs([
-        ("name", JsVal::String(name.clone())),
-        ("description", JsVal::String(description)),
-        ("definition", definition),
-        ("expectedVersion", prop(&full, "version")),
-    ]);
-    let row = env.repo.update(&cur_id, &payload)?;
-    env.logs.push(format!(
-        "\n✅ 已更新: {} v{} → v{}（引用实验重启生效）",
-        name,
-        prop(&full, "version").js_to_string(),
-        prop(&row, "version").js_to_string()
-    ));
-    env.logs.push(format!(
-        "克隆对拍实验：node scripts/clone-experiment.cjs --src <基底> --name <新名> --pack {}",
-        name
-    ));
-    Ok(0)
-}
-
 fn utf16_slice(s: &str, start: usize, end: usize) -> String {
     let units: Vec<u16> = s.encode_utf16().collect();
     let a = start.min(units.len());
@@ -656,22 +445,6 @@ fn sd_text(leg: &JsVal) -> String {
                 nstr(p.min_ticks),
                 nstr(jsnum::round(p.max_wait_ms / 1000.0))
             );
-            if let Some(bt) = n.by_type {
-                let parts: Vec<String> = bt
-                    .entries
-                    .iter()
-                    .map(|(k, v)| {
-                        format!(
-                            "{}:{}ms·{}tick·{}s",
-                            k,
-                            nstr(v.debounce_ms),
-                            nstr(v.min_ticks),
-                            nstr(jsnum::round(v.max_wait_ms / 1000.0))
-                        )
-                    })
-                    .collect();
-                s.push_str(&format!(" 按类型覆盖[{}]", parts.join(" / ")));
-            }
             s
         }
         None => "⚠去抖未合规".to_string(),
@@ -688,47 +461,6 @@ pub fn deploy_pack(args: &[String], env: &mut StrategyToolEnv) -> i32 {
             1
         }
     }
-}
-
-/// 过滤绑定退役 pointType 的买腿（旧包清理：退役绑定按停用腿处理，新部署包不再携带）。
-fn filter_retired_buy_legs(definition: &JsVal) -> (JsVal, Vec<String>) {
-    let mut removed: Vec<String> = Vec::new();
-    let JsVal::Object(entries) = definition else {
-        return (definition.clone(), removed);
-    };
-    let mut out_entries: Vec<(String, JsVal)> = Vec::with_capacity(entries.len());
-    for (k, v) in entries.iter() {
-        if k != "buyLegs" {
-            out_entries.push((k.clone(), v.clone()));
-            continue;
-        }
-        let JsVal::Array(legs) = v else {
-            out_entries.push((k.clone(), v.clone()));
-            continue;
-        };
-        let mut kept: Vec<JsVal> = Vec::with_capacity(legs.len());
-        for l in legs.iter() {
-            let pt = prop(l, "pointType");
-            let pt_s = match &pt {
-                JsVal::String(s) => s.clone(),
-                _ => String::new(),
-            };
-            if !pt_s.is_empty()
-                && richer_strategy::strategy::point_type::is_retired_point_type(&pt_s)
-            {
-                let prio = prop(l, "priority");
-                removed.push(format!(
-                    "P{}→{}",
-                    if prio.is_nullish() { "-".to_string() } else { prio.js_to_string() },
-                    pt_s
-                ));
-                continue;
-            }
-            kept.push(l.clone());
-        }
-        out_entries.push((k.clone(), JsVal::array(kept)));
-    }
-    (JsVal::Object(std::sync::Arc::new(out_entries)), removed)
 }
 
 fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, String> {
@@ -761,7 +493,7 @@ fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, 
     }
     let name = name_v.js_to_string();
     let desc = desc_v.js_to_string();
-    let (definition, retired_removed) = filter_retired_buy_legs(&definition);
+    let retired_removed: Vec<String> = Vec::new();
     let check = validate_pack(&definition, &FactorKeySets::baseline());
     if !check.valid {
         env.stderr.push(format!(
@@ -806,7 +538,6 @@ fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, 
     ));
     if let JsVal::Array(arr) = &buy_legs {
         for l in arr.iter() {
-            let pt = prop(l, "pointType");
             let sg = prop(l, "signalGate");
             let mt = if sg.js_truthy() {
                 prop(&sg, "maxTriggers")
@@ -818,7 +549,7 @@ fn deploy_pack_inner(args: &[String], env: &mut StrategyToolEnv) -> Result<i32, 
             env.logs.push(format!(
                 "  📈 P{}{} cards={} mt={}: {}",
                 or_dash(&prop(l, "priority")),
-                if pt.js_truthy() { format!("→{}", pt.js_to_string()) } else { String::new() },
+                "".to_string(),
                 or_dash(&prop(l, "cards")),
                 or_dash(&mt),
                 utf16_slice(&cond_s, 0, 72)
@@ -926,11 +657,10 @@ pub fn run_cli_subcommand(args: &[String]) -> i32 {
     };
     let code = match args.first().map(String::as_str) {
         Some("migrate-debounce") => migrate_debounce(&args[1..], &mut env),
-        Some("derive-pack") => derive_pack(&args[1..], &mut env),
         Some("deploy") => deploy_pack(&args[1..], &mut env),
         other => {
             env.stderr.push(format!(
-                "strategy: 未知或未接线子命令 {:?}（支持 deploy / derive-pack / migrate-debounce）",
+                "strategy: 未知或未接线子命令 {:?}（支持 deploy / migrate-debounce）",
                 other
             ));
             2

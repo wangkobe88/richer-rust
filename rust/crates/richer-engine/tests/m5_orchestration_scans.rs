@@ -161,7 +161,6 @@ fn evict_stale_monitoring_tokens_protects_holdings_buying_selling_debounce_ancho
         richer_engine::r#abstract::lifecycle::RestoreAnchor {
             buy_price_usd: 1.0,
             buy_time: now,
-            point_type: None,
         },
     );
     // seed debouncer pending entries via touch_real
@@ -238,30 +237,6 @@ fn market_regime_snapshot_repo_failure_increments_counter() {
     w.engine.capture_market_regime_snapshot();
     assert_eq!(w.engine.market_regime_write_fails, 1);
     assert!(w.logger.contains("快照落表失败（累计 1）"));
-}
-
-#[test]
-fn scan_premise_exit_noop_when_fail_exit_inactive() {
-    let mut w = started_world(WorldOpts::default(), json!({"tradeAmount": 0.1}));
-    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
-    w.fa.premise(
-        "0xaaa",
-        richer_fa::types::EntryPremise {
-            confirm_type_id: "market_maker_regular_pit".into(),
-            since_ms: 0.0,
-            timeout_ms: 1000.0,
-            confirm_gate: false,
-            confirm_condition: None,
-            failed: true,
-            confirmed: false,
-            confirmed_at_ms: None,
-            checking: false,
-        },
-    );
-    assert!(!w.engine.premise_fail_exit_active);
-    w.engine.scan_premise_exit(w.clock.now());
-    assert!(w.engine.get_holding("0xaaa").is_some());
-    assert!(w.logger.messages().iter().all(|m| !m.contains("前提失效")));
 }
 
 #[test]

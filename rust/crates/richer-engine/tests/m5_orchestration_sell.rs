@@ -183,7 +183,6 @@ fn sell_filter_blocks_persists_blocked_row_and_dedupes() {
     assert_eq!(meta["execution_status"], "blocked");
     assert_eq!(meta["execution_reason"], "因子卖出过滤拦截（famous_hold）");
     assert_eq!(meta["factorSellFilter"]["profitPercent"], 60.0);
-    assert_eq!(meta["sellPointType"]["type"], "mid_cap");
     assert!(meta["sellGateLayer"]["rows"].is_array());
     assert!(row["reason"].as_str().unwrap().starts_with("🛡 因子卖出过滤拦截"));
     drop(rows);
@@ -312,92 +311,6 @@ fn sell_confirm_reconfirm_false_no_sell_and_maxwait_forced_sells() {
     assert_eq!(meta["sellDebounce"]["forced"], true);
     assert_eq!(meta["sellDebounce"]["waitMs"], 1000);
     assert_eq!(meta["sellDebounce"]["ticks"], 0);
-}
-
-#[test]
-fn sell_debounce_by_type_override_selects_type_key() {
-    let pack = pure_pack(
-        json!([{"condition": "tokenAgeSec >= 3"}]),
-        json!([{
-            "condition": "profitPercent >= 20",
-            "cards": 1,
-            "sellDebounce": {
-                "debounceMs": 500, "minTicks": 0, "maxWaitMs": 2000,
-                "byType": {"normal": {"debounceMs": 100, "minTicks": 0, "maxWaitMs": 1000}}
-            }
-        }]),
-    );
-    let mut w = start_world(pack, json!({"tradeAmount": 0.1}));
-    w.clock.set(1_700_000_300_000.0);
-    w.scheduler.advance_clock(w.clock.now());
-    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
-    w.fa.factors(
-        "0xaaa",
-        &[
-            ("profitPercent", FactorValueLike::Num(30.0)),
-            ("currentPrice", FactorValueLike::Num(2.6)),
-        ],
-    );
-    let f = jf(merge_obj(base_factors(30.0, 2.6), json!({"marketCap": 1.0})));
-    w.engine.evaluate_sell_path("0xaaa", &f, Some(&json!({"tx_hash": "0xtx", "log_index": 0})));
-    w.advance_and_fire(99.0);
-    assert!(w.engine.get_holding("0xaaa").is_some());
-    w.advance_and_fire(1.0);
-    assert!(w.engine.get_holding("0xaaa").is_none());
-    let rows = w.signals.0.borrow();
-    let row = rows.rows.values().next().unwrap();
-    let meta = row["metadata"].as_object().unwrap();
-    assert_eq!(meta["sellDebounce"]["mode"], "window");
-    assert_eq!(meta["sellDebounce"]["type"], "normal");
-    assert_eq!(meta["sellDebounce"]["debounceMs"], 100);
-    assert_eq!(meta["sellDebounce"]["waitMs"], 100);
-}
-
-#[test]
-fn sell_leg_cooldown_after_filter_block_lets_next_leg_fire() {
-    let pack = pure_pack(
-        json!([{"condition": "tokenAgeSec >= 3"}]),
-        json!([
-            {"condition": "profitPercent >= 20", "cards": 1, "bypassDebounce": true, "priority": 1, "cooldownSec": 5},
-            {"condition": "chg5Pct >= 1 AND profitPercent >= 10", "cards": 1, "bypassDebounce": true, "priority": 2}
-        ]),
-    );
-    let config = json!({
-        "tradeAmount": 0.1,
-        "sellPointTypes": {"policy": {"*": {"spikeExempt": "active"}}},
-        "fourmemeWs": {
-            "factorSellFilter": {
-                "enabled": true,
-                "smartHold": {"enabled": false},
-                "machineHold": {"enabled": false},
-                "recoveryHold": {"enabled": false}
-            }
-        }
-    });
-    let mut w = start_world(pack, config);
-    w.clock.set(1_700_000_400_000.0);
-    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
-    let f = jf(merge_obj(
-        base_factors(60.0, 2.8),
-        json!({
-            "sinceLastFamousBigBuySec": 10.0, "recentFamousSellBnb": 0.0,
-            "currentVsLaunchPct": 20.0, "marketCap": 10.0, "chg5Pct": 2.0
-        }),
-    ));
-    let out1 = w.engine.evaluate_sell_path("0xaaa", &f, None);
-    assert_eq!(out1.reason.as_deref(), Some("因子卖出过滤拦截（famous_hold）"));
-    // cooldown written for sell_0_1 (leg1) only, count unchanged (touch)
-    let ex1 = w.engine.token_pool.get_strategy_execution("0xaaa", Some("bsc"), "sell_0_1").unwrap();
-    assert_eq!(ex1.count, 0);
-    assert_eq!(ex1.last_executed, Some(w.clock.now()));
-    // second evaluation: leg1 skipped due cooldown → leg2 triggers & sells
-    w.clock.advance(100.0);
-    let out2 = w.engine.evaluate_sell_path("0xaaa", &f, None);
-    assert!(out2.success, "{out2:?}");
-    assert!(w.engine.get_holding("0xaaa").is_none());
-    // leg2 recordStrategyExecution count = 1
-    let ex2 = w.engine.token_pool.get_strategy_execution("0xaaa", Some("bsc"), "sell_1_2").unwrap();
-    assert_eq!(ex2.count, 1);
 }
 
 #[test]

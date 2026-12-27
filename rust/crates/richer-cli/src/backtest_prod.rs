@@ -20,14 +20,13 @@ use richer_backtest::determinism::{Clock, ClockSite, IdGenerator};
 use richer_backtest::engine::{BacktestEngine, BacktestEngineOptions, EngineError};
 use richer_backtest::gate0::{check_gate0_config, json_value_to_js_val, Gate0Input};
 use richer_backtest::init::{
-    apply_fa_prefilter, build_backtest_strategy_bundle_with_registry, run_load_pipeline,
-    writeback_strategy_resolved, LoadPipelineInput, TpaGatePort, TpaLoadTrace, TpaProfileSource,
+    apply_fa_prefilter, build_backtest_strategy_bundle, run_load_pipeline,
+    writeback_strategy_resolved, LoadPipelineInput,
 };
 use richer_backtest::js_json::JsonValue;
 use richer_backtest::logging::{LogLevel, Logger};
 use richer_backtest::prod::{
     init_fa_rosters_and_fresh_profile, FaRosterInit, PostgrestBacktestClient, ProdReplaySink,
-    RuntimeTpaPort,
 };
 use richer_backtest::replay::{LoopHooks, ReplayConfig, ReplayEngine};
 use richer_backtest::runtime::Sleeper;
@@ -123,9 +122,6 @@ pub struct ProdBacktestEngine {
     pub sleeper: Arc<dyn Sleeper>,
     /// FA roster directory (JS `path.resolve(__dirname, '..', '..', 'config', 'rosters')`).
     pub roster_dir: PathBuf,
-    /// Test/experiment parameterization seam: alternate point-type registry.
-    /// Production default `None` = embedded `point_types()` (unchanged).
-    pub point_type_registry: Option<Vec<richer_strategy::strategy::PointTypeEntry>>,
     prepared: Mutex<Option<BacktestEngine>>,
 }
 
@@ -151,7 +147,6 @@ impl ProdBacktestEngine {
             db,
             sleeper,
             roster_dir: PathBuf::from("config/rosters"),
-            point_type_registry: None,
             prepared: Mutex::new(None),
         }
     }
@@ -160,17 +155,6 @@ impl ProdBacktestEngine {
     /// roster JSON; production keeps the project-root `config/rosters`).
     pub fn with_roster_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.roster_dir = dir.into();
-        self
-    }
-
-    /// Inject an alternate point-type registry (test/experiment parameterization
-    /// seam; production default = embedded registry). Routes through the same
-    /// production pack resolution / TPA-load gate / classification code paths.
-    pub fn with_point_type_registry(
-        mut self,
-        entries: Vec<richer_strategy::strategy::PointTypeEntry>,
-    ) -> Self {
-        self.point_type_registry = Some(entries);
         self
     }
 
@@ -191,7 +175,7 @@ impl ProdBacktestEngine {
         let repo_adapter = RepoPackAdapter { repo: ctx.repo };
         let resolved_platforms: Option<Vec<String>> = None;
         let token_meta_platforms: Vec<String> = Vec::new();
-        let mut bundle = build_backtest_strategy_bundle_with_registry(
+        let mut bundle = build_backtest_strategy_bundle(
             &cfg_js,
             &ctx.record.id,
             "",
@@ -201,7 +185,6 @@ impl ProdBacktestEngine {
             raw_signal_gate_real(&ctx.record.config),
             raw_fa_pre_filter(&ctx.record.config),
             None,
-            self.point_type_registry.as_deref(),
         )
         .map_err(engine_err)?;
 
@@ -255,107 +238,24 @@ impl ProdBacktestEngine {
             .and_then(|v| v.as_array())
             .map(|a| a.len())
             .unwrap_or(0);
-        let modules_txt = sr
-            .get("modules")
-            .and_then(|v| v.as_object())
-            .map(|m| {
-                m.iter()
-                    .map(|(k, v)| {
-                        format!(
-                            "{}:{}",
-                            k,
-                            match v {
-                                Value::String(s) => s.clone(),
-                                other => other.to_string(),
-                            }
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .unwrap_or_default();
-        let modules_txt = if modules_txt.is_empty() {
-            "无（四门全关）".to_string()
-        } else {
-            modules_txt
-        };
-        let text_of = |v: &Value| -> String {
-            match v {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            }
-        };
-        let disabled_legs: Vec<String> = sr
-            .get("pointTypes")
-            .and_then(|pt| pt.get("disabledLegs"))
-            .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().map(text_of).collect())
-            .unwrap_or_default();
-        let buy_active = buy_n.saturating_sub(disabled_legs.len());
-        let mut line = format!(
-            "📦 策略包解析 | {} v{} | 买{}/{} 腿",
-            name, version, buy_active, sell_n
-        );
-        if !disabled_legs.is_empty() {
-            line.push_str(&format!(
-                "（包 {} 买腿，专属腿停用 P{}）",
-                buy_n,
-                disabled_legs.join("/P")
-            ));
-        }
-        line.push_str(&format!(
-            " | burstCooldown={} | modules={}",
+        let line = format!(
+            "📦 策略包解析 | {} v{} | 买{}/卖{} 腿 | burstCooldown={}",
+            name,
+            version,
+            buy_n,
+            sell_n,
             if bundle.burst_cooldown.is_some() {
                 "on"
             } else {
                 "off"
             },
-            modules_txt
-        ));
-        if let Some(spt) = sr
-            .get("sellPointTypes")
-            .and_then(|v| v.as_object())
-        {
-            let spt_version = spt.get("version").map(text_of).unwrap_or_default();
-            let source_txt = match spt.get("source").and_then(|v| v.as_str()) {
-                Some("experiment") => "实验级覆盖",
-                _ => "注册表缺省",
-            };
-            let join_list = |key: &str| -> Vec<String> {
-                spt.get(key)
-                    .and_then(|v| v.as_array())
-                    .map(|arr| arr.iter().map(text_of).collect())
-                    .unwrap_or_default()
-            };
-            let active = join_list("active");
-            let inactive = join_list("inactive");
-            line.push_str(&format!(
-                " | 卖出点位类型 {}（{}）：激活 {}",
-                spt_version,
-                source_txt,
-                active.join("/")
-            ));
-            if !inactive.is_empty() {
-                line.push_str(&format!(" 停用 {}", inactive.join("/")));
-            }
-        }
+        );
         self.logger.log(
             LogLevel::Info,
             Some(exp_id),
             "BacktestEngine",
             &line,
         );
-        if bundle.point_type_module_on {
-            self.logger.log(
-                LogLevel::Info,
-                Some(exp_id),
-                "BacktestEngine",
-                &format!(
-                    "🧭 pointType 模块启用 | {}",
-                    richer_strategy::strategy::constants::POINT_TYPE_VERSION
-                ),
-            );
-        }
     }
 
     fn writeback_config(
@@ -560,30 +460,10 @@ impl BacktestEngineRun for ProdBacktestEngine {
                 )
             })?;
         }
-        if let Some(entries) = &self.point_type_registry {
-            runtime.set_point_type_registry(entries.clone());
-        }
-
-        let tpa_load_active = bundle.tpa_load_active;
-        if !tpa_load_active {
-            self.logger.log(
-                LogLevel::Info,
-                Some(&ctx.record.id),
-                "BacktestEngine",
-                "🧹 跳过 TPA 门预载与钱包索引（无激活点位类型 tpaCheck=active）",
-            );
-        }
         let mut tick_client = self.db.clone();
         let mut grad_client = self.db.clone();
-        let mut profiles_source = self.db.clone();
         let mut grad_trace = GraduationTrace::default();
-        let mut tpa_trace = TpaLoadTrace::default();
         let pipeline = {
-            let mut port = RuntimeTpaPort {
-                runtime: &mut runtime,
-                logger: &*self.logger,
-                experiment_id: Some(&ctx.record.id),
-            };
             let mut input = LoadPipelineInput {
                 config: &cfg,
                 addresses: &addresses,
@@ -595,20 +475,8 @@ impl BacktestEngineRun for ProdBacktestEngine {
                 clock: &*self.clock,
                 tick_client: &mut tick_client,
                 graduation_source: &mut grad_client,
-                tpa_load_active,
-                tpa_profiles: if tpa_load_active {
-                    Some(&mut profiles_source as &mut dyn TpaProfileSource)
-                } else {
-                    None
-                },
-                tpa_port: if tpa_load_active {
-                    Some(&mut port as &mut dyn TpaGatePort)
-                } else {
-                    None
-                },
                 settle_script: None,
                 graduation_trace: &mut grad_trace,
-                tpa_trace: &mut tpa_trace,
             };
             run_load_pipeline(&mut input).map_err(load_err)?
         };

@@ -1,9 +1,6 @@
 #![allow(dead_code)]
-pub mod buy_point_ops;
-pub mod factor_checks_ops;
 pub mod fake_db;
 pub mod fp_export_keys;
-pub mod ops;
 pub mod sha256;
 pub mod wallet_ops;
 

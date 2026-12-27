@@ -5,7 +5,7 @@ use serde::{Serialize, Serializer};
 
 use crate::numeric::{js_number_parse_str, js_number_to_string, js_trim};
 
-use super::constants::{SELL_DEBOUNCE_KEYS, SELL_PASS_GATE_IDS, SELL_POINT_TYPE_IDS, SIGNAL_GATE_BP_LEVELS};
+use super::constants::{SELL_DEBOUNCE_KEYS, SELL_PASS_GATE_IDS};
 use super::value::{is_js_integer, number_to_fixture_json, JsVal};
 
 // ── normalizeCards ───────────────────────────────────────────────────────────
@@ -198,59 +198,13 @@ impl Serialize for SellDebounceParams {
     }
 }
 
-/// `{类型 id: {debounceMs, minTicks, maxWaitMs}}` — ordered entries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SellDebounceByType {
-    pub entries: Vec<(String, SellDebounceParams)>,
-}
-
-impl SellDebounceByType {
-    pub fn new() -> Self {
-        Self { entries: Vec::new() }
-    }
-
-    pub fn get(&self, id: &str) -> Option<&SellDebounceParams> {
-        self.entries.iter().find(|(k, _)| k == id).map(|(_, v)| v)
-    }
-
-    pub fn to_js_val(&self) -> JsVal {
-        JsVal::object_from(
-            self.entries
-                .iter()
-                .map(|(k, v)| (k.clone(), v.to_js_val()))
-                .collect(),
-        )
-    }
-
-    pub fn to_fixture_json(&self) -> serde_json::Value {
-        let mut map = serde_json::Map::new();
-        for (k, v) in &self.entries {
-            map.insert(k.clone(), v.to_fixture_json());
-        }
-        serde_json::Value::Object(map)
-    }
-}
-
-impl Default for SellDebounceByType {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Serialize for SellDebounceByType {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.to_fixture_json().serialize(serializer)
-    }
-}
-
 /// Section-level normalized debounce (values in original key encounter order + typed accessors).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SellDebounceSection {
     pub debounce_ms: Option<f64>,
     pub min_ticks: Option<f64>,
     pub max_wait_ms: Option<f64>,
-    pub by_type: Option<SellDebounceByType>,
-    /// Keys written in JS insertion order (`debounceMs`/`minTicks`/`maxWaitMs`/`byType`).
+    /// Keys written in JS insertion order (`debounceMs`/`minTicks`/`maxWaitMs`).
     pub order: Vec<String>,
 }
 
@@ -283,11 +237,6 @@ impl SellDebounceSection {
                         out.push((k.clone(), JsVal::Number(v)));
                     }
                 }
-                "byType" => {
-                    if let Some(bt) = &self.by_type {
-                        out.push((k.clone(), bt.to_js_val()));
-                    }
-                }
                 _ => {}
             }
         }
@@ -313,11 +262,6 @@ impl SellDebounceSection {
                         map.insert(k.clone(), number_to_fixture_json(v));
                     }
                 }
-                "byType" => {
-                    if let Some(bt) = &self.by_type {
-                        map.insert(k.clone(), bt.to_fixture_json());
-                    }
-                }
                 _ => {}
             }
         }
@@ -333,173 +277,6 @@ impl Serialize for SellDebounceSection {
 
 fn is_nullish(v: &JsVal) -> bool {
     v.is_nullish()
-}
-
-fn string_array<'a>(ids: &'a [&'a str]) -> Vec<String> {
-    ids.iter().map(|s| (*s).to_string()).collect()
-}
-
-/// `normalizeSellDebounceByType(raw)` with baseline SPT8 ids.
-pub fn normalize_sell_debounce_by_type(raw: &JsVal) -> NormalizeResult<SellDebounceByType> {
-    let known: Vec<String> = string_array(SELL_POINT_TYPE_IDS);
-    normalize_sell_debounce_by_type_with(raw, &known)
-}
-
-/// `normalizeSellDebounceByType(raw)` with injected sell-point-type ids.
-pub fn normalize_sell_debounce_by_type_with(
-    raw: &JsVal,
-    known_ids: &[String],
-) -> NormalizeResult<SellDebounceByType> {
-    if is_nullish(raw) {
-        return NormalizeResult {
-            normalized: None,
-            error: None,
-            thrown: None,
-        };
-    }
-    match raw {
-        JsVal::Object(_) => {}
-        _ => {
-            return NormalizeResult {
-                normalized: None,
-                error: Some(format!(
-                    "sellDebounce.byType 必须是对象 {{卖出点位类型 id: {{debounceMs,minTicks,maxWaitMs}}}}，实际 {}",
-                    raw.js_json_stringify()
-                )),
-                thrown: None,
-            };
-        }
-    }
-    let mut entries: Vec<(String, SellDebounceParams)> = Vec::new();
-    for id in raw.keys() {
-        let entry = raw.prop(&id);
-        if !known_ids.iter().any(|k| k == &id) {
-            return NormalizeResult {
-                normalized: None,
-                error: Some(format!(
-                    "sellDebounce.byType 未知卖出点位类型 \"{}\"（可用：{}）",
-                    id,
-                    known_ids.join("/")
-                )),
-                thrown: None,
-            };
-        }
-        if !entry.js_truthy() || !entry.is_object_like() || entry.as_array().is_some() {
-            return NormalizeResult {
-                normalized: None,
-                error: Some(format!(
-                    "sellDebounce.byType.{} 必须是对象 {{debounceMs,minTicks,maxWaitMs}}，实际 {}",
-                    id,
-                    entry.js_json_stringify()
-                )),
-                thrown: None,
-            };
-        }
-        let missing: Vec<&str> = SELL_DEBOUNCE_KEYS
-            .iter()
-            .filter(|k| entry.prop(k).is_nullish())
-            .copied()
-            .collect();
-        if !missing.is_empty() {
-            return NormalizeResult {
-                normalized: None,
-                error: Some(format!(
-                    "sellDebounce.byType.{} 三键须齐全（覆盖条目是完整确认窗），缺：{}",
-                    id,
-                    missing.join("/")
-                )),
-                thrown: None,
-            };
-        }
-        let debounce_raw = entry.prop("debounceMs");
-        let debounce_num = match debounce_raw.js_to_number_checked() {
-            Ok(n) => n,
-            Err(e) => return NormalizeResult::from_thrown(e),
-        };
-        if !(debounce_num > 0.0) {
-            let debounce_str = match debounce_raw.js_to_string_checked() {
-                Ok(s) => s,
-                Err(e) => return NormalizeResult::from_thrown(e),
-            };
-            return NormalizeResult {
-                normalized: None,
-                error: Some(format!(
-                    "sellDebounce.byType.{}.debounceMs={}（确认窗冻结时间须 >0）",
-                    id, debounce_str
-                )),
-                thrown: None,
-            };
-        }
-        let mut o: Vec<(String, JsVal)> = Vec::new();
-        let mut params = SellDebounceParams {
-            debounce_ms: 0.0,
-            min_ticks: 0.0,
-            max_wait_ms: 0.0,
-        };
-        for k in entry.keys() {
-            let lim = match limit_for(&k) {
-                Some(l) => l,
-                None => {
-                    if is_js_prototype_key(&k) {
-                        let val = entry.prop(&k);
-                        if let Err(e) = val.js_to_number_checked() {
-                            return NormalizeResult::from_thrown(e);
-                        }
-                        return NormalizeResult::from_thrown(LIM_NOT_ITERABLE);
-                    }
-                    return NormalizeResult {
-                        normalized: None,
-                        error: Some(format!(
-                            "sellDebounce.byType.{} 未知键 \"{}\"（仅支持 minTicks/debounceMs/maxWaitMs）",
-                            id, k
-                        )),
-                        thrown: None,
-                    };
-                }
-            };
-            let val = entry.prop(&k);
-            let n = match val.js_to_number_checked() {
-                Ok(n) => n,
-                Err(e) => return NormalizeResult::from_thrown(e),
-            };
-            if !value_in_limit(n, lim) {
-                return NormalizeResult {
-                    normalized: None,
-                    error: Some(format!(
-                        "sellDebounce.byType.{}.{} 非法值 {}（须{} ∈ [{}, {}]）",
-                        id,
-                        k,
-                        val.js_json_stringify(),
-                        limit_type_word(lim),
-                        js_number_to_string(lim.lo),
-                        js_number_to_string(lim.hi)
-                    )),
-                    thrown: None,
-                };
-            }
-            match k.as_str() {
-                "debounceMs" => params.debounce_ms = n,
-                "minTicks" => params.min_ticks = n,
-                "maxWaitMs" => params.max_wait_ms = n,
-                _ => {}
-            }
-            o.push((k, JsVal::Number(n)));
-        }
-        entries.push((id, params));
-    }
-    if entries.is_empty() {
-        NormalizeResult {
-            normalized: None,
-            error: None,
-            thrown: None,
-        }
-    } else {
-        NormalizeResult {
-            normalized: Some(SellDebounceByType { entries }),
-            error: None,
-            thrown: None,
-        }
-    }
 }
 
 /// `normalizeSellDebounce(raw)` (segment-level).
@@ -525,28 +302,9 @@ pub fn normalize_sell_debounce(raw: &JsVal) -> NormalizeResult<SellDebounceSecti
         debounce_ms: None,
         min_ticks: None,
         max_wait_ms: None,
-        by_type: None,
         order: Vec::new(),
     };
     for k in raw.keys() {
-        if k == "byType" {
-            let bt = normalize_sell_debounce_by_type(&raw.prop("byType"));
-            if let Some(t) = bt.thrown {
-                return NormalizeResult::from_thrown(t);
-            }
-            if let Some(e) = bt.error {
-                return NormalizeResult {
-                    normalized: None,
-                    error: Some(e),
-                    thrown: None,
-                };
-            }
-            if let Some(b) = bt.normalized {
-                section.by_type = Some(b);
-                section.order.push(k);
-            }
-            continue;
-        }
         let lim = match limit_for(&k) {
             Some(l) => l,
             None => {
@@ -563,7 +321,7 @@ pub fn normalize_sell_debounce(raw: &JsVal) -> NormalizeResult<SellDebounceSecti
                 return NormalizeResult {
                     normalized: None,
                     error: Some(format!(
-                        "sellDebounce 未知键 \"{}\"（仅支持 minTicks/debounceMs/maxWaitMs/byType）",
+                        "sellDebounce 未知键 \"{}\"（仅支持 minTicks/debounceMs/maxWaitMs）",
                         k
                     )),
                     thrown: None,
@@ -616,33 +374,21 @@ pub fn normalize_sell_debounce(raw: &JsVal) -> NormalizeResult<SellDebounceSecti
 }
 
 /// Result of `normalizeSellLegDebounce(leg)`.
-///
-/// JS returns `byType` only on the successful confirmation-window path; `by_type_present`
-/// tracks key presence so fixtures compare key sets exactly.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SellLegDebounceResult {
     pub bypass: bool,
     pub params: Option<SellDebounceParams>,
-    pub by_type: Option<SellDebounceByType>,
-    pub by_type_present: bool,
     pub error: Option<String>,
     pub thrown: Option<String>,
 }
 
 impl Serialize for SellLegDebounceResult {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let len = if self.by_type_present { 4 } else { 3 };
-        let mut map = serializer.serialize_map(Some(len))?;
+        let mut map = serializer.serialize_map(Some(3))?;
         map.serialize_entry("bypass", &self.bypass)?;
         match &self.params {
             Some(p) => map.serialize_entry("params", p)?,
             None => map.serialize_entry("params", &serde_json::Value::Null)?,
-        }
-        if self.by_type_present {
-            match &self.by_type {
-                Some(bt) => map.serialize_entry("byType", bt)?,
-                None => map.serialize_entry("byType", &serde_json::Value::Null)?,
-            }
         }
         match &self.error {
             Some(e) => map.serialize_entry("error", e)?,
@@ -657,8 +403,6 @@ pub fn normalize_sell_leg_debounce(leg: &JsVal) -> SellLegDebounceResult {
     let err = |msg: String| SellLegDebounceResult {
         bypass: false,
         params: None,
-        by_type: None,
-        by_type_present: false,
         error: Some(msg),
         thrown: None,
     };
@@ -674,8 +418,6 @@ pub fn normalize_sell_leg_debounce(leg: &JsVal) -> SellLegDebounceResult {
         return SellLegDebounceResult {
             bypass: false,
             params: None,
-            by_type: None,
-            by_type_present: false,
             error: Some(t.clone()),
             thrown: Some(t),
         };
@@ -690,8 +432,6 @@ pub fn normalize_sell_leg_debounce(leg: &JsVal) -> SellLegDebounceResult {
         return SellLegDebounceResult {
             bypass: true,
             params: None,
-            by_type: None,
-            by_type_present: false,
             error: None,
             thrown: None,
         };
@@ -732,8 +472,6 @@ pub fn normalize_sell_leg_debounce(leg: &JsVal) -> SellLegDebounceResult {
             min_ticks: section.min_ticks.unwrap(),
             max_wait_ms: section.max_wait_ms.unwrap(),
         }),
-        by_type: section.by_type,
-        by_type_present: true,
         error: None,
         thrown: None,
     }
@@ -741,54 +479,28 @@ pub fn normalize_sell_leg_debounce(leg: &JsVal) -> SellLegDebounceResult {
 
 // ── normalizeSignalGate ──────────────────────────────────────────────────────
 
-/// Normalized `signalGate` (fixed key order per spec §1.3 / §1.5.5).
+/// Normalized `signalGate` (maxTriggers + triggerCooldownSec; 旧 FP/BP/作弊门字段已随门层删除).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SignalGate {
     pub max_triggers: f64,
-    pub cheat_recheck: bool,
-    pub recheck_condition: Option<String>,
-    pub bp_pass_levels: Vec<String>,
     pub trigger_cooldown_sec: f64,
-    pub fp_retry: f64,
 }
 
 impl SignalGate {
     pub fn default_normalized() -> Self {
         Self {
             max_triggers: 1.0,
-            cheat_recheck: false,
-            recheck_condition: None,
-            bp_pass_levels: vec!["good".to_string(), "neutral".to_string()],
             trigger_cooldown_sec: 3.0,
-            fp_retry: 0.0,
         }
     }
 
     pub fn to_fixture_json(&self) -> serde_json::Value {
         let mut map = serde_json::Map::new();
         map.insert("maxTriggers".into(), number_to_fixture_json(self.max_triggers));
-        map.insert("cheatRecheck".into(), serde_json::Value::Bool(self.cheat_recheck));
-        map.insert(
-            "recheckCondition".into(),
-            match &self.recheck_condition {
-                Some(s) => serde_json::Value::String(s.clone()),
-                None => serde_json::Value::Null,
-            },
-        );
-        map.insert(
-            "bpPassLevels".into(),
-            serde_json::Value::Array(
-                self.bp_pass_levels
-                    .iter()
-                    .map(|s| serde_json::Value::String(s.clone()))
-                    .collect(),
-            ),
-        );
         map.insert(
             "triggerCooldownSec".into(),
             number_to_fixture_json(self.trigger_cooldown_sec),
         );
-        map.insert("fpRetry".into(), number_to_fixture_json(self.fp_retry));
         serde_json::Value::Object(map)
     }
 }
@@ -799,14 +511,7 @@ impl Serialize for SignalGate {
     }
 }
 
-const SIGNAL_GATE_KEYS: &[&str] = &[
-    "maxTriggers",
-    "cheatRecheck",
-    "recheckCondition",
-    "bpPassLevels",
-    "fpRetry",
-    "triggerCooldownSec",
-];
+const SIGNAL_GATE_KEYS: &[&str] = &["maxTriggers", "triggerCooldownSec"];
 
 /// `normalizeSignalGate(raw)`.
 pub fn normalize_signal_gate(raw: &JsVal) -> NormalizeResult<SignalGate> {
@@ -824,14 +529,14 @@ pub fn normalize_signal_gate(raw: &JsVal) -> NormalizeResult<SignalGate> {
     }
     if !raw.is_object_like() || raw.as_array().is_some() {
         return fail(format!(
-            "signalGate 必须是对象（键：maxTriggers/cheatRecheck/bpPassLevels），实际 {}",
+            "signalGate 必须是对象（键：maxTriggers/triggerCooldownSec），实际 {}",
             raw.js_json_stringify()
         ));
     }
     for k in raw.keys() {
         if !SIGNAL_GATE_KEYS.contains(&k.as_str()) {
             return fail(format!(
-                "signalGate 未知键 \"{}\"（仅支持 maxTriggers/cheatRecheck/recheckCondition/bpPassLevels/fpRetry/triggerCooldownSec）",
+                "signalGate 未知键 \"{}\"（仅支持 maxTriggers/triggerCooldownSec）",
                 k
             ));
         }
@@ -853,64 +558,6 @@ pub fn normalize_signal_gate(raw: &JsVal) -> NormalizeResult<SignalGate> {
         out.max_triggers = n;
     }
 
-    let cheat_recheck = raw.prop("cheatRecheck");
-    if !cheat_recheck.is_nullish() {
-        match cheat_recheck {
-            JsVal::Bool(b) => out.cheat_recheck = b,
-            other => {
-                return fail(format!(
-                    "signalGate.cheatRecheck 非法值 {}（须 bool）",
-                    other.js_json_stringify()
-                ));
-            }
-        }
-    }
-
-    let rc = raw.prop("recheckCondition");
-    if !rc.is_nullish() {
-        match &rc {
-            JsVal::String(s) if !js_trim(s).is_empty() => {
-                let len = s.encode_utf16().count();
-                if len > 500 {
-                    return fail(format!(
-                        "signalGate.recheckCondition 超长（{} > 500 字符）",
-                        len
-                    ));
-                }
-                out.recheck_condition = Some(s.clone());
-            }
-            other => {
-                return fail(format!(
-                    "signalGate.recheckCondition 非法值 {}（须非空字符串因子表达式）",
-                    other.js_json_stringify()
-                ));
-            }
-        }
-    }
-
-    let bp = raw.prop("bpPassLevels");
-    if !bp.is_nullish() {
-        let arr: Vec<JsVal> = match &bp {
-            JsVal::Array(items) => items.as_ref().clone(),
-            other => vec![other.clone()],
-        };
-        let valid = !arr.is_empty()
-            && arr.iter().all(|item| match item {
-                JsVal::String(s) => SIGNAL_GATE_BP_LEVELS.contains(&s.as_str()),
-                _ => false,
-            });
-        if !valid {
-            return fail(format!(
-                "signalGate.bpPassLevels 非法值 {}（须 good/neutral/poor/insufficient 的非空子集）",
-                bp.js_json_stringify()
-            ));
-        }
-        out.bp_pass_levels = arr
-            .iter()
-            .map(|v| v.as_str().unwrap().to_string())
-            .collect();
-    }
-
     let cooldown = raw.prop("triggerCooldownSec");
     if !cooldown.is_nullish() {
         let n = match cooldown.js_to_number_checked() {
@@ -924,21 +571,6 @@ pub fn normalize_signal_gate(raw: &JsVal) -> NormalizeResult<SignalGate> {
             ));
         }
         out.trigger_cooldown_sec = n;
-    }
-
-    let fp_retry = raw.prop("fpRetry");
-    if !fp_retry.is_nullish() {
-        let n = match fp_retry.js_to_number_checked() {
-            Ok(n) => n,
-            Err(e) => return NormalizeResult::from_thrown(e),
-        };
-        if !is_js_integer(n) || n < 0.0 || n > 10.0 {
-            return fail(format!(
-                "signalGate.fpRetry 非法值 {}（须整数 ∈ [0, 10]）",
-                fp_retry.js_json_stringify()
-            ));
-        }
-        out.fp_retry = n;
     }
 
     NormalizeResult {

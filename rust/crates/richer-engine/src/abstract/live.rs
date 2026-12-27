@@ -1206,38 +1206,10 @@ impl AbstractEngine {
             buy_result.tx_hash.as_deref(),
             None,
         );
-        let pt_quota = self.point_type_card_quota(signal);
         let mut trade_meta = match metadata.as_object() {
             Some(m) => m.clone(),
             None => Map::new(),
         };
-        let pt_type = signal
-            .metadata
-            .get("pointType")
-            .and_then(|p| p.get("type"))
-            .and_then(|t| t.as_str())
-            .map(|s| s.to_string());
-        if let Some(t) = &pt_type {
-            trade_meta.insert("pointType".into(), Value::String(t.clone()));
-        }
-        if pt_quota.configured {
-            let mut q = Map::new();
-            q.insert(
-                "type".into(),
-                pt_quota
-                    .ty
-                    .clone()
-                    .map(Value::String)
-                    .unwrap_or(Value::Null),
-            );
-            q.insert("ratio".into(), json_number(pt_quota.ratio));
-            let leg_cards = match signal_cards_value(signal) {
-                Some(v) => v.clone(),
-                None => Value::from(1),
-            };
-            q.insert("legCards".into(), leg_cards);
-            trade_meta.insert("pointTypeCardQuota".into(), Value::Object(q));
-        }
         trade_meta.insert(
             "txHash".into(),
             tx_hash

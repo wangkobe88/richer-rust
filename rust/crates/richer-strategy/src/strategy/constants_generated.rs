@@ -20,11 +20,3 @@ pub const PRE_BUY_CONDITION_FACTOR_KEYS: &[&str] = &[
 pub const GMGN_CONDITION_FACTOR_KEYS: &[&str] = &[
 "gmgnIssuerTokenCount", "gmgnBundlerWalletRatio", "gmgnRiskCovered", "gmgnVisitingCount", "narrativeCategory", "gmgnBuyWallets", "gmgnBuyVolumeBnb", "gmgnVisitorsPerBuyer", "gmgnVisitorsPerBuyBnb", "marketCap", "gwpCovered", "gwpSelected", "gwpProfiled", "gwpFailed", "gwpCreatedClusterWallets", "gwpCreatedClusterBnbPct", "gwpMirrorClusterWallets", "gwpNearMirrorClusterWallets", "gwpFundSrcClusterWallets", "gwpYoungCount", "gwpYoungBnbPct", "gwpFreshCount", "gwpFreshBnbPct", "gwpMinWalletAgeDays", "gwpGmgnUserPct", "gwpLeadMs", "gwpJoinMs", "gwpRefetchCount"
 ];
-
-/// POINT_TYPES (PT333, 29 entries) registry snapshot as JSON (id/active/condition/policy/premise).
-pub const POINT_TYPES_BASELINE_JSON: &str = include_str!("point_types_v1.json");
-
-/// SELL_POINT_TYPES ids (SPT8, registry order; normal last).
-pub const SELL_POINT_TYPE_IDS: &[&str] = &[
-"market_maker_loss", "mega_cap", "ultra_cap", "high_cap", "mid_cap", "low_cap", "normal"
-];

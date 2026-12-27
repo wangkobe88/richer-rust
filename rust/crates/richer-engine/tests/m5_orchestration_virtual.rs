@@ -189,7 +189,7 @@ fn execute_sell_partial_keeps_position_and_updates_card_ledger() {
 }
 
 #[test]
-fn execute_buy_manual_amount_and_point_type_quota_math() {
+fn execute_buy_manual_amount_and_cards_math() {
     let mut w = World::virtual_default();
     let pack = json!({
         "id": "pack-pt",
@@ -197,36 +197,24 @@ fn execute_buy_manual_amount_and_point_type_quota_math() {
         "version": 1,
         "definition": {
             "buyLegs": [{"condition": "tokenAgeSec >= 3"}],
-            "sellLegs": [default_sell_leg()],
-            "modules": {
-                "cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2",
-                "factorCheck": "v1", "pointType": "v1"
-            }
+            "sellLegs": [default_sell_leg()]
         }
     });
     w.init(pack, json!({
         "tradeAmount": 0.1,
-        "positionManagement": {"perCardBNB": 0.05},
-        "pointTypes": {"active": {"normal": true}, "cardQuota": {"market_maker_regular_pit": 0.5}}
+        "positionManagement": {"perCardBNB": 0.05}
     }))
     .unwrap();
     w.seed_token("0xaaa", "AAA", "monitoring", None, None);
-    // cards=4 × perCard 0.05 × quota 0.5 = 0.1; card ledger still +4
+    // cards=4 × perCard 0.05 = 0.2; card ledger +4
     let sig = buy_signal("0xaaa", 2.0, Some(json!(4)), None, w.clock.now());
-    // ensure pointType metadata present for quota
-    let mut sig = sig;
-    sig.metadata.insert("pointType".into(), json!({"type": "market_maker_regular_pit"}));
     let out = w.engine.execute_buy(&sig, Some("s1"), &json!({"signalId": "s1"})).unwrap();
     assert!(out.success);
     let pos = w.engine.get_holding("0xaaa").unwrap();
-    assert!((pos.amount.to_number() - 0.05).abs() < 1e-12);
+    assert!((pos.amount.to_number() - 0.1).abs() < 1e-12);
     assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&4));
     let tr = w.trades.0.borrow().inserted.last().cloned().unwrap();
     let meta = tr["metadata"].as_object().unwrap();
-    assert_eq!(meta["pointType"], "market_maker_regular_pit");
-    assert_eq!(meta["pointTypeCardQuota"]["type"], "market_maker_regular_pit");
-    assert_eq!(meta["pointTypeCardQuota"]["ratio"], 0.5);
-    assert_eq!(meta["pointTypeCardQuota"]["legCards"], 4);
     assert_eq!(meta["cardTrade"]["after"], 4);
 
     // manual amount skips cards and quota: 0.3 BNB

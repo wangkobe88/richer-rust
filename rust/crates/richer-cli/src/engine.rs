@@ -39,7 +39,7 @@ use richer_engine::r#abstract::collector_bridge::{
 };
 use richer_engine::r#abstract::live::adapters::prod::{
     CurlTelegramHttp, HttpChainRpc, PostgrestStore, ProdAlertSink, ProdEventSink,
-    ProdExternalMarketFactory, ProdGateServicesFactory, ProdTraderFactory, RpcPriceOracle,
+    ProdExternalMarketFactory, ProdTraderFactory, RpcPriceOracle,
     SafeCurlTransport, Secp256k1WalletFactory, StdConsole, StdEnvConfig, StdLogger,
     StdThreeArgLogger, SystemEngineClock, SystemIdGenerator, SystemLiveClock, SystemSleeper,
     UnavailableExternalMarketFactory, COLLECTOR_HOST_DB_CONFIG_ERROR,
@@ -1215,10 +1215,6 @@ impl EnginePortsFactory for ProductionPortsFactory {
         ports.wss_event_repo = Some(Box::new(self.store.clone()));
         ports.event_sink = Some(Box::new(event_sink));
         ports.alert_sink = Some(Box::new(alert_sink));
-        ports.gate_services_factory = Some(Box::new(ProdGateServicesFactory {
-            store: self.store.clone(),
-            dry_run: self.dry_run,
-        }));
         if let Some(hosted) = hosted_collectors {
             ports.collectors = hosted.collectors();
             ports.event_writer = hosted.event_writer_port();

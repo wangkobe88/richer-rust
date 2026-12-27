@@ -24,13 +24,10 @@ use richer_fa::FactorAggregator;
 use richer_strategy::condition_evaluator::ConditionEvaluator;
 use richer_strategy::js_value::FactorResults;
 use richer_strategy::strategy::value::JsVal;
-use richer_strategy::strategy::{
-    get_available_factor_ids_from, NormalizedPremise, OrderedMap, PremiseLegIds,
-    ResolvedStrategyPack, StrategyEngine,
-};
+use richer_strategy::strategy::{get_available_factor_ids_from, ResolvedStrategyPack, StrategyEngine};
 use richer_strategy::strategy::token_lifecycle::{
-    compile_token_lifecycle_config, validate_token_type_refs_against, LifecycleSegment,
-    LifecycleSegmentBuilder, TokenLifecycleConfig, TokenLifecycleTracker,
+    compile_token_lifecycle_config, LifecycleSegment, LifecycleSegmentBuilder,
+    TokenLifecycleConfig, TokenLifecycleTracker,
 };
 
 /// 生命周期段落库批大小（避免逐区块/逐 token 同步写库）。
@@ -49,17 +46,15 @@ use crate::config::{
 };
 use crate::entities::{Experiment, RoundSummary};
 use crate::ledger::PortfolioManager;
-use crate::r#abstract::gate_orchestrator::{GateServices, GateServicesFactory};
-use crate::r#abstract::live::adapters::prod::GateModuleFlags;
 use crate::r#abstract::hard_exit::{is_stall_sell_leg, HardExitView};
-use crate::r#abstract::premise::{PremiseEvaluator, PremiseState};
+use crate::r#abstract::premise::PremiseState;
 use crate::r#abstract::sell_gate_wrapper::SellGateWrapper;
 use crate::r#abstract::signals::SignalPipeline;
 use crate::r#abstract::status::{
     build_experiment_status_patch, build_portfolio_snapshot_row, event_recording_config,
     stats_check_due, EventRecordingConfig,
 };
-use crate::r#abstract::strategy_pack::{Gate0ConfigInput, UnifiedV2Mode};
+use crate::r#abstract::strategy_pack::Gate0ConfigInput;
 use crate::support::observation::{
     observation_enabled, observation_enabled_log, observation_init_error_log, ObservationConfig,
     ObservationSignalService,
@@ -411,10 +406,6 @@ pub struct EnginePorts {
     pub wss_event_repo: Option<Box<dyn WssEventRepo>>,
     pub event_sink: Option<Box<dyn EventSink>>,
     pub alert_sink: Option<Box<dyn AlertSink>>,
-    pub gate_services: Option<Box<dyn GateServices>>,
-    /// Dynamic `GateServices` factory called after strategy pack resolution
-    /// when `gate_services` is None (production wiring derives pack modules).
-    pub gate_services_factory: Option<Box<dyn GateServicesFactory>>,
     pub external_watcher: Option<Box<dyn ExternalMarketWatcher>>,
     pub external_market_factory: Option<Box<dyn ExternalMarketFactory>>,
     pub collectors: Vec<Box<dyn Collector>>,
@@ -462,8 +453,6 @@ impl EnginePorts {
             wss_event_repo: None,
             event_sink: None,
             alert_sink: None,
-            gate_services: None,
-            gate_services_factory: None,
             external_watcher: None,
             external_market_factory: None,
             collectors: Vec::new(),
@@ -514,32 +503,6 @@ pub struct RoundLedgerEntry {
 pub struct RestoreAnchor {
     pub buy_price_usd: f64,
     pub buy_time: f64,
-    pub point_type: Option<String>,
-}
-
-/// Point-type / sell-point-type runtime config resolved from the pack.
-#[derive(Debug, Clone, Default)]
-pub struct PointTypeRuntime {
-    pub point_type_active_by_id: Option<OrderedMap>,
-    pub point_type_disabled_legs: Vec<JsVal>,
-    pub point_type_card_quota: Option<OrderedMap>,
-    pub sell_point_type_active_by_id: Option<OrderedMap>,
-    pub sell_point_type_policy_by_id: Option<OrderedMap>,
-}
-
-impl PointTypeRuntime {
-    pub fn sell_active_jsval(&self) -> JsVal {
-        match &self.sell_point_type_active_by_id {
-            Some(m) => m.to_js_val(),
-            None => JsVal::Null,
-        }
-    }
-    pub fn sell_policy_jsval(&self) -> JsVal {
-        match &self.sell_point_type_policy_by_id {
-            Some(m) => m.to_js_val(),
-            None => JsVal::Null,
-        }
-    }
 }
 
 // ───────────────────────────── engine state ─────────────────────────────
@@ -560,11 +523,8 @@ pub struct AbstractEngine {
     pub name: String,
     /// Fixed at construction (JS `this._id`), never regenerated per getStats call.
     pub engine_id: String,
-    /// Shared collector handles (moved out of `ports.collectors` at construction)
-    /// so the gate-layer pull adapter can read per-token tick rings.
+    /// Shared collector handles (moved out of `ports.collectors` at construction).
     pub collectors_rc: Rc<RefCell<Vec<Box<dyn Collector>>>>,
-    /// Current token's platform while a gate-layer call is in flight.
-    pub gate_pull_platform: Rc<RefCell<Option<String>>>,
     pub experiment: Option<Experiment>,
     pub experiment_row: Option<Value>,
     pub experiment_config: Value,
@@ -578,7 +538,8 @@ pub struct AbstractEngine {
     pub strategy_engine: StrategyEngine,
     pub strategy_definition: Option<JsVal>,
     pub strategy_resolved: Option<JsVal>,
-    pub point_types: PointTypeRuntime,
+    /// 实验配置 `fourmemeWs.gateLayerEnforcedGates` 解析产物（强制因子门规则）。
+    pub enforced_gate_rules: Vec<crate::r#abstract::gate_orchestrator::EnforcedGateRule>,
     /// 代币生命周期分类：实验 config.tokenLifecycle 解析产物（无配置=关闭）。
     pub token_lifecycle_config: Option<TokenLifecycleConfig>,
     pub token_lifecycle_tracker: TokenLifecycleTracker,
@@ -589,14 +550,6 @@ pub struct AbstractEngine {
     /// 已闭合但尚未批量落库的生命周期段。
     pub token_lifecycle_pending: Vec<LifecycleSegment>,
     pub token_lifecycle_needed_keys: Vec<String>,
-    pub premise_enabled: bool,
-    pub premise_by_type: Vec<(String, NormalizedPremise)>,
-    pub premise_leg_ids: PremiseLegIds,
-    pub premise_fail_exit_active: bool,
-    pub premise_eval: PremiseEvaluator,
-    pub unified_gate_layer: bool,
-    pub act_front_gate_enabled: bool,
-    pub factor_gate_enabled: bool,
     pub sell_gate_wrapper: SellGateWrapper,
     pub cumulative_loss_lock_pct: Option<f64>,
     pub trade_amount: f64,
@@ -648,8 +601,6 @@ pub struct AbstractEngine {
     pub buy_signal_throttle: BuySignalThrottle,
     pub buy_debouncer: TickDebouncer,
     pub sell_confirm_debouncer: SellConfirmDebouncer,
-    pub fp_retry: richer_core::fp_retry_tracker::FpRetryTracker,
-    pub fp_retry_inflight: IndexSet<String>,
     pub signals: SignalPipeline,
     pub metrics: EngineMetrics,
     pub loop_count: i64,
@@ -710,7 +661,6 @@ impl AbstractEngine {
             name: "Abstract Trading Engine".to_string(),
             engine_id,
             collectors_rc,
-            gate_pull_platform: Rc::new(RefCell::new(None)),
             experiment: None,
             experiment_row: None,
             experiment_config: Value::Object(Map::new()),
@@ -724,7 +674,7 @@ impl AbstractEngine {
             strategy_engine: StrategyEngine::new(),
             strategy_definition: None,
             strategy_resolved: None,
-            point_types: PointTypeRuntime::default(),
+            enforced_gate_rules: Vec::new(),
             token_lifecycle_config: None,
             token_lifecycle_tracker: TokenLifecycleTracker::default(),
             token_lifecycle_segments: LifecycleSegmentBuilder::default(),
@@ -732,14 +682,6 @@ impl AbstractEngine {
             token_lifecycle_run_id: None,
             token_lifecycle_pending: Vec::new(),
             token_lifecycle_needed_keys: Vec::new(),
-            premise_enabled: false,
-            premise_by_type: Vec::new(),
-            premise_leg_ids: PremiseLegIds::default(),
-            premise_fail_exit_active: false,
-            premise_eval: PremiseEvaluator::new(),
-            unified_gate_layer: false,
-            act_front_gate_enabled: false,
-            factor_gate_enabled: false,
             sell_gate_wrapper: SellGateWrapper::new(),
             cumulative_loss_lock_pct: None,
             trade_amount: 0.1,
@@ -747,7 +689,6 @@ impl AbstractEngine {
                 trade_amount: 0.1,
                 per_card_bnb: None,
                 cards_enabled: false,
-                point_type_card_quota: Map::new(),
             },
             cards_enabled: false,
             per_card_bnb: None,
@@ -803,8 +744,6 @@ impl AbstractEngine {
                 120000.0,
                 DebounceMode::Real,
             ),
-            fp_retry: richer_core::fp_retry_tracker::FpRetryTracker::new(200.0, 30000.0),
-            fp_retry_inflight: IndexSet::new(),
             signals: SignalPipeline::new(),
             metrics: EngineMetrics::default(),
             loop_count: 0,
@@ -1225,29 +1164,8 @@ impl AbstractEngine {
         let exp_cfg_snapshot = self.experiment_config.clone();
         let resolved = self.resolve_strategy_pack(&exp_cfg_snapshot)?;
         self.strategy_definition = resolved.definition.clone();
-        self.unified_gate_layer = resolved.mode == UnifiedV2Mode::Unified;
-        // Single source of truth for pack `modules` presence flags (`_packMod`):
-        // `GateModuleFlags::from_pack_modules` is the same derivation used by
-        // `ProdGateServicesFactory`, so lifecycle and production gate services
-        // cannot drift (N3). `JsVal::Undefined` properties are omitted by
-        // `jsval_to_json`, and explicit null stays null -> absent (matches JS
-        // `_packMod = modules?.[m] != null`).
-        let modules_json = self
-            .strategy_definition
-            .as_ref()
-            .map(|d| jsval_to_json(&d.prop("modules")));
-        let gate_module_flags = GateModuleFlags::from_pack_modules(modules_json.as_ref());
-        self.act_front_gate_enabled = gate_module_flags.act_front_gate;
-        self.factor_gate_enabled = gate_module_flags.factor_check;
         let pack = resolved.pack;
         self.strategy_resolved = pack.strategy_resolved.clone();
-        self.point_types = PointTypeRuntime {
-            point_type_active_by_id: pack.point_type_active_by_id.clone(),
-            point_type_disabled_legs: pack.point_type_disabled_legs.clone(),
-            point_type_card_quota: pack.point_type_card_quota.clone(),
-            sell_point_type_active_by_id: Some(pack.sell_point_type_active_by_id.clone()),
-            sell_point_type_policy_by_id: pack.sell_point_type_policy_by_id.clone(),
-        };
         // 代币生命周期分类配置（实验级 config.tokenLifecycle；缺段=关闭）。
         // 已知因子键集来自基线可用因子集；未知因子/未定义 tokenType 引用启动 fail-fast。
         let lifecycle_raw = self
@@ -1265,12 +1183,6 @@ impl AbstractEngine {
             .collect();
         let lc_cfg = compile_token_lifecycle_config(&lifecycle_raw, Some(&known_keys))
             .map_err(EngineError::new)?;
-        if let Some(cfg) = lc_cfg.as_ref() {
-            for (pt_id, expr) in point_type_entries_with_v2() {
-                validate_token_type_refs_against(cfg, &pt_id, &expr)
-                    .map_err(EngineError::new)?;
-            }
-        }
         self.token_lifecycle_config = lc_cfg;
         self.token_lifecycle_tracker = TokenLifecycleTracker::default();
         self.token_lifecycle_segments = LifecycleSegmentBuilder::default();
@@ -1291,10 +1203,6 @@ impl AbstractEngine {
                 keys
             })
             .unwrap_or_default();
-        self.premise_enabled = pack.premise_enabled;
-        self.premise_by_type = pack.premise_by_type.clone();
-        self.premise_leg_ids = pack.premise_leg_ids.clone();
-        self.premise_fail_exit_active = pack.premise_fail_exit_active;
 
         // `_initializeComponents()`
         let initial_balance = parse_initial_balance(self.initial_balance, &row);
@@ -1322,42 +1230,11 @@ impl AbstractEngine {
         // `_initializeDataSources()`
         self.initialize_data_sources(&pack)?;
 
-        self.build_dynamic_gate_services()?;
-        self.install_gate_pull_ticks();
         self.status = EngineStatus::Stopped;
         self.is_stopped = true;
         self.initialized = true;
         let tag = self.exp_tag();
         self.log_info(&tag, "引擎初始化完成");
-        Ok(())
-    }
-
-    /// Resolve dynamic `GateServices` from the resolved strategy pack modules
-    /// (production wiring): called once after `initialize_data_sources`, before
-    /// `install_gate_pull_ticks`. No-op when `gate_services` is already
-    /// injected or no factory port is present.
-    fn build_dynamic_gate_services(&mut self) -> Result<(), EngineError> {
-        if self.ports.gate_services.is_some() {
-            return Ok(());
-        }
-        let factory = match self.ports.gate_services_factory.take() {
-            Some(f) => f,
-            None => return Ok(()),
-        };
-        let modules = self
-            .strategy_definition
-            .as_ref()
-            .map(|def| def.prop("modules"));
-        let modules_opt = match &modules {
-            Some(JsVal::Undefined) | Some(JsVal::Null) | None => None,
-            Some(_) => modules.as_ref(),
-        };
-        let ws_merged = self.ws_merged.clone();
-        let experiment_config = self.experiment_config.clone();
-        let services = factory
-            .create(&ws_merged, modules_opt, &experiment_config)
-            .map_err(EngineError::new)?;
-        self.ports.gate_services = Some(services);
         Ok(())
     }
 
@@ -1406,7 +1283,7 @@ impl AbstractEngine {
             self.ws_section,
             Some(&self.experiment_config),
         );
-        crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
+        self.enforced_gate_rules = crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
             .map_err(|e| EngineError::new(format!("gateLayerEnforcedGates 配置非法: {e}")))?;
         self.ws = apply_ws_config(&self.ws_merged);
         self.reserve_native = self.ws.reserve_native.clone();
@@ -1445,14 +1322,13 @@ impl AbstractEngine {
         self.buy_signal_throttle = BuySignalThrottle::new(cooldown, max_per, cool_ticks);
 
         let tag = self.exp_tag();
-        let policy_by_id_js = self.point_types.sell_policy_jsval();
         let raw_cfg = self
             .ws_merged
             .get("factorSellFilter")
             .map(JsVal::from_json_value);
         let logs = self
             .sell_gate_wrapper
-            .init(raw_cfg.as_ref(), &self.experiment_id, &policy_by_id_js)
+            .init(raw_cfg.as_ref(), &self.experiment_id)
             .map_err(|e| EngineError::new(e.message))?;
         for l in logs {
             self.log_info(&tag, &l);
@@ -1602,44 +1478,26 @@ impl AbstractEngine {
         self.sell_legs = sell_jsv;
         self.sell_leg_scan_enabled = !self.sell_legs.is_empty();
 
-        // G4 startup summary (live cutover runbook assertions): strategy pack
-        // resolution, card config, point-type activation, gate modules and
-        // debounce parameters in one line. Roster counts are logged by the
-        // roster loader lines separately (JS live parity).
+        // G4 startup summary: strategy pack resolution, card config, debounce parameters.
         {
             let pack_id = self
                 .experiment_config
                 .get("strategyId")
                 .and_then(|v| v.as_str())
                 .unwrap_or("(none)");
-            let (pack_name, pack_version, modules_str) = match self.strategy_resolved.as_ref() {
+            let (pack_name, pack_version) = match self.strategy_resolved.as_ref() {
                 Some(sr) => (
                     sr.prop("name").js_to_string(),
                     sr.prop("version").js_to_string(),
-                    serde_json::to_string(&jsval_to_json(&sr.prop("modules")))
-                        .unwrap_or_else(|_| "{}".to_string()),
                 ),
-                None => ("(none)".to_string(), "(none)".to_string(), "null".to_string()),
+                None => ("(none)".to_string(), "(none)".to_string()),
             };
-            let (pt_active, pt_total) = match self.point_types.point_type_active_by_id.as_ref() {
-                Some(m) => (
-                    m.entries().iter().filter(|(_, v)| v.js_truthy()).count(),
-                    m.entries().len(),
-                ),
-                None => (0, 0),
-            };
-            let sell_pt_active = self
-                .point_types
-                .sell_point_type_active_by_id
-                .as_ref()
-                .map(|m| m.entries().iter().filter(|(_, v)| v.js_truthy()).count())
-                .unwrap_or(0);
             let per_card = match self.per_card_bnb {
                 Some(v) if v.is_finite() => format!("{}", v),
                 _ => "null".to_string(),
             };
             let summary = format!(
-                "🚀 启动摘要 | 策略包={} v{} ({}) | 买腿={} 卖腿={} | 卡牌={} perCardBNB={} | 点位类型激活={}/{} 停用专属腿={} | 卖出点位类型激活={} | 前提确认={} | 平台={} | debounce={}ms/{}ms | modules={}",
+                "🚀 启动摘要 | 策略包={} v{} ({}) | 买腿={} 卖腿={} | 卡牌={} perCardBNB={} | 平台={} | debounce={}ms/{}ms",
                 pack_name,
                 pack_version,
                 pack_id,
@@ -1647,15 +1505,9 @@ impl AbstractEngine {
                 sell_legs.len(),
                 self.cards_enabled,
                 per_card,
-                pt_active,
-                pt_total,
-                self.point_types.point_type_disabled_legs.len(),
-                sell_pt_active,
-                self.premise_enabled,
                 self.platforms.join("+"),
                 self.ws.signal_debounce_ms,
                 self.ws.signal_debounce_max_wait_ms,
-                modules_str,
             );
             self.log_info(&tag, &summary);
         }
@@ -1700,9 +1552,6 @@ impl AbstractEngine {
         }
         if self.burst_cooldown.is_some() {
             self.register_interval("burstCooldown", 1000.0);
-        }
-        if self.premise_enabled {
-            self.register_interval("premiseExit", 1000.0);
         }
         // 29. live execution layer (must precede restart recovery)
         if self.is_live() {
@@ -2736,17 +2585,6 @@ pub fn set_is_string_set(_s: &HashSet<String>) {}
 
 // ───────────────────────────── 代币生命周期分类（引擎侧） ─────────────────────────────
 
-fn point_type_entries_with_v2() -> Vec<(String, String)> {
-    richer_strategy::strategy::point_types()
-        .iter()
-        .filter_map(|t| {
-            t.condition_v2
-                .as_ref()
-                .map(|c| (t.id.clone(), c.clone()))
-        })
-        .collect()
-}
-
 fn lifecycle_segment_row(run_id: i64, seg: &richer_strategy::strategy::token_lifecycle::LifecycleSegment) -> Value {
     let mut ev = Map::new();
     for (k, v) in &seg.evidence {
@@ -2791,7 +2629,7 @@ impl AbstractEngine {
         }
         let age = self
             .token_lifecycle_tracker
-            .tradable_age_ms(token, now_ms.round() as i64)
+            .tradable_age_ms(token, (now_ms + 0.5).floor() as i64)
             .unwrap_or(0);
         age < (cfg.min_tradable_age_sec * 1000.0).ceil() as i64
     }
@@ -2916,7 +2754,7 @@ impl AbstractEngine {
         }
         // 当前因子口径：直接使用 factorsUpdated 已算好的当前因子（不再额外重建）。
         let fr = FactorResults::from_js_value(&factors.to_js_value());
-        let st = self.token_lifecycle_tracker.observe_at(token, &cfg, block, ts.round() as i64, &fr);
+        let st = self.token_lifecycle_tracker.observe_at(token, &cfg, block, (ts + 0.5).floor() as i64, &fr);
         self.token_lifecycle_segments
             .observe(token, block, ts as i64, &st);
         self.note_token_lifecycle_tick(token, block, ts);

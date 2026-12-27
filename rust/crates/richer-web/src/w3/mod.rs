@@ -1,10 +1,5 @@
-//! W3 routes: strategy library CRUD + validation + point-type / sell-point-type
-//! / module-version registries (spec §5, JS baseline `093732b3`
-//! `src/web/routes/strategy-library.routes.js` + `StrategyLibraryService.js`).
-//!
-//! Literal routes `/module-versions`, `/point-types`, `/sell-point-types` are
-//! dispatched before `/:id` (same hard requirement as the JS router
-//! registration order).
+//! W3 routes: strategy library CRUD + validation (spec §5, JS baseline
+//! `093732b3` `src/web/routes/strategy-library.routes.js` + `StrategyLibraryService.js`).
 
 use serde_json::Value;
 
@@ -15,28 +10,11 @@ use crate::http::{Request, Response};
 use crate::js;
 use crate::w2::{is_get, match_pattern, route_params, qv};
 
-pub mod registries;
 pub mod strategy_library;
 
-pub use registries::{
-    module_versions_json, point_types_json, sell_point_types_json,
-};
 pub use strategy_library::{
     create, create_js, get_by_id, get_usage, list, remove, update, update_js, ServiceError,
 };
-
-/// Literal GET routes that must match before `/:id` (spec §5.2).
-pub const LITERAL_GET_ROUTES: [&str; 3] = ["module-versions", "point-types", "sell-point-types"];
-
-/// Query `include` contains `"condition"` — JS `String(include || '').split(',').includes('condition')`.
-pub fn include_condition(req: &Request) -> bool {
-    let raw = match qv(req, "include") {
-        None => String::new(),
-        Some(v) if !js::truthy(&v) => String::new(),
-        Some(v) => js::to_string_js(&v),
-    };
-    raw.split(',').any(|part| part == "condition")
-}
 
 fn fail(error: ServiceError, fallback_status: u16) -> Response {
     let status = match error.status {
@@ -74,7 +52,7 @@ fn handle_create(state: &WebAppState, req: &Request) -> Response {
         None => {
             return crate::w2::error_json(
                 400,
-                "definition 必填（策略包：buyLegs/sellLegs/burstCooldown/modules——断流卖出=T233 腿化卖腿）",
+                "definition 必填（策略包：buyLegs/sellLegs/burstCooldown）",
             )
         }
     };
@@ -106,7 +84,7 @@ fn handle_update(state: &WebAppState, req: &Request, id: &str) -> Response {
         None => {
             return crate::w2::error_json(
                 400,
-                "definition 必填（策略包：buyLegs/sellLegs/burstCooldown/modules——断流卖出=T233 腿化卖腿）",
+                "definition 必填（策略包：buyLegs/sellLegs/burstCooldown）",
             )
         }
     };
@@ -138,21 +116,6 @@ fn handle_usage(state: &WebAppState, id: &str) -> Response {
     }
 }
 
-fn handle_module_versions() -> Response {
-    ok_data(200, module_versions_json())
-}
-
-fn handle_point_types(req: &Request) -> Response {
-    ok_data(200, point_types_json(include_condition(req)))
-}
-
-fn handle_sell_point_types(req: &Request) -> Response {
-    match sell_point_types_json(include_condition(req)) {
-        Ok(data) => ok_data(200, data),
-        Err(message) => crate::w2::error_json(500, &message),
-    }
-}
-
 pub fn str_is_blank(s: &str) -> bool {
     richer_strategy::numeric::js_trim(s).is_empty()
 }
@@ -165,16 +128,6 @@ pub fn dispatch(state: &WebAppState, req: &Request) -> Option<Response> {
     if is_get(req) {
         if match_pattern(path, &["api", "strategy-library"]).is_some() {
             return Some(handle_list(state));
-        }
-        // Literal GET routes MUST be checked before `/:id`.
-        if match_pattern(path, &["api", "strategy-library", "module-versions"]).is_some() {
-            return Some(handle_module_versions());
-        }
-        if match_pattern(path, &["api", "strategy-library", "point-types"]).is_some() {
-            return Some(handle_point_types(req));
-        }
-        if match_pattern(path, &["api", "strategy-library", "sell-point-types"]).is_some() {
-            return Some(handle_sell_point_types(req));
         }
         if let Some(p) = route_params!(match_pattern(path, &["api", "strategy-library", ":id"])) {
             return Some(handle_get_by_id(state, &p[0]));

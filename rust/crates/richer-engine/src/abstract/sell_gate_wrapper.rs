@@ -1,17 +1,14 @@
 //! Sell-side gate wrapper: `_initFactorSellFilter` / `_factorSellFilterEvaluate` /
-//! `_persistFactorSellFilterSignal` / `_sellDebounceTypeKey`
-//! (abstract-engine-mechanisms.md §6.1).
+//! `_persistFactorSellFilterSignal` (abstract-engine-mechanisms.md §6.1).
 //!
-//! Thin engine-side adapter over `richer_analysis::engine_contract` (M3 single
-//! implementation) + `sell_point_classifier`; owns only the per-engine state
-//! (normalized cfg + per token|leg log/persist dedupe map).
+//! Thin engine-side adapter over `richer_analysis::engine_contract`; owns only
+//! the per-engine state (normalized cfg + per token|leg log/persist dedupe map).
 
 use indexmap::IndexMap;
 use richer_analysis::engine_contract::{
     build_blocked_signal_shape, engine_factor_sell_filter_evaluate, engine_init_factor_sell_filter,
     BlockedSignalShape, EngineEvalOutcome, JsThrowError,
 };
-use richer_analysis::sell_point_classifier::classify_sell_point_type_core;
 use richer_strategy::JsVal;
 
 /// Per-engine sell-gate wrapper state.
@@ -45,9 +42,8 @@ impl SellGateWrapper {
         &mut self,
         raw_cfg: Option<&JsVal>,
         experiment_id: &str,
-        policy_by_id: &JsVal,
     ) -> Result<Vec<String>, JsThrowError> {
-        let outcome = engine_init_factor_sell_filter(raw_cfg, experiment_id, policy_by_id)?;
+        let outcome = engine_init_factor_sell_filter(raw_cfg, experiment_id)?;
         self.cfg = outcome.cfg;
         self.cfg_present = !matches!(
             self.cfg,
@@ -76,8 +72,6 @@ impl SellGateWrapper {
     /// zero persisted info. Blocked path: dedupe by `token|legId` + same rule.
     pub fn evaluate(
         &mut self,
-        active_by_id: Option<&JsVal>,
-        policy_by_id: Option<&JsVal>,
         token: &JsVal,
         strategy: &JsVal,
         factors: &JsVal,
@@ -86,8 +80,6 @@ impl SellGateWrapper {
     ) -> EngineEvalOutcome {
         engine_factor_sell_filter_evaluate(
             Some(&self.cfg),
-            active_by_id,
-            policy_by_id,
             token,
             strategy,
             factors,
@@ -118,40 +110,4 @@ impl SellGateWrapper {
             fallback_now_ms,
         )
     }
-}
-
-/// `_sellDebounceTypeKey(factors, fsf, strategy)`:
-/// - no strategy / no `sellDebounceByType` (falsy) → `None`
-/// - `fsf.pointType.type` string → that type
-/// - else classify sell point type at current factors (`activeById`) → type
-pub fn sell_debounce_type_key(
-    factors: Option<&JsVal>,
-    fsf: Option<&JsVal>,
-    strategy: Option<&JsVal>,
-    active_by_id: Option<&JsVal>,
-) -> Option<String> {
-    let strategy = strategy?;
-    if !strategy.prop("sellDebounceByType").js_truthy() {
-        return None;
-    }
-    if let Some(fsf_v) = fsf {
-        let pt = fsf_v.prop("pointType");
-        if pt.is_plain_object() {
-            if let JsVal::String(t) = pt.prop("type") {
-                return Some(t);
-            }
-        }
-    }
-    let factors_v = factors?;
-    let active = match active_by_id {
-        Some(a) if a.js_truthy() => a.clone(),
-        _ => JsVal::Null,
-    };
-    let pt = classify_sell_point_type_core(factors_v, &active, &JsVal::Null);
-    if pt.is_plain_object() {
-        if let JsVal::String(t) = pt.prop("type") {
-            return Some(t);
-        }
-    }
-    None
 }

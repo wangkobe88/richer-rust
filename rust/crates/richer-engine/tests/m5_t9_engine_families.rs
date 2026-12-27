@@ -20,7 +20,6 @@ use richer_engine::traders::uint::U256;
 use richer_engine::traders::util::{hex_encode_0x, hex_encode_lower};
 use richer_fa::types::{FactorMap, FactorValue};
 use richer_strategy::strategy::value::OrderedMap;
-use richer_strategy::strategy::{classify_point_type, classify_sell_point_type};
 use richer_strategy::FactorResults;
 use serde_json::{json, Value};
 
@@ -400,63 +399,3 @@ fn m5_t9_pure_fixtures_match_rust_implementations() {
     }
 }
 
-#[test]
-fn m5_t9_classify_and_arm_fixtures_match_rust_registries() {
-    // Spot-check all 29 pointType fixtures and 7 sellPointType fixtures against
-    // the richer-strategy classifiers (real registries, no JS at runtime).
-    let dir = repo_root().join("rust/fixtures/engine/fixtures");
-    let mut pt_checked = 0;
-    for entry in fs::read_dir(&dir).expect("fixtures dir") {
-        let path = entry.unwrap().path();
-        let fname = path.file_name().unwrap().to_string_lossy().to_string();
-        if !fname.ends_with(".json") {
-            continue;
-        }
-        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        match doc.get("kind").and_then(Value::as_str) {
-            Some("point_type_classify") => {
-                let op = &doc["script"][0];
-                let fr = FactorResults::from_fixture_json(&op["factors"]).unwrap();
-                let active = ordered_from_json(&op["active_by_id"]);
-                let info = classify_point_type(&fr, Some(&active)).expect("normal fallback");
-                let actual = richer_engine::r#abstract::lifecycle::jsval_to_json(&info.to_js_val());
-                assert_same(&doc["expect"]["outputs"]["pt"], &actual, &doc["id"].as_str().unwrap());
-                pt_checked += 1;
-            }
-            Some("sell_point_type_classify") => {
-                let op = &doc["script"][0];
-                let fr = FactorResults::from_fixture_json(&op["factors"]).unwrap();
-                let info = classify_sell_point_type(&fr, None, None).expect("normal fallback");
-                let actual = richer_engine::r#abstract::lifecycle::jsval_to_json(&info.to_js_val());
-                assert_same(&doc["expect"]["outputs"]["spt"], &actual, &doc["id"].as_str().unwrap());
-            }
-            Some("arm_evaluate") => {
-                let op = &doc["script"][0];
-                let res = richer_analysis::factor_checks::eval::evaluate_factor_pre_buy(
-                    &jsv(op["snapshot"].clone()),
-                    &jsv(op["opts"].clone()),
-                )
-                .unwrap();
-                let r = richer_engine::r#abstract::lifecycle::jsval_to_json(&res);
-                let mut gate_ids: Vec<String> = Vec::new();
-                for g in r["gates"].as_array().cloned().unwrap_or_default() {
-                    if let Some(id) = g.get("id").and_then(Value::as_str) {
-                        if !gate_ids.iter().any(|x| x == id) {
-                            gate_ids.push(id.to_string());
-                        }
-                    }
-                }
-                let actual = json!({
-                    "pass": r["pass"].as_bool().unwrap_or(false),
-                    "reason": match r.get("reason") { Some(Value::String(s)) => json!(s), _ => Value::Null },
-                    "arms": r["arms"].clone(),
-                    "rawHits": r["rawHits"].clone(),
-                    "gateIds": gate_ids,
-                });
-                assert_same(&doc["expect"]["outputs"]["arm"], &actual, &doc["id"].as_str().unwrap());
-            }
-            _ => {}
-        }
-    }
-    assert_eq!(pt_checked, 14, "all 14 current pointType fixtures checked");
-}

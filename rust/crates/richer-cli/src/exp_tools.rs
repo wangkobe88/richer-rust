@@ -1,135 +1,15 @@
 //! M3-T8 small experiment tools:
-//! - `exp-types` (`scripts/tmp-noconv-exptypes.cjs`, read-only activation table check)
 //! - `exp-window` (`scripts/tmp-mm-set-window.cjs`, write window on fresh cloned backtest row)
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use richer_analysis::jsutil::{obj_set, prop, to_num};
 use richer_analysis::jstime::date_parse_value;
 use richer_core::jsnum;
 use richer_core::Clock;
-use richer_strategy::strategy::constants::POINT_TYPE_VERSION;
-use richer_strategy::strategy::point_type::{
-    active_lookup, effective_point_type_active, resolve_point_type_override,
-};
 use richer_strategy::JsVal;
 
 use crate::tools_json::compact_stringify;
-
-// ───────────────────────── exp-types ─────────────────────────
-
-pub trait ExpTypesGateway {
-    /// `experiments` select id,experiment_name,config eq id limit 1.
-    /// `Ok(None)` = no row; `Err(message)` = query error.
-    fn experiment_row(&mut self, id: &str) -> Result<Option<JsVal>, String>;
-}
-
-pub struct UnavailableExpTypesGateway;
-impl ExpTypesGateway for UnavailableExpTypesGateway {
-    fn experiment_row(&mut self, _id: &str) -> Result<Option<JsVal>, String> {
-        Err("exp-types: 真实 DB 网关未接线（需宿主注入 ExpTypesGateway）".to_string())
-    }
-}
-
-pub struct ExpTypesEnv {
-    pub gateway: Box<dyn ExpTypesGateway>,
-    pub logs: Vec<String>,
-    pub stderr: Vec<String>,
-}
-
-/// Run exp-types; returns exit code (0 same / 8 mismatch / 2 usage / 4 missing / 1 exc).
-pub fn run_exp_types(argv: &[String], env: &mut ExpTypesEnv) -> i32 {
-    let exp = argv.first().cloned().unwrap_or_default();
-    let csv = argv.get(1).cloned().unwrap_or_default();
-    if exp.is_empty() || csv.is_empty() {
-        env.stderr.push(
-            "用法：tmp-noconv-exptypes.cjs <实验id> <期望激活的类型,逗号分隔>".to_string(),
-        );
-        return 2;
-    }
-    let mut want: Vec<String> = csv
-        .split(',')
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    want.sort();
-    let uniq: HashSet<&String> = want.iter().collect();
-    if uniq.len() != want.len() {
-        env.stderr.push("期望清单有重复".to_string());
-        return 2;
-    }
-    let row = match env.gateway.experiment_row(&exp) {
-        Ok(Some(r)) => r,
-        Ok(None) => {
-            env.stderr.push("EXP_MISSING null".to_string());
-            return 4;
-        }
-        Err(msg) => {
-            env.stderr.push(format!("EXP_MISSING {}", msg));
-            return 4;
-        }
-    };
-    let cfg_v = prop(&row, "config");
-    let cfg = if cfg_v.js_truthy() { cfg_v } else { JsVal::object() };
-    let pt_v = prop(&cfg, "pointTypes");
-    let override_map = match resolve_point_type_override(&pt_v) {
-        Ok(m) => m,
-        Err(e) => {
-            env.stderr.push(format!("EXC {}", e));
-            return 1;
-        }
-    };
-    let eff = effective_point_type_active(override_map.as_ref());
-    let mut got: Vec<String> = eff
-        .entries()
-        .iter()
-        .filter(|(k, _)| active_lookup(&eff, k) == Some(true))
-        .map(|(k, _)| k.clone())
-        .collect();
-    got.sort();
-    let same = got == want;
-    let id_str = prop(&row, "id").js_to_string();
-    let name_str = prop(&row, "experiment_name").js_to_string();
-    env.logs.push(format!(
-        "EXP_POINTTYPES id={} name={} source={} PT={}",
-        id_str,
-        name_str,
-        if override_map.is_some() { "override" } else { "registry" },
-        POINT_TYPE_VERSION
-    ));
-    env.logs.push(format!(
-        "EXP_POINTTYPES active={}{}",
-        got.join(","),
-        if same {
-            " ✓".to_string()
-        } else {
-            format!(" ｜期望={}", want.join(","))
-        }
-    ));
-    if same {
-        0
-    } else {
-        8
-    }
-}
-
-pub fn run_exp_types_cli(args: &[String]) -> i32 {
-    let store = crate::prod_gateways::ProdStore::from_env();
-    let mut env = ExpTypesEnv {
-        gateway: Box::new(crate::prod_gateways::ProdExpTypesGateway::new(store)),
-        logs: Vec::new(),
-        stderr: Vec::new(),
-    };
-    let code = run_exp_types(args, &mut env);
-    for l in env.logs.iter() {
-        println!("{}", l);
-    }
-    for e in env.stderr.iter() {
-        eprintln!("{}", e);
-    }
-    code
-}
 
 // ───────────────────────── exp-window ─────────────────────────
 
@@ -330,14 +210,8 @@ pub fn run_exp_window(argv: &[String], env: &mut ExpWindowEnv) -> i32 {
         Some(&jsnum::JsValue::Number(2.0)),
     )
     .unwrap_or_default();
-    let pt_v = prop(&got_cfg, "pointTypes");
-    let pt_text = if pt_v.js_truthy() {
-        compact_stringify(&pt_v)
-    } else {
-        "无（吃注册表缺省）".to_string()
-    };
     env.logs.push(format!(
-        "SET_WINDOW_OK {}｜{}｜{} ~ {}｜{} 小时｜signalGateReal={}｜initialBalance={}｜点位类型覆盖段={}｜包={}",
+        "SET_WINDOW_OK {}｜{}｜{} ~ {}｜{} 小时｜signalGateReal={}｜initialBalance={}｜包={}",
         exp,
         got_name.js_to_string(),
         g_start.js_to_string(),
@@ -345,7 +219,6 @@ pub fn run_exp_window(argv: &[String], env: &mut ExpWindowEnv) -> i32 {
         hours,
         g_sgr.js_to_string(),
         prop(&g, "initialBalance").js_to_string(),
-        pt_text,
         prop(&got_cfg, "strategyId").js_to_string()
     ));
     let _ = obj_set;

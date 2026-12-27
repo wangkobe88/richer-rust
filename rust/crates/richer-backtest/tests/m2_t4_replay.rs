@@ -126,8 +126,6 @@ fn base_replay_config() -> ReplayConfig {
         stop_loss_enabled: false,
         stop_loss_scan_ms: None,
         burst_cooldown_enabled: false,
-        premise_enabled: false,
-        premise_fail_exit_active: false,
         sell_hard_exits_enabled: true,
         write_buffer_enabled: true,
         signal_debounce_ms: 200.0,
@@ -248,35 +246,12 @@ struct HooksState {
     buy_fires: Vec<(String, f64)>,
     force_requests: Vec<ForceSellRequest>,
     force_outcomes: HashMap<String, ForceSellOutcome>,
-    premise_verdict: Option<PremiseVerdict>,
-    premise_gate: Option<PremiseConfirmGate>,
-    fp_retry: bool,
 }
 
 struct RecordingHooks {
     s: Rc<RefCell<HooksState>>,
 }
 impl LoopHooks for RecordingHooks {
-    fn premise_observe(
-        &mut self,
-        token: &str,
-        _f: &FactorMap,
-        _ts: f64,
-        _st: &mut ReplayState,
-    ) -> PremiseVerdict {
-        self.s.borrow_mut().events.push(format!("premise_observe:{}", token));
-        self.s.borrow().premise_verdict.unwrap_or(PremiseVerdict::None)
-    }
-    fn premise_confirm_gate(
-        &mut self,
-        _t: &PoolToken,
-        _f: &FactorMap,
-        _ts: f64,
-        _st: &mut ReplayState,
-    ) -> PremiseConfirmGate {
-        self.s.borrow_mut().events.push("premise_confirm_gate".into());
-        self.s.borrow().premise_gate.unwrap_or(PremiseConfirmGate::Pass)
-    }
     fn hard_exit_hit(
         &mut self,
         kind: HardExitKind,
@@ -318,29 +293,6 @@ impl LoopHooks for RecordingHooks {
             .push(format!("evaluate_sell_path:{}", token.token));
         TradeOutcome::ok()
     }
-    fn fp_retry_due(
-        &mut self,
-        _token_address: &str,
-        _tick_now: f64,
-        _st: &mut ReplayState,
-    ) -> bool {
-        self.s.borrow().fp_retry
-    }
-    fn try_fp_retry(
-        &mut self,
-        token: &str,
-        _t: &PoolToken,
-        _f: Option<&FactorMap>,
-        _tick: &ReplayTick,
-        tick_now: f64,
-        _st: &mut ReplayState,
-    ) -> bool {
-        if self.s.borrow().fp_retry {
-            self.s.borrow_mut().events.push(format!("fp_retry:{}:{}", token, tick_now));
-            return true;
-        }
-        false
-    }
     fn run_buy_evaluation(
         &mut self,
         token: &str,
@@ -370,9 +322,6 @@ impl LoopHooks for RecordingHooks {
     }
     fn scan_burst_cooldown(&mut self, ts: f64, _st: &mut ReplayState) {
         self.s.borrow_mut().events.push(format!("burst_scan:{}", ts));
-    }
-    fn scan_premise_exit(&mut self, ts: f64, _st: &mut ReplayState) {
-        self.s.borrow_mut().events.push(format!("premise_scan:{}", ts));
     }
     fn scan_holdings_stop_loss(&mut self, ts: f64, _st: &mut ReplayState) {
         self.s.borrow_mut().events.push(format!("stop_loss_scan:{}", ts));
@@ -1073,31 +1022,6 @@ fn replay_prune_restream_reanchor_and_skip_build_and_fp_retry() {
     assert!(h.hooks.borrow().buy_fires.is_empty());
     assert!(h.fa.borrow().build_calls.is_empty());
 
-    // FP retry takes over tick -> continue before debounce touch
-    let mut fa2 = FakeFaState::default();
-    fa2.factors.insert("0xT".into(), empty_factor_map());
-    let mut h2 = {
-        let harness = new_harness(
-            cfg.clone(),
-            clock.clone(),
-            vec![tick("0xT", BASE, 1, 0.1)],
-            meta_map(&[("0xT", "T")]),
-            vec![],
-            fa2,
-        );
-        harness.hooks.borrow_mut().fp_retry = true;
-        harness
-    };
-    let out2 = h2.engine.run();
-    assert!(out2.completed);
-    assert!(h2.hooks.borrow().buy_fires.is_empty());
-    assert!(h2
-        .hooks
-        .borrow()
-        .events
-        .iter()
-        .any(|e| e.starts_with("fp_retry:0xT:")));
-
     // pruned state missing -> restream re-anchor on second tick (register called again, no second token row)
     let mut cfg3 = base_replay_config();
     cfg3.fa_prune_max_age_ms = 1000.0;
@@ -1231,11 +1155,10 @@ fn replay_real_fa_integration_and_backtest_engine_attach() {
 }
 
 #[test]
-fn replay_hard_exit_chain_order_and_premise_skip() {
+fn replay_hard_exit_chain_order() {
     let clock = Arc::new(MapClock::new((BASE + 50_000.0) as i64));
     let mut cfg = base_replay_config();
     cfg.tick_build_skip = false;
-    cfg.premise_enabled = true;
     let ticks = vec![tick("0xT", BASE, 1, 0.1)];
     let fa = empty_fa_with("0xT");
     let mut h = {
@@ -1249,47 +1172,11 @@ fn replay_hard_exit_chain_order_and_premise_skip() {
     let out = h.engine.run();
     assert!(out.completed);
     let events = h.hooks.borrow().events.clone();
-    // premise observe called first, then hard exit chain in strict order until NoBuy hits
     let pos = |needle: &str| events.iter().position(|e| e == needle).unwrap();
-    assert!(pos("premise_observe:0xT") < pos("hard_exit_hit:firstBlockExit"));
     assert!(pos("hard_exit_hit:firstBlockExit") < pos("hard_exit_hit:noBuyExit"));
     assert!(events.iter().any(|e| e.starts_with("emit_hard_exit:noBuyExit:")));
     assert!(!events.iter().any(|e| e == "hard_exit_hit:slamNoCoverExit"));
     assert!(!events.iter().any(|e| e.starts_with("evaluate_sell_path")));
-
-    // premise Holds + Pass => skip sell chain entirely
-    let mut h2 = {
-        let mut harness = new_harness(
-            cfg_premise(),
-            clock,
-            vec![tick("0xT", BASE, 1, 0.1)],
-            meta_map(&[("0xT", "T")]),
-            vec![],
-            empty_fa_with("0xT"),
-        );
-        let st = &mut harness.engine.state;
-        st.add_pool_token(&json!({"token":"0xT","chain":"bsc","symbol":"T","platform":"fourmeme"}));
-        st.record_buy_fill("0xT", "T", 10.0, 1.0, Some(BASE - 1000.0), 10.0);
-        let mut hs = harness.hooks.borrow_mut();
-        hs.premise_verdict = Some(PremiseVerdict::Holds);
-        hs.premise_gate = Some(PremiseConfirmGate::Pass);
-        drop(hs);
-        harness
-    };
-    let out2 = h2.engine.run();
-    assert!(out2.completed);
-    let ev2 = h2.hooks.borrow().events.clone();
-    assert!(ev2.contains(&"premise_observe:0xT".to_string()));
-    assert!(ev2.contains(&"premise_confirm_gate".to_string()));
-    assert!(!ev2.iter().any(|e| e.starts_with("hard_exit_hit")));
-    assert!(!ev2.iter().any(|e| e.starts_with("evaluate_sell_path")));
-}
-
-fn cfg_premise() -> ReplayConfig {
-    let mut cfg = base_replay_config();
-    cfg.tick_build_skip = false;
-    cfg.premise_enabled = true;
-    cfg
 }
 
 #[test]

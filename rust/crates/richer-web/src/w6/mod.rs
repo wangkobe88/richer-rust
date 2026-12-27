@@ -9,7 +9,6 @@ use crate::app::WebAppState;
 use crate::http::{Request, Response};
 use crate::w2::{error_json, is_get, match_pattern, route_params};
 
-pub mod buy_point_sets;
 pub mod charts;
 pub mod rosters;
 pub mod trader_trades;
@@ -35,12 +34,6 @@ pub fn dispatch(state: &WebAppState, req: &Request) -> Option<Response> {
     let path = req.path();
 
     if is_get(req) {
-        if match_pattern(path, &["api", "buy-point-sets"]).is_some() {
-            return Some(buy_point_sets::list_sets(state));
-        }
-        if match_pattern(path, &["api", "buy-point-set"]).is_some() {
-            return Some(buy_point_sets::get_set(state, req));
-        }
         if match_pattern(path, &["api", "ticks"]).is_some() {
             return Some(charts::ticks(state, req));
         }

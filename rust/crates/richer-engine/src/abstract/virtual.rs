@@ -10,9 +10,7 @@ use richer_core::js::js_number_to_string;
 use richer_core::jsnum;
 use serde_json::{Map, Value};
 
-use crate::config::{
-    buy_amount_for, calculate_buy_amount, point_type_card_quota_for, BuyAmountResult,
-};
+use crate::config::{buy_amount_for, calculate_buy_amount, BuyAmountResult};
 use crate::entities::{parse_date_ms, Trade};
 use crate::js_format::js_to_fixed;
 use crate::r#abstract::lifecycle::{AbstractEngine, RoundLedgerEntry};
@@ -40,10 +38,7 @@ fn signal_quota_json(signal: &EngineSignal) -> Value {
     if let Some(v) = signal.manual_amount_bnb {
         m.insert("manualAmountBnb".into(), json_number(v));
     }
-    let mut meta = Map::new();
-    if let Some(pt) = signal.metadata.get("pointType") {
-        meta.insert("pointType".into(), pt.clone());
-    }
+    let meta = Map::new();
     m.insert("metadata".into(), Value::Object(meta));
     Value::Object(m)
 }
@@ -95,14 +90,6 @@ impl AbstractEngine {
         }
     }
 
-    pub fn point_type_card_quota(
-        &self,
-        signal: &EngineSignal,
-    ) -> crate::config::PointTypeCardQuota {
-        let signal_json = signal_quota_json(signal);
-        point_type_card_quota_for(&self.buy_amount_cfg.point_type_card_quota, &signal_json)
-    }
-
     /// `_buyAmountFor(signal)` public helper (used by logs / live).
     pub fn buy_amount_for_signal(&self, signal: &EngineSignal) -> f64 {
         buy_amount_for(&self.buy_amount_cfg, &signal_quota_json(signal))
@@ -152,39 +139,10 @@ impl AbstractEngine {
         } else {
             0.0
         };
-        let pt_quota = self.point_type_card_quota(signal);
-
         let mut trade_meta = match metadata.as_object() {
             Some(m) => m.clone(),
             None => Map::new(),
         };
-        let pt_type = signal
-            .metadata
-            .get("pointType")
-            .and_then(|p| p.get("type"))
-            .and_then(|t| t.as_str())
-            .map(|s| s.to_string());
-        if let Some(t) = &pt_type {
-            trade_meta.insert("pointType".into(), Value::String(t.clone()));
-        }
-        if pt_quota.configured {
-            let mut q = Map::new();
-            q.insert(
-                "type".into(),
-                pt_quota
-                    .ty
-                    .clone()
-                    .map(Value::String)
-                    .unwrap_or(Value::Null),
-            );
-            q.insert("ratio".into(), json_number(pt_quota.ratio));
-            let leg_cards = match signal_cards_value(signal) {
-                Some(v) => v.clone(),
-                None => Value::from(1),
-            };
-            q.insert("legCards".into(), leg_cards);
-            trade_meta.insert("pointTypeCardQuota".into(), Value::Object(q));
-        }
         if let Some(ct) = &card_trade {
             trade_meta.insert("cardTrade".into(), ct.to_value());
         }

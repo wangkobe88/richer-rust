@@ -381,64 +381,17 @@ pub struct BuyAmountConfig {
     pub trade_amount: f64,
     pub per_card_bnb: Option<f64>,
     pub cards_enabled: bool,
-    /// `pointTypes.cardQuota` map (type → ratio).
-    pub point_type_card_quota: Map<String, Value>,
 }
 
 impl BuyAmountConfig {
     pub fn from_experiment_config(experiment_config: &Value) -> Self {
         let trade_amount = parse_trade_amount(experiment_config);
         let card = parse_card_config(experiment_config);
-        let quota = prop(experiment_config, "pointTypes")
-            .and_then(|o| prop(o, "cardQuota"))
-            .and_then(|v| v.as_object())
-            .cloned()
-            .unwrap_or_default();
         Self {
             trade_amount,
             per_card_bnb: card.per_card_bnb,
             cards_enabled: card.cards_enabled,
-            point_type_card_quota: quota,
         }
-    }
-}
-
-/// `_pointTypeCardQuotaFor(signal)` result.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PointTypeCardQuota {
-    pub ty: Option<String>,
-    pub ratio: f64,
-    pub configured: bool,
-}
-
-/// Resolve pointType card quota for a signal (reads `signal.metadata.pointType.type`).
-pub fn point_type_card_quota_for(
-    quota_map: &Map<String, Value>,
-    signal: &Value,
-) -> PointTypeCardQuota {
-    let ty = prop(signal, "metadata")
-        .and_then(|m| prop(m, "pointType"))
-        .and_then(|pt| prop(pt, "type"))
-        .and_then(|t| t.as_str())
-        .map(|s| s.to_string());
-    match &ty {
-        Some(t) => match quota_map.get(t) {
-            Some(v) => PointTypeCardQuota {
-                ty: ty.clone(),
-                ratio: to_js_number(v),
-                configured: true,
-            },
-            None => PointTypeCardQuota {
-                ty: ty.clone(),
-                ratio: 1.0,
-                configured: false,
-            },
-        },
-        None => PointTypeCardQuota {
-            ty: None,
-            ratio: 1.0,
-            configured: false,
-        },
     }
 }
 
@@ -459,8 +412,6 @@ pub fn buy_amount_for(cfg: &BuyAmountConfig, signal: &Value) -> f64 {
             }
         }
     }
-    let quota = point_type_card_quota_for(&cfg.point_type_card_quota, signal);
-    let ratio = quota.ratio;
     if cfg.cards_enabled {
         let cards = match prop(signal, "cards") {
             Some(v) if !v.is_null() => to_js_number(v),
@@ -470,15 +421,9 @@ pub fn buy_amount_for(cfg: &BuyAmountConfig, signal: &Value) -> f64 {
             Some(v) => v,
             None => 0.0,
         };
-        if ratio == 1.0 {
-            decimal_mul_to_number(per_card, cards)
-        } else {
-            decimal_mul_to_number(decimal_mul_to_number(per_card, cards), ratio)
-        }
-    } else if ratio == 1.0 {
-        cfg.trade_amount
+        decimal_mul_to_number(per_card, cards)
     } else {
-        decimal_mul_to_number(cfg.trade_amount, ratio)
+        cfg.trade_amount
     }
 }
 

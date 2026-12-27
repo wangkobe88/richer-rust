@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use richer_backtest::backtest_exec::{
-    calculate_buy_amount, BacktestExecution, ExecutionConfig, PointTypeCardQuota, TradeResult,
+    calculate_buy_amount, BacktestExecution, ExecutionConfig, TradeResult,
 };
 use richer_backtest::backtest_io::{
     decimal_from_f64, BufferedReplaySink, MemoryWriteSink,
@@ -131,7 +131,6 @@ fn buy_partial_sell_full_close_probe_and_rows() {
         0.5,
         Some("sig1"),
         None,
-        &PointTypeCardQuota::default(),
         meta.clone(),
         Some(2000.0),
         &mut sk,
@@ -219,7 +218,6 @@ fn fee_boundary_failure_not_inserted() {
         0.5,
         None,
         None,
-        &PointTypeCardQuota::default(),
         json!({"timestamp": "1970-01-01T00:00:02.000Z"}),
         Some(2000.0),
         &mut sk,
@@ -236,35 +234,23 @@ fn fee_boundary_failure_not_inserted() {
 fn calculate_buy_amount_probes_and_card_ledger() {
     let bal = |x: f64| decimal_from_f64(x);
     assert_eq!(
-        calculate_buy_amount(&bal(100.0), true, 0.05, 0.1, Some(&json!(4)), &PointTypeCardQuota::default())
-            .to_number(),
+        calculate_buy_amount(&bal(100.0), true, 0.05, 0.1, Some(&json!(4))).to_number(),
         0.2
     );
-    let q = PointTypeCardQuota {
-        quota_type: Some("t".into()),
-        ratio: 0.5,
-        configured: true,
-    };
     assert_eq!(
-        calculate_buy_amount(&bal(100.0), true, 0.05, 0.1, Some(&json!(4)), &q).to_number(),
-        0.1
-    );
-    assert_eq!(
-        calculate_buy_amount(&bal(0.199999), true, 0.05, 0.1, Some(&json!(4)), &PointTypeCardQuota::default())
-            .to_number(),
+        calculate_buy_amount(&bal(0.199999), true, 0.05, 0.1, Some(&json!(4))).to_number(),
         0.0
     );
     assert_eq!(
-        calculate_buy_amount(&bal(0.0999), false, 0.05, 0.1, None, &PointTypeCardQuota::default())
-            .to_number(),
+        calculate_buy_amount(&bal(0.0999), false, 0.05, 0.1, None).to_number(),
         0.0
     );
     assert_eq!(
-        calculate_buy_amount(&bal(0.05), false, 0.05, 0.1, None, &q).to_number(),
-        0.05
+        calculate_buy_amount(&bal(0.05), false, 0.05, 0.1, None).to_number(),
+        0.0
     );
     assert_eq!(
-        calculate_buy_amount(&bal(0.0499), false, 0.05, 0.1, None, &q).to_number(),
+        calculate_buy_amount(&bal(0.0499), false, 0.05, 0.1, None).to_number(),
         0.0
     );
 
@@ -275,18 +261,12 @@ fn calculate_buy_amount_probes_and_card_ledger() {
     ));
     let mut ex = exec(clock, true);
     let mut sk = sink();
-    let q2 = PointTypeCardQuota {
-        quota_type: Some("pt".into()),
-        ratio: 0.5,
-        configured: true,
-    };
     let r = ex.execute_buy(
         "0xa",
         "A",
         0.5,
         Some("s1"),
         Some(&json!(4)),
-        &q2,
         json!({"timestamp": "1970-01-01T00:00:02.000Z"}),
         Some(2000.0),
         &mut sk,
@@ -294,8 +274,7 @@ fn calculate_buy_amount_probes_and_card_ledger() {
     assert!(r.success, "{:?}", r);
     assert_eq!(ex.cards.get("0xa"), 4.0);
     let row = sk.all_rows()[0].1.clone();
-    assert_eq!(row["input_amount"], "0.1"); // perCard .05*4*.5
-    assert_eq!(row["metadata"]["pointTypeCardQuota"], json!({"type":"pt","ratio":0.5,"legCards":4}));
+    assert_eq!(row["input_amount"], "0.2"); // perCard .05*4
     assert_eq!(row["metadata"]["cardTrade"]["cards"].as_f64(), Some(4.0));
     assert_eq!(row["metadata"]["cardTrade"]["before"].as_f64(), Some(0.0));
     assert_eq!(row["metadata"]["cardTrade"]["after"].as_f64(), Some(4.0));
@@ -305,7 +284,6 @@ fn calculate_buy_amount_probes_and_card_ledger() {
         0.5,
         Some("s2"),
         Some(&json!(2)),
-        &PointTypeCardQuota::default(),
         json!({"timestamp": "1970-01-01T00:00:03.000Z"}),
         Some(3000.0),
         &mut sk,

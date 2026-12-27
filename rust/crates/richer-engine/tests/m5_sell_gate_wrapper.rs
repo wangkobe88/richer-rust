@@ -11,14 +11,14 @@ fn jsv(v: Value) -> JsVal {
 #[test]
 fn init_null_is_absent_and_dirty_config_throws() {
     let mut w = SellGateWrapper::new();
-    let logs = w.init(None, "exp-1", &JsVal::Null).unwrap();
+    let logs = w.init(None, "exp-1").unwrap();
     assert!(logs.is_empty());
     assert!(!w.cfg_present());
 
     // `{enabled:false}` normalizes to null → JS quirk TypeError in M3 engine_contract
     let mut w = SellGateWrapper::new();
     let err = w
-        .init(Some(&jsv(json!({"enabled": false}))), "exp-1", &JsVal::Null)
+        .init(Some(&jsv(json!({"enabled": false}))), "exp-1")
         .unwrap_err();
     assert_eq!(err.name, "TypeError");
     assert!(err.message.contains("smartHold"));
@@ -26,14 +26,14 @@ fn init_null_is_absent_and_dirty_config_throws() {
     // invalid config → exact prefix
     let mut w = SellGateWrapper::new();
     let err = w
-        .init(Some(&jsv(json!({"famousHold": {"maxSinceBuySec": -5}}))), "exp-1", &JsVal::Null)
+        .init(Some(&jsv(json!({"famousHold": {"maxSinceBuySec": -5}}))), "exp-1")
         .unwrap_err();
     assert!(err.message.starts_with("factorSellFilter 配置非法："));
     assert!(err.message.ends_with("，拒绝启动"));
 
     // valid empty object → defaults, configured, logs one SellEval line
     let mut w = SellGateWrapper::new();
-    let logs = w.init(Some(&jsv(json!({"enabled": true}))), "exp-1", &JsVal::Null).unwrap();
+    let logs = w.init(Some(&jsv(json!({"enabled": true}))), "exp-1").unwrap();
     assert!(w.cfg_present());
     assert_eq!(logs.len(), 1);
     assert!(logs[0].contains("exp-1 SellEval"));
@@ -44,8 +44,6 @@ fn init_null_is_absent_and_dirty_config_throws() {
 fn evaluate_no_cfg_non_detection_early_return_three_keys() {
     let mut w = SellGateWrapper::new();
     let out = w.evaluate(
-        None,
-        None,
         &jsv(json!({"token": "0xt", "symbol": "T"})),
         &jsv(json!({"id": "sell_0_0", "name": "P0"})),
         &jsv(json!({"profitPercent": 5})),
@@ -62,8 +60,6 @@ fn evaluate_no_cfg_non_detection_early_return_three_keys() {
 
     // detection leg passes through even without cfg (T298): 5-key judge result shape
     let out = w.evaluate(
-        None,
-        None,
         &jsv(json!({"token": "0xt", "symbol": "T"})),
         &jsv(json!({"id": "sell_det", "sellKind": "detection", "passGate": "weak_zhuang"})),
         &jsv(json!({"entryWeakZhuangShape": 1, "actTotalBnb30s": 0.1})),
@@ -78,7 +74,7 @@ fn evaluate_no_cfg_non_detection_early_return_three_keys() {
 #[test]
 fn evaluate_with_cfg_dedupes_blocked_log_and_persist() {
     let mut w = SellGateWrapper::new();
-    let _ = w.init(Some(&jsv(json!({"enabled": true}))), "exp-1", &JsVal::Null).unwrap();
+    let _ = w.init(Some(&jsv(json!({"enabled": true}))), "exp-1").unwrap();
     let token = jsv(json!({"token": "0xt", "symbol": "TKN"}));
     let strategy = jsv(json!({"id": "sell_0_0", "name": "卖出策略 P0"}));
     // Famous-hold block: sinceLastFamousBigBuySec <= 180 and recentFamousSellBnb < 0.4
@@ -90,14 +86,14 @@ fn evaluate_with_cfg_dedupes_blocked_log_and_persist() {
         "recentFamousSellBnb": 0.287,
         "currentPrice": 0.2
     }));
-    let out1 = w.evaluate(None, None, &token, &strategy, &factors, 1000.0, "exp-1");
+    let out1 = w.evaluate(&token, &strategy, &factors, 1000.0, "exp-1");
     assert_eq!(out1.result.prop("blocked"), JsVal::Bool(true));
     assert_eq!(out1.logs.len(), 1);
     assert!(out1.logs[0].contains("因子卖出过滤拦截（famous_hold）"));
     assert!(out1.persisted.is_some());
 
     // same key + same rule → deduped (no logs, no persisted)
-    let out2 = w.evaluate(None, None, &token, &strategy, &factors, 2000.0, "exp-1");
+    let out2 = w.evaluate(&token, &strategy, &factors, 2000.0, "exp-1");
     assert_eq!(out2.result.prop("blocked"), JsVal::Bool(true));
     assert!(out2.logs.is_empty());
     assert!(out2.persisted.is_none());
@@ -105,7 +101,7 @@ fn evaluate_with_cfg_dedupes_blocked_log_and_persist() {
 
     // pass path: deletes dedupe entry, zero logs
     let pass_factors = jsv(json!({"sinceLastFamousBigBuySec": 999, "recentFamousSellBnb": 0.0, "marketCap": 30, "profitPercent": 105.6, "currentVsLaunchPct": 15}));
-    let out3 = w.evaluate(None, None, &token, &strategy, &pass_factors, 3000.0, "exp-1");
+    let out3 = w.evaluate(&token, &strategy, &pass_factors, 3000.0, "exp-1");
     assert_eq!(out3.result.prop("blocked"), JsVal::Bool(false));
     assert!(out3.logs.is_empty());
     assert!(out3.persisted.is_none());
@@ -144,7 +140,6 @@ fn blocked_signal_shape_keys_reason_and_created_at_fallback() {
             "price",
             "currentPrice",
             "profitPercent",
-            "sellPointType",
             "sellGateLayer"
         ]
     );
@@ -190,37 +185,5 @@ fn blocked_signal_shape_keys_reason_and_created_at_fallback() {
             "currentPrice",
             "profitPercent"
         ]
-    );
-}
-
-#[test]
-fn sell_debounce_type_key_resolution() {
-    let factors = jsv(json!({"marketCap": 30}));
-    let fsf = jsv(json!({"pointType": {"type": "ultra_cap"}}));
-    // no strategy / no sellDebounceByType → None
-    assert_eq!(sell_debounce_type_key(Some(&factors), Some(&fsf), None, None), None);
-    let no_type = jsv(json!({"id": "s0"}));
-    assert_eq!(sell_debounce_type_key(Some(&factors), Some(&fsf), Some(&no_type), None), None);
-    // fsf.pointType.type wins
-    let with_type = jsv(json!({"id": "s0", "sellDebounceByType": {"ultra_cap": {"debounceMs": 1000}}}));
-    assert_eq!(
-        sell_debounce_type_key(Some(&factors), Some(&fsf), Some(&with_type), None),
-        Some("ultra_cap".to_string())
-    );
-    // fsf absent → classify at current factors → marketCap 30 → ultra_cap
-    assert_eq!(
-        sell_debounce_type_key(Some(&factors), None, Some(&with_type), None),
-        Some("ultra_cap".to_string())
-    );
-    let low = jsv(json!({"marketCap": 2}));
-    assert_eq!(
-        sell_debounce_type_key(Some(&low), Some(&jsv(json!(null))), Some(&with_type), None),
-        Some("normal".to_string())
-    );
-    // non-string pointType.type falls back to classification
-    let bad = jsv(json!({"pointType": {"type": 123}}));
-    assert_eq!(
-        sell_debounce_type_key(Some(&factors), Some(&bad), Some(&with_type), None),
-        Some("ultra_cap".to_string())
     );
 }

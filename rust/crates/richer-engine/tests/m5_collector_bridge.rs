@@ -692,7 +692,7 @@ fn bridge_collector_loopback_e2e_buy_and_graduation_sell() {
             "priority": 1,
             "cards": 4,
             "condition": "tokenAgeSec >= 3",
-            "signalGate": {"maxTriggers": 2, "cheatRecheck": false, "bpPassLevels": ["good","neutral"], "fpRetry": 1, "triggerCooldownSec": 0.5}
+            "signalGate": {"maxTriggers": 2, "triggerCooldownSec": 0.5}
         }]),
         json!([{"condition": "profitPercent >= 20", "cards": 1, "bypassDebounce": true}]),
     );
@@ -1385,7 +1385,7 @@ fn bridge_flap_collector_loopback_e2e_buy_and_sell_leg() {
             "priority": 1,
             "cards": 4,
             "condition": "tokenAgeSec >= 3",
-            "signalGate": {"maxTriggers": 2, "cheatRecheck": false, "bpPassLevels": ["good","neutral"], "fpRetry": 1, "triggerCooldownSec": 0.5}
+            "signalGate": {"maxTriggers": 2, "triggerCooldownSec": 0.5}
         }]),
         json!([{"condition": "profitPercent >= 20", "cards": "all", "bypassDebounce": true}]),
     );
@@ -1684,9 +1684,6 @@ fn seed_fm_token_bought(
             "condition": "tokenAgeSec >= 3",
             "signalGate": {
                 "maxTriggers": 5,
-                "cheatRecheck": false,
-                "bpPassLevels": ["good", "neutral"],
-                "fpRetry": 1,
                 "triggerCooldownSec": 0.1
             }
         }]),

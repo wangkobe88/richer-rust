@@ -11,9 +11,7 @@ use crate::http::{Request, Response};
 use crate::js;
 use crate::repo::{self, Query};
 use richer_strategy::strategy::constants::FactorKeySets;
-use richer_strategy::strategy::validate::{
-    validate_experiment_point_types, validate_pack,
-};
+use richer_strategy::strategy::validate::validate_pack;
 use richer_strategy::strategy::value::JsVal;
 
 use super::entities::{CreateFieldsJs, Experiment, JsDate};
@@ -423,7 +421,6 @@ pub fn create_experiment(state: &WebAppState, req: &Request) -> Response {
     let tpa_gate = get("tpaGate");
     let fourmeme_ws = get("fourmemeWs");
     let flap_ws = get("flapWs");
-    let point_types = get("pointTypes");
 
     // 1. platform validation (B6: gang 400 fail-fast before any DB/crypto work).
     let resolved_platform = match &platform {
@@ -1068,104 +1065,28 @@ pub fn create_experiment(state: &WebAppState, req: &Request) -> Response {
                 }
             }
         }
-        if let Some(cd) = js_obj_get(sec_map, "cheatCheck") {
-            if !matches!(cd, JsVal::Null) {
-                let cd_map = match js_obj_entries(cd) {
-                    Some(m) => m,
-                    None => {
-                        return super::error_json(
-                            400,
-                            &format!("{sec}.cheatCheck 段形状非法（须为对象）"),
-                        );
-                    }
-                };
-                if js_obj_get(cd_map, "enabled").is_some() {
-                    return super::error_json(
-                        400,
-                        &format!("{sec}.cheatCheck.enabled 已归策略包 modules.cheatCheck（T202）——实验层不再接受该键"),
-                    );
-                }
-                if let Some(v) = js_obj_get(cd_map, "actFrontGate") {
-                    if !matches!(v, JsVal::Null) {
-                        return super::error_json(
-                            400,
-                            &format!("{sec}.cheatCheck.actFrontGate 已归策略包 modules.actFrontGate（T202）——实验层不再接受该段"),
-                        );
-                    }
-                }
-                if let Some(gate) = js_obj_get(cd_map, "gate") {
-                    if !matches!(gate, JsVal::Null) {
-                        let gate_map = match js_obj_entries(gate) {
-                            Some(m) => m,
-                            None => {
-                                return super::error_json(
-                                    400,
-                                    &format!("{sec}.cheatCheck.gate 段形状非法（须为对象）"),
-                                );
-                            }
-                        };
-                        if let Some(v) = js_obj_get(gate_map, "awaitMs") {
-                            if !js_int_in_range(v, 1000.0, 120000.0) {
-                                return super::error_json(
-                                    400,
-                                    &format!("{sec}.cheatCheck.gate.awaitMs 须为整数 [1000,120000]（买点竞速毫秒）"),
-                                );
-                            }
-                        }
-                        if let Some(v) = js_obj_get(gate_map, "alwaysRecheck") {
-                            if !matches!(v, JsVal::Bool(_)) {
-                                return super::error_json(
-                                    400,
-                                    &format!("{sec}.cheatCheck.gate.alwaysRecheck 须为布尔（CD389 每信号重判）"),
-                                );
-                            }
-                        }
-                    }
-                }
-                if let Some(v) = js_obj_get(sec_map, "buySignalCooldownMs") {
-                    if !js_int_in_range(v, 0.0, 3600000.0) {
-                        return super::error_json(
-                            400,
-                            &format!("{sec}.buySignalCooldownMs 须为整数 [0,3600000]（买信号冷却毫秒，0=关）"),
-                        );
-                    }
-                }
-                if let Some(v) = js_obj_get(sec_map, "buySignalCooldownTicks") {
-                    if !js_int_in_range(v, 0.0, 10000.0) {
-                        return super::error_json(
-                            400,
-                            &format!("{sec}.buySignalCooldownTicks 须为整数 [0,10000]（买信号冷却 tick 增量门，0=关）"),
-                        );
-                    }
-                }
-                if let Some(v) = js_obj_get(sec_map, "buySignalMaxPerToken") {
-                    if !js_int_in_range(v, 0.0, 100.0) {
-                        return super::error_json(
-                            400,
-                            &format!("{sec}.buySignalMaxPerToken 须为整数 [0,100]（每 token 买信号发射上限，0=不限）"),
-                        );
-                    }
-                }
-                if let Some(bp) = js_obj_get(sec_map, "buyPointCheck") {
-                    if let Some(bp_map) = js_obj_entries(bp) {
-                        if js_obj_get(bp_map, "enabled").is_some() {
-                            return super::error_json(
-                                400,
-                                &format!("{sec}.buyPointCheck.enabled 已归策略包 modules.buyPointCheck（T202）——实验层不再接受该键"),
-                            );
-                        }
-                        if let Some(fc) = js_obj_get(bp_map, "factorCheck") {
-                            if let Some(fc_map) = js_obj_entries(fc) {
-                                if js_obj_get(fc_map, "enabled").is_some() {
-                                    return super::error_json(
-                                        400,
-                                        &format!("{sec}.buyPointCheck.factorCheck.enabled 已归策略包 modules.factorCheck（T202）——实验层不再接受该键"),
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
+        if let Some(v) = js_obj_get(sec_map, "buySignalCooldownMs") {
+            if !js_int_in_range(v, 0.0, 3600000.0) {
+                return super::error_json(
+                    400,
+                    &format!("{sec}.buySignalCooldownMs 须为整数 [0,3600000]（买信号冷却毫秒，0=关）"),
+                );
+            }
+        }
+        if let Some(v) = js_obj_get(sec_map, "buySignalCooldownTicks") {
+            if !js_int_in_range(v, 0.0, 10000.0) {
+                return super::error_json(
+                    400,
+                    &format!("{sec}.buySignalCooldownTicks 须为整数 [0,10000]（买信号冷却 tick 增量门，0=关）"),
+                );
+            }
+        }
+        if let Some(v) = js_obj_get(sec_map, "buySignalMaxPerToken") {
+            if !js_int_in_range(v, 0.0, 100.0) {
+                return super::error_json(
+                    400,
+                    &format!("{sec}.buySignalMaxPerToken 须为整数 [0,100]（每 token 买信号发射上限，0=不限）"),
+                );
             }
         }
     }
@@ -1261,26 +1182,6 @@ pub fn create_experiment(state: &WebAppState, req: &Request) -> Response {
         );
     }
     config.insert("strategyId".to_string(), Value::String(strategy_id));
-
-    if let Some(pt) = &point_types {
-        if !matches!(pt, JsVal::Null) {
-            let pt_check = validate_experiment_point_types(pt, Some(&def_jsval));
-            if !pt_check.valid {
-                let detail = match &pt_check.thrown {
-                    Some(t) => t.clone(),
-                    None => pt_check.errors.join("；"),
-                };
-                return super::error_json(
-                    400,
-                    &format!("pointTypes 非法：{}", detail),
-                );
-            }
-            config.insert(
-                "pointTypes".to_string(),
-                js::jsval_to_value(pt).unwrap_or(Value::Null),
-            );
-        }
-    }
 
     let mut sc_entries: Vec<(String, Value)> = Vec::new();
     let trade_amount_val = js::prop_js(strategy.as_ref(), "tradeAmount").cloned();

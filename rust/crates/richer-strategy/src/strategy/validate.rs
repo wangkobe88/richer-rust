@@ -7,13 +7,9 @@ use crate::condition_evaluator::ConditionEvaluator;
 use crate::numeric::js_trim;
 
 use super::constants::FactorKeySets;
-use super::module_registry::{assert_module_key, MODULE_NAMES};
 use super::normalize::{
     normalize_sell_debounce, normalize_sell_kind, normalize_sell_leg_debounce,
     normalize_signal_gate,
-};
-use super::point_type::{
-    non_normal_point_type_ids, resolve_point_type_override,
 };
 use super::value::{is_js_integer, js_lte_checked, JsVal};
 
@@ -50,10 +46,9 @@ impl ValidationOutcome {
     }
 }
 
-const PACK_TOP_KEYS: &[&str] = &["buyLegs", "sellLegs", "burstCooldown", "modules"];
+const PACK_TOP_KEYS: &[&str] = &["buyLegs", "sellLegs", "burstCooldown"];
 
 const RETIRED_STALL_CLOSE: &str = "已退役（T233 腿化——断流卖出改为 stall 签名卖腿〔condition 含 idleSecSinceLastSubstantialTick〕，请将包升级为 stall 卖腿形态）";
-const RETIRED_GATE_POLICY: &str = "已退役（T216 迁 modules.pointType 类型路由——门控策略改由 point-type-router 注册表维护）";
 
 const SG_CONFLICT_FIELDS: &[&str] = &[
     "narrativeTriggerCondition",
@@ -62,7 +57,6 @@ const SG_CONFLICT_FIELDS: &[&str] = &[
     "preBuyCheckCondition",
     "repeatBuyCheckCondition",
     "gmgnCheckCondition",
-    "cheatCheckCondition",
 ];
 
 const CONDITION_FIELDS: &[&str] = &[
@@ -70,7 +64,6 @@ const CONDITION_FIELDS: &[&str] = &[
     "narrativeCallCondition",
     "narrativePrefetchCondition",
     "narrativeTriggerCondition",
-    "cheatCheckCondition",
     "preBuyCheckCondition",
     "repeatBuyCheckCondition",
     "gmgnCheckCondition",
@@ -222,42 +215,6 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
         if let Some(e) = sell_kind_norm.error {
             errors.push(format!("腿[{}] {}（T29X 卖出信号二分类）", i, e));
         }
-        // cheatCheckCondition only-buy
-        let cheat_s = match leg.prop("cheatCheckCondition").js_or_empty_string_checked() {
-            Ok(s) => s,
-            Err(e) => return ValidationOutcome::from_thrown(e),
-        };
-        if !js_trim(&cheat_s).is_empty() && side_str != "buy" {
-            errors.push(format!(
-                "腿[{}] 非买腿携带 cheatCheckCondition（CD158 买信号驱动作弊门：该字段仅买腿可配）",
-                i
-            ));
-        }
-        // pointType binding
-        let pt = leg.prop("pointType");
-        if !pt.is_nullish() {
-            if side_str != "buy" {
-                errors.push(format!(
-                    "腿[{}] 非买腿携带 pointType（T242 腿↔点位类型绑定：该字段仅买腿可配）",
-                    i
-                ));
-            } else {
-                let ids = non_normal_point_type_ids();
-                // 退役 15 个旧 pointType 后：旧包残留绑定按停用腿兼容（与
-                // assert_leg_point_type_bindings 同语义），不再判非法。
-                let ok = matches!(&pt, JsVal::String(s)
-                    if ids.iter().any(|x| x == s)
-                        || super::point_type::is_retired_point_type(s));
-                if !ok {
-                    errors.push(format!(
-                        "腿[{}] pointType 绑定非法 {}（T242：须为注册表内非 normal 类型 id——{}）",
-                        i,
-                        pt.js_json_stringify(),
-                        ids.join("/")
-                    ));
-                }
-            }
-        }
         // signalGate
         let sg = normalize_signal_gate(&leg.prop("signalGate"));
         if let Some(t) = sg.thrown {
@@ -289,27 +246,6 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
                         conflicts.join("/")
                     ));
                 }
-                if let Some(rc) = &sg_norm.recheck_condition {
-                    if !js_trim(rc).is_empty() {
-                        match evaluator.parse_condition(rc) {
-                            Err(e) => errors.push(format!(
-                                "腿[{}] signalGate.recheckCondition 语法错误: {}",
-                                i,
-                                e.message()
-                            )),
-                            Ok(ast) => {
-                                let v = evaluator.validate_condition(&ast, &fa_with_token_type);
-                                if !v.valid {
-                                    errors.push(format!(
-                                        "腿[{}] signalGate.recheckCondition {}",
-                                        i,
-                                        v.errors.join("; ")
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
         // CONDITION_FIELDS loop
@@ -323,8 +259,7 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
                 "condition"
                 | "narrativeCallCondition"
                 | "narrativePrefetchCondition"
-                | "narrativeTriggerCondition"
-                | "cheatCheckCondition" => &fa_with_token_type,
+                | "narrativeTriggerCondition" => &fa_with_token_type,
                 "preBuyCheckCondition" | "repeatBuyCheckCondition" => &key_sets.pre_buy,
                 "gmgnCheckCondition" => &key_sets.gmgn,
                 _ => &fa_with_token_type,
@@ -433,7 +368,7 @@ pub fn validate_burst_cooldown_section(bc: &JsVal) -> ValidationOutcome {
 pub fn validate_pack(definition: &JsVal, key_sets: &FactorKeySets) -> ValidationOutcome {
     if !definition.is_plain_object() {
         return ValidationOutcome::from_errors(vec![
-            "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）".to_string(),
+            "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）".to_string(),
         ]);
     }
     let mut errors = Vec::new();
@@ -482,75 +417,6 @@ pub fn validate_pack(definition: &JsVal, key_sets: &FactorKeySets) -> Validation
             return ValidationOutcome::from_thrown(t);
         }
         errors.extend(out.errors);
-    }
-    let gate_policy = definition.prop("gatePolicy");
-    if !matches!(gate_policy, JsVal::Undefined | JsVal::Null) {
-        errors.push(format!("gatePolicy: {}", RETIRED_GATE_POLICY));
-    }
-    let modules = definition.prop("modules");
-    if !matches!(modules, JsVal::Undefined | JsVal::Null) {
-        if !modules.is_object_like() || modules.as_array().is_some() {
-            errors.push("modules 段形状非法（须为对象：{模块名: 版本键}，键在场=模块启用）".to_string());
-        } else {
-            for (name, key) in modules.own_entries() {
-                if let Err(msg) = assert_module_key(&name, &key) {
-                    errors.push(format!("modules.{}: {}", name, msg));
-                }
-            }
-            let unknown_mods: Vec<String> = modules
-                .keys()
-                .into_iter()
-                .filter(|k| !MODULE_NAMES.contains(&k.as_str()))
-                .collect();
-            if !unknown_mods.is_empty() {
-                errors.push(format!(
-                    "modules 携带未知模块名 {}（可用：{}）",
-                    unknown_mods.join("/"),
-                    MODULE_NAMES.join("/")
-                ));
-            }
-        }
-    }
-    // T242 pointType binding requires modules.pointType
-    let pt_module_on = modules.is_plain_object() && !modules.prop("pointType").is_nullish();
-    if !pt_module_on {
-        if let Some(legs) = buy_legs.as_array() {
-            if legs.iter().any(|l| {
-                l.js_truthy()
-                    && l.is_object_like()
-                    && !l.prop("pointType").is_nullish()
-            }) {
-                errors.push(
-                    "买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"
-                        .to_string(),
-                );
-            }
-        }
-    }
-    ValidationOutcome::from_errors(errors)
-}
-
-/// `validateExperimentPointTypes(pointTypes, packDefinition)`.
-pub fn validate_experiment_point_types(
-    point_types: &JsVal,
-    pack_definition: Option<&JsVal>,
-) -> ValidationOutcome {
-    let mut errors = Vec::new();
-    if let Err(msg) = resolve_point_type_override(point_types) {
-        errors.push(msg);
-    }
-    let mods = match pack_definition {
-        Some(pd) if pd.js_truthy() => pd.prop("modules"),
-        _ => JsVal::Undefined,
-    };
-    let mods_ok = mods.is_plain_object()
-        && !mods.as_array().is_some()
-        && !mods.prop("pointType").is_nullish();
-    if !mods_ok {
-        errors.push(
-            "引用策略包未启用 modules.pointType——点位类型激活覆盖无消费点（请换启用 pointType 的包，或不提交 pointTypes）"
-                .to_string(),
-        );
     }
     ValidationOutcome::from_errors(errors)
 }

@@ -18,23 +18,6 @@ pub use crate::backtest_io::decimal_from_f64 as dec_from_f64_pub;
 use crate::determinism::{Clock, ClockSite, IdGenerator, IdKind};
 use crate::replay::ReplaySink;
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct PointTypeCardQuota {
-    pub quota_type: Option<String>,
-    pub ratio: f64,
-    pub configured: bool,
-}
-
-impl Default for PointTypeCardQuota {
-    fn default() -> Self {
-        Self {
-            quota_type: None,
-            ratio: 1.0,
-            configured: false,
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct ExecutionConfig {
     pub experiment_id: String,
@@ -137,7 +120,6 @@ pub fn calculate_buy_amount(
     per_card_bnb: f64,
     trade_amount: f64,
     signal_cards: Option<&Value>,
-    quota: &PointTypeCardQuota,
 ) -> Decimal {
     let zero = Decimal::zero(DECIMAL20);
     if cards_enabled {
@@ -148,17 +130,10 @@ pub fn calculate_buy_amount(
             },
             _ => 1.0,
         };
-        let mut amt = decimal_from_f64(per_card_bnb).times(&decimal_from_f64(cards_n));
-        if quota.ratio != 1.0 {
-            amt = amt.times(&decimal_from_f64(quota.ratio));
-        }
+        let amt = decimal_from_f64(per_card_bnb).times(&decimal_from_f64(cards_n));
         return if balance.gte(&amt) { amt } else { zero };
     }
-    let amt = if quota.ratio != 1.0 {
-        decimal_from_f64(trade_amount).times(&decimal_from_f64(quota.ratio))
-    } else {
-        decimal_from_f64(trade_amount)
-    };
+    let amt = decimal_from_f64(trade_amount);
     if balance.gte(&amt) {
         amt
     } else {
@@ -413,7 +388,6 @@ impl BacktestExecution {
         price: f64,
         signal_id: Option<&str>,
         signal_cards: Option<&Value>,
-        quota: &PointTypeCardQuota,
         mut metadata: Value,
         timestamp: Option<f64>,
         sink: &mut dyn ReplaySink,
@@ -425,7 +399,6 @@ impl BacktestExecution {
             self.config.per_card_bnb,
             self.config.trade_amount,
             signal_cards,
-            quota,
         );
         if !amount.gt(&Decimal::zero(DECIMAL20)) {
             return TradeResult::fail("余额不足或计算金额为0");
@@ -450,20 +423,6 @@ impl BacktestExecution {
         };
         let token_amount = token_amount_dec.to_number();
         if let Some(Value::Object(m)) = Some(&mut metadata) {
-            if quota.configured {
-                let leg_cards = match signal_cards {
-                    Some(v) if !v.is_null() => v.clone(),
-                    _ => json!(1),
-                };
-                m.insert(
-                    "pointTypeCardQuota".into(),
-                    json!({
-                        "type": quota.quota_type,
-                        "ratio": quota.ratio,
-                        "legCards": leg_cards,
-                    }),
-                );
-            }
             if let Some(ct) = card_trade.as_ref() {
                 m.insert("cardTrade".into(), ct.to_json());
             }

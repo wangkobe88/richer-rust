@@ -4,10 +4,7 @@
 mod m5_orchestration_support;
 
 use m5_orchestration_support::*;
-use richer_engine::r#abstract::gate_orchestrator::{GateServices, GateServicesFactory};
 use richer_engine::r#abstract::lifecycle::EngineStatus;
-use richer_engine::r#abstract::live::adapters::prod::GateModuleFlags;
-use richer_strategy::JsVal;
 use serde_json::{json, Value};
 
 #[test]
@@ -20,7 +17,6 @@ fn initialize_resolves_pure_pack_and_components() {
     assert_eq!(w.engine.experiment_id, "exp-1");
     assert!(w.engine.portfolio_id.starts_with("portfolio_"));
     assert_eq!(w.engine.strategy_engine.get_strategy_count(), 2);
-    assert!(!w.engine.unified_gate_layer);
     assert_eq!(w.engine.ws.signal_debounce_ms, 1500.0);
     assert_eq!(w.engine.trade_amount, 0.1);
     assert_eq!(w.engine.round_summary.as_ref().map(|r| r.experiment_id.as_str()), Some("exp-1"));
@@ -441,83 +437,6 @@ fn portfolio_summary_shape_matches_js_undefined_omission() {
     assert!(pos.get("pnlPercentage").is_none());
 }
 
-
-#[test]
-fn dynamic_gate_services_factory_receives_resolved_pack_modules() {
-    struct CaptureFactory {
-        seen: std::rc::Rc<std::cell::RefCell<Option<Value>>>,
-        ws_seen: std::rc::Rc<std::cell::RefCell<Option<Value>>>,
-    }
-    impl GateServicesFactory for CaptureFactory {
-        fn create(
-            &self,
-            ws_merged: &Value,
-            modules: Option<&JsVal>,
-            _experiment_config: &Value,
-        ) -> Result<Box<dyn GateServices>, String> {
-            let modules_v = match modules {
-                Some(m) => serde_json::from_str(&m.js_json_stringify())
-                    .map_err(|e| format!("parse modules: {e}"))?,
-                None => Value::Null,
-            };
-            *self.seen.borrow_mut() = Some(modules_v);
-            *self.ws_seen.borrow_mut() = Some(ws_merged.clone());
-            Ok(Box::new(FakeGateServices::all_pass()))
-        }
-    }
-    let mut w = World::virtual_default();
-    w.engine.ports.gate_services = None;
-    let seen = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let ws_seen = std::rc::Rc::new(std::cell::RefCell::new(None));
-    w.engine.ports.gate_services_factory = Some(Box::new(CaptureFactory {
-        seen: seen.clone(),
-        ws_seen: ws_seen.clone(),
-    }));
-    let pack = unified_pack(
-        json!([{
-            "priority": 1,
-            "cards": 4,
-            "condition": "tokenAgeSec >= 3",
-            "signalGate": {"maxTriggers": 2, "bpPassLevels": ["good", "neutral"]}
-        }]),
-        json!([default_sell_leg()]),
-    );
-    w.init(
-        pack,
-        json!({"tradeAmount": 0.1, "positionManagement": {"perCardBNB": 0.025}}),
-    )
-    .unwrap();
-    let modules = seen.borrow().clone().expect("factory called");
-    assert_eq!(modules["cheatCheck"], "v2");
-    assert_eq!(modules["actFrontGate"], "v2");
-    assert_eq!(modules["buyPointCheck"], "v2");
-    assert_eq!(modules["factorCheck"], "v1");
-    // N3 anti-drift: lifecycle flags share the same GateModuleFlags derivation
-    // as ProdGateServicesFactory (no second `_packMod` interpretation).
-    let flags = GateModuleFlags::from_pack_modules(Some(&modules));
-    assert_eq!(w.engine.act_front_gate_enabled, flags.act_front_gate);
-    assert_eq!(w.engine.factor_gate_enabled, flags.factor_check);
-    assert!(flags.act_front_gate && flags.factor_check);
-    assert!(w.engine.ports.gate_services.is_some());
-    assert!(w.engine.ports.gate_services_factory.is_none());
-    assert!(ws_seen.borrow().is_some());
-
-    // When gate_services is injected directly, the factory is not called.
-    let mut w2 = World::virtual_default();
-    let seen2 = std::rc::Rc::new(std::cell::RefCell::new(None));
-    w2.engine.ports.gate_services_factory = Some(Box::new(CaptureFactory {
-        seen: seen2.clone(),
-        ws_seen: std::rc::Rc::new(std::cell::RefCell::new(None)),
-    }));
-    w2.init_simple().unwrap();
-    assert!(seen2.borrow().is_none());
-    assert!(w2.engine.ports.gate_services.is_some());
-    // Pure pack (no modules) => both lifecycle flags false, matching flags(None).
-    let pure_flags = GateModuleFlags::from_pack_modules(None);
-    assert_eq!(w2.engine.act_front_gate_enabled, pure_flags.act_front_gate);
-    assert_eq!(w2.engine.factor_gate_enabled, pure_flags.factor_check);
-    assert!(!w2.engine.act_front_gate_enabled && !w2.engine.factor_gate_enabled);
-}
 
 #[test]
 fn fa_roster_loader_port_invoked_and_market_feed_enabled_at_init() {

@@ -16,10 +16,7 @@ use richer_web::ids::CounterIds;
 use richer_web::http::Request;
 use richer_web::logger::MemoryLogger;
 use richer_web::time_fmt::WebClock;
-use richer_web::w3::{
-    create, get_by_id, get_usage, list, module_versions_json, remove, sell_point_types_json,
-    update, LITERAL_GET_ROUTES,
-};
+use richer_web::w3::{create, get_by_id, get_usage, list, remove, update};
 use richer_strategy::strategy::constants::FactorKeySets;
 use richer_strategy::strategy::validate::{validate_legs_value, validate_pack};
 use richer_strategy::strategy::value::JsVal;
@@ -88,8 +85,7 @@ fn body_text(resp: &richer_web::Response) -> String {
 fn valid_pack() -> Value {
     json!({
         "buyLegs": [{"condition": "tokenAgeSec >= 0"}],
-        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}],
-        "modules": {"cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2"}
+        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}]
     })
 }
 
@@ -103,175 +99,6 @@ fn lib_row(id: &str) -> Value {
         "created_at": "2026-12-25T00:00:10.000Z",
         "updated_at": "2026-12-25T00:00:20.000Z"
     })
-}
-
-#[test]
-fn literal_routes_dispatch_before_id_and_ignore_db() {
-    assert_eq!(
-        LITERAL_GET_ROUTES,
-        ["module-versions", "point-types", "sell-point-types"]
-    );
-    let state = json!({
-        "strategy_library": [
-            lib_row("module-versions"),
-            lib_row("point-types"),
-            lib_row("sell-point-types")
-        ]
-    });
-    let errors = json!({
-        "strategy_library.select": {"message": "boom", "code": "XX000"}
-    });
-    let b = build(state, errors, None, FIXED_MS);
-    for (path, check) in [
-        ("/api/strategy-library/module-versions", "module"),
-        ("/api/strategy-library/point-types", "points"),
-        ("/api/strategy-library/sell-point-types", "sell"),
-    ] {
-        let r = b.app.handle(req("GET", path, None));
-        assert_eq!(r.status, 200, "{path}");
-        let j = body_json(&r);
-        assert_eq!(j["success"], true, "{path}");
-        match check {
-            "module" => assert_eq!(j["data"]["pointType"], json!(["v1"])),
-            "points" => assert_eq!(j["data"]["version"], "PT333"),
-            "sell" => assert_eq!(j["data"]["version"], "SPT8"),
-            _ => {}
-        }
-    }
-    assert!(
-        b.db.calls().is_empty(),
-        "literal registry routes must not touch DB"
-    );
-
-    // Case-insensitive literals + trailing slash + HEAD.
-    let r = b.app.handle(req("GET", "/api/strategy-library/MODULE-VERSIONS/", None));
-    assert_eq!(r.status, 200);
-    assert_eq!(body_json(&r)["data"]["factorCheck"], json!(["v1"]));
-    let r = b.app.handle(req("HEAD", "/api/strategy-library/point-types", None));
-    assert_eq!(r.status, 200);
-    assert!(r.body.is_empty());
-    assert!(r.header("content-length").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0) > 0);
-    assert!(b.db.calls().is_empty());
-
-    // The /usage segment without id length resolves to :id (`usage`).
-    let b2 = build(
-        json!({"strategy_library": [lib_row("usage")]}),
-        json!({}),
-        None,
-        FIXED_MS,
-    );
-    let r = b2.app.handle(req("GET", "/api/strategy-library/usage", None));
-    assert_eq!(r.status, 200);
-    assert_eq!(body_json(&r)["data"]["id"], "usage");
-    let calls = b2.db.calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].filters[0], ("eq".to_string(), "id".to_string(), json!("usage")));
-}
-
-#[test]
-fn registry_shapes_and_include_condition() {
-    let b = build(json!({}), json!({}), None, FIXED_MS);
-    // module-versions exact body bytes (key order).
-    let r = b.app.handle(req("GET", "/api/strategy-library/module-versions", None));
-    assert_eq!(
-        body_text(&r),
-        "{\"success\":true,\"data\":{\"factorCheck\":[\"v1\"],\"cheatCheck\":[\"v1\",\"v2\"],\"actFrontGate\":[\"v1\",\"v2\"],\"buyPointCheck\":[\"v1\",\"v2\"],\"pointType\":[\"v1\"]}}"
-    );
-    assert_eq!(module_versions_json(), body_json(&r)["data"]);
-
-    // point-types default: 14 types, no condition keys.
-    let r = b.app.handle(req("GET", "/api/strategy-library/point-types", None));
-    let j = body_json(&r);
-    assert_eq!(j["data"]["version"], "PT333");
-    let types = j["data"]["types"].as_array().expect("types");
-    assert_eq!(types.len(), 14);
-    assert_eq!(types[0]["id"], "market_maker_rhythm_pit");
-    assert_eq!(types[0]["active"], true);
-    assert_eq!(types[13]["id"], "normal");
-    assert_eq!(types[13]["active"], true);
-    for t in types {
-        assert_eq!(
-            t.as_object().expect("obj").keys().collect::<Vec<_>>(),
-            ["id", "label", "active"]
-        );
-        assert!(t["active"].is_boolean());
-        assert!(t.get("condition").is_none());
-    }
-    assert!(body_text(&r).starts_with(
-        "{\"success\":true,\"data\":{\"version\":\"PT333\",\"types\":[{\"id\":\"market_maker_rhythm_pit\",\"label\":"
-    ));
-
-    // include parsing: condition / x,condition / repeated array / other / empty.
-    for qs in ["include=condition", "include=x,condition", "include=x&include=condition", "include=condition,"] {
-        let r = b.app.handle(req("GET", &format!("/api/strategy-library/point-types?{qs}"), None));
-        let j = body_json(&r);
-        let types = j["data"]["types"].as_array().expect("types");
-        assert_eq!(
-            types[0].as_object().expect("obj").keys().collect::<Vec<_>>(),
-            ["id", "label", "active", "condition"],
-            "{qs}"
-        );
-        assert!(types[0]["condition"].is_string(), "{qs}");
-        assert_eq!(types[13]["condition"], Value::Null, "{qs}");
-    }
-    for qs in ["include=foo", "include=", "include=Condition", "include=condition%20"] {
-        let r = b.app.handle(req("GET", &format!("/api/strategy-library/point-types?{qs}"), None));
-        let j = body_json(&r);
-        let types = j["data"]["types"].as_array().expect("types");
-        assert!(types[0].get("condition").is_none(), "{qs}");
-    }
-
-    // sell-point-types shape.
-    let r = b.app.handle(req("GET", "/api/strategy-library/sell-point-types", None));
-    let j = body_json(&r);
-    let d = &j["data"];
-    assert_eq!(d["version"], "SPT8");
-    let types = d["types"].as_array().expect("types");
-    assert_eq!(types.len(), 7);
-    assert_eq!(
-        types[0].as_object().expect("obj").keys().collect::<Vec<_>>(),
-        ["id", "label", "active", "policy", "note"]
-    );
-    assert_eq!(types[0]["id"], "market_maker_loss");
-    assert_eq!(types[0]["active"], true);
-    assert_eq!(
-        types[0]["policy"],
-        json!({"famousHold": "skip", "smartHold": "skip", "machineHold": "skip"})
-    );
-    assert_eq!(types[2]["policy"], json!({}));
-    assert_eq!(types[5]["id"], "low_cap");
-    assert_eq!(types[6]["id"], "normal");
-    let gates = d["gates"].as_array().expect("gates");
-    assert_eq!(gates.len(), 7);
-    assert_eq!(gates[0]["id"], "weak_zhuang");
-    assert_eq!(gates[0]["policyKey"], Value::Null);
-    assert_eq!(gates[0]["kind"], "pass");
-    assert_eq!(gates[1]["policyKey"], "famousHold");
-    assert_eq!(gates[1]["kind"], "filter");
-    assert_eq!(
-        d["lines"],
-        json!({"megaCapBnb":40,"ultraCapBnb":27,"highCapBnb":13.4,"midCapBnb":8.1,"lowCapBnb":6,"usdPerBnb":745})
-    );
-    assert_eq!(d["labels"]["exempt"].as_object().expect("e").len(), 9);
-    assert_eq!(d["labels"]["offBy"]["policy_skip"], "本类型未激活该门");
-
-    // include=condition attaches condition text; normal is null.
-    let r = b.app.handle(req(
-        "GET",
-        "/api/strategy-library/sell-point-types?include=foo&include=condition",
-        None,
-    ));
-    let j = body_json(&r);
-    let types = j["data"]["types"].as_array().expect("types");
-    assert_eq!(
-        types[0].as_object().expect("obj").keys().collect::<Vec<_>>(),
-        ["id", "label", "active", "policy", "note", "condition"]
-    );
-    assert!(types[0]["condition"].as_str().expect("cond").contains("profitPercent <= -25"));
-    assert_eq!(types[6]["condition"], Value::Null);
-    assert_eq!(sell_point_types_json(false).expect("data")["version"], "SPT8");
-
-    assert!(b.db.calls().is_empty());
 }
 
 #[test]
@@ -444,10 +271,10 @@ fn create_payload_validation_and_error_matrix() {
         (json!({"name": ["a"], "definition": valid_pack()}), "name 必填"),
         (json!([1, 2]), "name 必填"),
         (json!({}), "name 必填"),
-        (json!({"name": "x"}), "definition 必填（策略包：buyLegs/sellLegs/burstCooldown/modules——断流卖出=T233 腿化卖腿）"),
-        (json!({"name": "x", "definition": null}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"),
-        (json!({"name": "x", "definition": []}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"),
-        (json!({"name": "x", "definition": "pack"}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"),
+        (json!({"name": "x"}), "definition 必填（策略包：buyLegs/sellLegs/burstCooldown）"),
+        (json!({"name": "x", "definition": null}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"),
+        (json!({"name": "x", "definition": []}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"),
+        (json!({"name": "x", "definition": "pack"}), "definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"),
     ] {
         let b = build(json!({}), json!({}), None, FIXED_MS);
         let r = b.app.handle(req("POST", "/api/strategy-library", Some(body)));
@@ -616,7 +443,7 @@ fn update_flow_version_clock_and_errors() {
         (json!({"name": "n", "expectedVersion": 1.5, "definition": valid_pack()}), "expectedVersion 必填（乐观并发）"),
         (json!({"name": "n", "expectedVersion": null, "definition": valid_pack()}), "expectedVersion 必填（乐观并发）"),
         (json!({"name": "n", "expectedVersion": true, "definition": valid_pack()}), "expectedVersion 必填（乐观并发）"),
-        (json!({"name": "n", "expectedVersion": 1}), "definition 必填（策略包：buyLegs/sellLegs/burstCooldown/modules——断流卖出=T233 腿化卖腿）"),
+        (json!({"name": "n", "expectedVersion": 1}), "definition 必填（策略包：buyLegs/sellLegs/burstCooldown）"),
     ] {
         let b = build(json!({"strategy_library": [lib_row("pack-1")]}), json!({}), None, FIXED_MS);
         let r = b.app.handle(req("PUT", "/api/strategy-library/pack-1", Some(body)));
@@ -857,7 +684,7 @@ fn independent_oracle_validation_anti_examples() {
     assert!(!valid);
     assert_eq!(
         errors,
-        vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"]
+        vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"]
     );
     let (valid, errors) = pk(json!({"buyLegs": [], "sellLegs": []}));
     assert!(!valid);
@@ -874,12 +701,6 @@ fn independent_oracle_validation_anti_examples() {
     let (valid, errors) = leg(json!(123), json!([{"condition": "tokenAgeSec >= 0"}]));
     assert!(!valid);
     assert_eq!(errors[0], "side 必须是 'buy' 或 'sell'，实际 123");
-    let (valid, errors) = leg(
-        json!("buy"),
-        json!([{"condition": "tokenAgeSec >= 0", "pointType": "normal"}]),
-    );
-    assert!(!valid);
-    assert!(errors[0].starts_with("腿[0] pointType 绑定非法 \"normal\"（T242"));
     let (valid, errors) = leg(
         json!("buy"),
         json!([{
@@ -941,7 +762,7 @@ fn postgrest_wire_shapes_for_w3_queries() {
     assert!(r.headers.iter().any(|(k, v)| k == "Prefer" && v == "return=representation"));
     assert_eq!(
         r.body.as_deref(),
-        Some(r#"{"name":"n","description":"d","definition":{"buyLegs":[{"condition":"tokenAgeSec >= 0"}],"sellLegs":[{"condition":"profitPercent >= 100","cards":"all","bypassDebounce":true}],"modules":{"cheatCheck":"v2","actFrontGate":"v2","buyPointCheck":"v2"}}}"#)
+        Some(r#"{"name":"n","description":"d","definition":{"buyLegs":[{"condition":"tokenAgeSec >= 0"}],"sellLegs":[{"condition":"profitPercent >= 100","cards":"all","bypassDebounce":true}]}}"#)
     );
 
     let q = Query::update(
@@ -962,7 +783,7 @@ fn postgrest_wire_shapes_for_w3_queries() {
     assert!(r.headers.iter().any(|(k, v)| k == "Prefer" && v == "return=representation"));
     assert_eq!(
         r.body.as_deref(),
-        Some(r#"{"name":"n","description":"d","definition":{"buyLegs":[{"condition":"tokenAgeSec >= 0"}],"sellLegs":[{"condition":"profitPercent >= 100","cards":"all","bypassDebounce":true}],"modules":{"cheatCheck":"v2","actFrontGate":"v2","buyPointCheck":"v2"}},"version":2,"updated_at":"2026-12-25T00:00:00.000Z"}"#)
+        Some(r#"{"name":"n","description":"d","definition":{"buyLegs":[{"condition":"tokenAgeSec >= 0"}],"sellLegs":[{"condition":"profitPercent >= 100","cards":"all","bypassDebounce":true}]},"version":2,"updated_at":"2026-12-25T00:00:00.000Z"}"#)
     );
 
     // B1: integral f64 version and ECMAScript number formats in mutation body.
@@ -1205,9 +1026,7 @@ fn b2_infinity_body_semantics_through_http() {
 
 #[test]
 fn b4_to_primitive_errors_and_prototype_keys() {
-    use richer_strategy::strategy::validate::{
-        validate_burst_cooldown_section, validate_experiment_point_types,
-    };
+    use richer_strategy::strategy::validate::validate_burst_cooldown_section;
 
     // description own non-callable toString → 500 Cannot convert object to primitive value, zero DB.
     let b = build(json!({}), json!({}), None, FIXED_MS);
@@ -1265,13 +1084,6 @@ fn b4_to_primitive_errors_and_prototype_keys() {
     // Direct validators propagate TypeError (shared richer-strategy coercion).
     let ks = FactorKeySets::baseline();
     let jv = |v: Value| JsVal::from_json_value(&v);
-    let out = validate_legs_value(
-        &JsVal::str("buy"),
-        &jv(json!([{"condition": "tokenAgeSec >= 0", "cheatCheckCondition": {"toString": 1}}])),
-        &ks,
-    );
-    assert_eq!(out.thrown.as_deref(), Some("Cannot convert object to primitive value"));
-    assert!(!out.valid);
     let out = validate_pack(
         &jv(json!({
             "buyLegs": [{"condition": "tokenAgeSec >= 0", "narrativeTriggerCondition": {"toString": 1}}],
@@ -1294,16 +1106,8 @@ fn b4_to_primitive_errors_and_prototype_keys() {
     // Control: JSON.stringify interpolation does not call ToPrimitive.
     let out = validate_legs_value(
         &JsVal::str("buy"),
-        &jv(json!([{"condition": "tokenAgeSec >= 0", "pointType": {"toString": 1}}])),
+        &jv(json!([{"condition": "tokenAgeSec >= 0", "buyPhase": {"toString": 1}}])),
         &ks,
-    );
-    assert_eq!(out.thrown, None);
-    assert!(!out.valid);
-    assert!(out.errors[0].contains("pointType 绑定非法 {\"toString\":1}"));
-    // validateExperimentPointTypes uses JSON.stringify only (no throw for object value).
-    let out = validate_experiment_point_types(
-        &jv(json!({"active": {"normal": true, "high_hold_retail": {"toString": 1}}})),
-        Some(&jv(json!({"modules": {"pointType": "v1"}}))),
     );
     assert_eq!(out.thrown, None);
     assert!(!out.valid);
@@ -1502,23 +1306,6 @@ fn b5_marker_shaped_user_objects_are_never_decoded_as_internal_marks() {
     let burst_out = validate_pack(&burst, &keys);
     assert!(burst_out.thrown.is_none());
     assert!(burst_out.valid, "errors={:?}", burst_out.errors);
-    let mods = mk_def("", ",\"modules\":{\"$jsNonFiniteNumber\":\"Infinity\"}");
-    let mods_out = validate_pack(&mods, &keys);
-    assert!(mods_out.thrown.is_none());
-    assert!(!mods_out.valid);
-    assert!(
-        mods_out.errors[0].starts_with(
-            "modules.$jsNonFiniteNumber: 策略包 modules 携带未知模块名 \"$jsNonFiniteNumber\""
-        ),
-        "errors={:?}",
-        mods_out.errors
-    );
-    let pt = mk_def(",\"pointType\":{\"$jsNonFiniteNumber\":\"Infinity\"}", "");
-    let pt_out = validate_pack(&pt, &keys);
-    assert!(pt_out
-        .errors
-        .iter()
-        .any(|e| e.contains("pointType 绑定非法 {\"$jsNonFiniteNumber\":\"Infinity\"}")));
     let sd = richer_web::body::parse_json_strict(
         "{\"buyLegs\":[{\"condition\":\"tokenAgeSec >= 0\"}],\"sellLegs\":[{\"condition\":\"profitPercent >= 100\",\"cards\":\"all\",\"sellDebounce\":{\"$jsNonFiniteNumber\":\"Infinity\"}}]}",
     )
@@ -1526,7 +1313,7 @@ fn b5_marker_shaped_user_objects_are_never_decoded_as_internal_marks() {
     let sd_out = validate_pack(&sd, &keys);
     assert_eq!(
         sd_out.errors[0],
-        "腿[0] sellDebounce 未知键 \"$jsNonFiniteNumber\"（仅支持 minTicks/debounceMs/maxWaitMs/byType）（T109/T263 卖腿去抖）"
+        "腿[0] sellDebounce 未知键 \"$jsNonFiniteNumber\"（仅支持 minTicks/debounceMs/maxWaitMs）（T109/T263 卖腿去抖）"
     );
 
     // HTTP create + GET response preserve marker objects end to end.

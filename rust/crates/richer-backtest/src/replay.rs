@@ -813,20 +813,6 @@ impl ReplayState {
 
 // ───────────────────────────── hooks / sink ─────────────────────────────
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PremiseVerdict {
-    None,
-    Holds,
-    Confirmed,
-    Due,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PremiseConfirmGate {
-    Pass,
-    Due,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HardExitKind {
     FirstBlock,
@@ -875,26 +861,6 @@ pub struct ForceSellOutcome {
 /// T5/T6 extension seams. Default implementations are neutral so T4 tests can
 /// record only the stages they care about; production wiring implements them.
 pub trait LoopHooks {
-    fn premise_observe(
-        &mut self,
-        _token_address: &str,
-        _factors: &FactorMap,
-        _tick_ts: f64,
-        _state: &mut ReplayState,
-    ) -> PremiseVerdict {
-        PremiseVerdict::None
-    }
-
-    fn premise_confirm_gate(
-        &mut self,
-        _token: &PoolToken,
-        _factors: &FactorMap,
-        _tick_ts: f64,
-        _state: &mut ReplayState,
-    ) -> PremiseConfirmGate {
-        PremiseConfirmGate::Pass
-    }
-
     /// Hard-exit predicate chain in strict order (firstBlock→noBuy→slam→
     /// postFillWash→postFillRtWave→stopLoss). `tick_now` is used by
     /// postFillRtWave; `tick_ts` otherwise.
@@ -933,27 +899,6 @@ pub trait LoopHooks {
         TradeOutcome::fail("卖出路径未接线")
     }
 
-    fn fp_retry_due(
-        &mut self,
-        _token_address: &str,
-        _tick_now: f64,
-        _state: &mut ReplayState,
-    ) -> bool {
-        false
-    }
-
-    fn try_fp_retry(
-        &mut self,
-        _token_address: &str,
-        _token: &PoolToken,
-        _factors: Option<&FactorMap>,
-        _tick: &ReplayTick,
-        _tick_now: f64,
-        _state: &mut ReplayState,
-    ) -> bool {
-        false
-    }
-
     fn run_buy_evaluation(
         &mut self,
         _token_address: &str,
@@ -975,7 +920,6 @@ pub trait LoopHooks {
 
     fn scan_stalled_sell_legs(&mut self, _tick_ts: f64, _state: &mut ReplayState) {}
     fn scan_burst_cooldown(&mut self, _now_ts: f64, _state: &mut ReplayState) {}
-    fn scan_premise_exit(&mut self, _now_ts: f64, _state: &mut ReplayState) {}
     fn scan_holdings_stop_loss(&mut self, _now_ts: f64, _state: &mut ReplayState) {}
 
     fn emit_sell_signal(
@@ -1056,33 +1000,6 @@ pub trait LoopRuntime {
         ctx: &mut ReplayCtx,
         state: &mut ReplayState,
     );
-    fn fp_retry_due(&mut self, token_address: &str, tick_now: f64, ctx: &mut ReplayCtx, state: &mut ReplayState) -> bool;
-    fn try_fp_retry(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        factors: Option<&FactorMap>,
-        tick: &ReplayTick,
-        tick_now: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> bool;
-    fn premise_observe(
-        &mut self,
-        token_address: &str,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> PremiseVerdict;
-    fn premise_confirm_gate(
-        &mut self,
-        token: &PoolToken,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> PremiseConfirmGate;
     fn hard_exit_hit(
         &mut self,
         kind: HardExitKind,
@@ -1150,7 +1067,6 @@ pub trait LoopRuntime {
     );
     fn scan_stalled_sell_legs(&mut self, tick_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState);
     fn scan_burst_cooldown(&mut self, now_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState);
-    fn scan_premise_exit(&mut self, now_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState);
     fn scan_holdings_stop_loss(&mut self, now_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState);
     fn emit_sell_signal(
         &mut self,
@@ -1263,8 +1179,6 @@ pub struct ReplayConfig {
     pub stop_loss_enabled: bool,
     pub stop_loss_scan_ms: Option<f64>,
     pub burst_cooldown_enabled: bool,
-    pub premise_enabled: bool,
-    pub premise_fail_exit_active: bool,
     pub sell_hard_exits_enabled: bool,
     pub write_buffer_enabled: bool,
     pub signal_debounce_ms: f64,
@@ -1304,8 +1218,6 @@ impl ReplayConfig {
             stop_loss_enabled: base.stop_loss.enabled(),
             stop_loss_scan_ms: base.stop_loss.scan_interval_ms,
             burst_cooldown_enabled: bundle.burst_cooldown.is_some(),
-            premise_enabled: bundle.premise_enabled,
-            premise_fail_exit_active: bundle.premise_fail_exit_active,
             sell_hard_exits_enabled: base.sell_hard_exits_enabled,
             write_buffer_enabled: base.write_buffer_enabled,
             signal_debounce_ms: base.signal_debounce_ms,
@@ -1358,7 +1270,6 @@ pub struct ReplayEngine {
     last_stalled_scan_ts: Option<f64>,
     last_stop_loss_scan_ts: Option<f64>,
     last_burst_cd_scan_ts: Option<f64>,
-    last_premise_scan_ts: Option<f64>,
     logger: Arc<dyn Logger>,
     total_ticks_for_stats: usize,
     last_metrics: Option<ReplayRunOutcome>,
@@ -1430,7 +1341,6 @@ impl ReplayEngine {
             last_stalled_scan_ts: None,
             last_stop_loss_scan_ts: None,
             last_burst_cd_scan_ts: None,
-            last_premise_scan_ts: None,
             logger,
             total_ticks_for_stats: total_ticks,
             last_metrics: None,
@@ -1643,64 +1553,6 @@ impl ReplayEngine {
         }
     }
 
-    fn premise_observe_call(
-        &mut self,
-        token_address: &str,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ticks: &[ReplayTick],
-    ) -> PremiseVerdict {
-        if self.runtime.is_some() {
-            let mut ctx = ReplayCtx {
-                fa: &mut *self.fa,
-                sink: &mut *self.sink,
-                clock: &*self.clock,
-                config: &self.config,
-                token_meta: &self.token_meta,
-                logger: &*self.logger,
-                buy_signal_throttle: &mut self.buy_signal_throttle,
-                sell_confirm_debouncer: &mut self.sell_confirm_debouncer,
-                ticks,
-                loop_count: self.loop_count as u64,
-            };
-            let state = &mut self.state;
-            if let Some(rt) = self.runtime.as_mut() {
-                return rt.premise_observe(token_address, factors, tick_ts, &mut ctx, state);
-            }
-        }
-        self.hooks
-            .premise_observe(token_address, factors, tick_ts, &mut self.state)
-    }
-
-    fn premise_confirm_gate_call(
-        &mut self,
-        token: &PoolToken,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ticks: &[ReplayTick],
-    ) -> PremiseConfirmGate {
-        if self.runtime.is_some() {
-            let mut ctx = ReplayCtx {
-                fa: &mut *self.fa,
-                sink: &mut *self.sink,
-                clock: &*self.clock,
-                config: &self.config,
-                token_meta: &self.token_meta,
-                logger: &*self.logger,
-                buy_signal_throttle: &mut self.buy_signal_throttle,
-                sell_confirm_debouncer: &mut self.sell_confirm_debouncer,
-                ticks,
-                loop_count: self.loop_count as u64,
-            };
-            let state = &mut self.state;
-            if let Some(rt) = self.runtime.as_mut() {
-                return rt.premise_confirm_gate(token, factors, tick_ts, &mut ctx, state);
-            }
-        }
-        self.hooks
-            .premise_confirm_gate(token, factors, tick_ts, &mut self.state)
-    }
-
     fn hard_exit_hit_chain_call(
         &mut self,
         token_address: &str,
@@ -1858,29 +1710,6 @@ impl ReplayEngine {
         }
     }
 
-    fn scan_premise_call(&mut self, ts: f64, ticks: &[ReplayTick]) {
-        if self.runtime.is_some() {
-            let mut ctx = ReplayCtx {
-                fa: &mut *self.fa,
-                sink: &mut *self.sink,
-                clock: &*self.clock,
-                config: &self.config,
-                token_meta: &self.token_meta,
-                logger: &*self.logger,
-                buy_signal_throttle: &mut self.buy_signal_throttle,
-                sell_confirm_debouncer: &mut self.sell_confirm_debouncer,
-                ticks,
-                loop_count: self.loop_count as u64,
-            };
-            let state = &mut self.state;
-            if let Some(rt) = self.runtime.as_mut() {
-                rt.scan_premise_exit(ts, &mut ctx, state);
-            }
-        } else {
-            self.hooks.scan_premise_exit(ts, &mut self.state);
-        }
-    }
-
     fn scan_stop_loss_call(&mut self, ts: f64, ticks: &[ReplayTick]) {
         if self.runtime.is_some() {
             let mut ctx = ReplayCtx {
@@ -1926,59 +1755,6 @@ impl ReplayEngine {
         } else {
             self.hooks.drain_inflight(&mut self.state);
         }
-    }
-
-    fn fp_retry_due_call(&mut self, token_address: &str, tick_now: f64, ticks: &[ReplayTick]) -> bool {
-        if self.runtime.is_some() {
-            let mut ctx = ReplayCtx {
-                fa: &mut *self.fa,
-                sink: &mut *self.sink,
-                clock: &*self.clock,
-                config: &self.config,
-                token_meta: &self.token_meta,
-                logger: &*self.logger,
-                buy_signal_throttle: &mut self.buy_signal_throttle,
-                sell_confirm_debouncer: &mut self.sell_confirm_debouncer,
-                ticks,
-                loop_count: self.loop_count as u64,
-            };
-            let state = &mut self.state;
-            if let Some(rt) = self.runtime.as_mut() {
-                return rt.fp_retry_due(token_address, tick_now, &mut ctx, state);
-            }
-        }
-        self.hooks.fp_retry_due(token_address, tick_now, &mut self.state)
-    }
-
-    fn try_fp_retry_call(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        factors: Option<&FactorMap>,
-        tick: &ReplayTick,
-        tick_now: f64,
-        ticks: &[ReplayTick],
-    ) -> bool {
-        if self.runtime.is_some() {
-            let mut ctx = ReplayCtx {
-                fa: &mut *self.fa,
-                sink: &mut *self.sink,
-                clock: &*self.clock,
-                config: &self.config,
-                token_meta: &self.token_meta,
-                logger: &*self.logger,
-                buy_signal_throttle: &mut self.buy_signal_throttle,
-                sell_confirm_debouncer: &mut self.sell_confirm_debouncer,
-                ticks,
-                loop_count: self.loop_count as u64,
-            };
-            let state = &mut self.state;
-            if let Some(rt) = self.runtime.as_mut() {
-                return rt.try_fp_retry(token_address, token, factors, tick, tick_now, &mut ctx, state);
-            }
-        }
-        self.hooks
-            .try_fp_retry(token_address, token, factors, tick, tick_now, &mut self.state)
     }
 
     fn force_sell_one_call(
@@ -2775,15 +2551,6 @@ impl ReplayEngine {
                     self.scan_burst_call(tick_ts, &ticks_snapshot);
                 }
 
-                // ⑦ premise deadline scan (1s virtual throttle)
-                if self.config.premise_enabled
-                    && (self.last_premise_scan_ts.is_none()
-                        || tick_ts - self.last_premise_scan_ts.unwrap_or(0.0) >= 1000.0)
-                {
-                    self.last_premise_scan_ts = Some(tick_ts);
-                    self.scan_premise_call(tick_ts, &ticks_snapshot);
-                }
-
                 // ⑧ FA factor increment (dust gate only wraps this line)
                 if self.config.dust_tick_gate && tick.bnb_amount < self.config.min_tick_bnb {
                     self.state.dust_ticks_skipped += 1;
@@ -2840,118 +2607,40 @@ impl ReplayEngine {
                     else {
                         continue;
                     };
-                    let mut factors = factors_opt.take();
-                    let mut premise_skip_sell = false;
-                    if self.config.premise_enabled {
-                        if let Some(f) = factors.as_ref() {
-                            let verdict = self.premise_observe_call(
-                                &tick.token_address,
-                                f,
-                                tick_ts,
+                    let factors = factors_opt.take();
+                    if let Some(factors) = factors.as_ref() {
+                        let mut handled = false;
+                        if let Some(kind) = self.hard_exit_hit_chain_call(
+                            &tick.token_address,
+                            factors,
+                            tick_ts,
+                            tick_now,
+                            &ticks_snapshot,
+                        ) {
+                            let now_ts = match kind {
+                                HardExitKind::PostFillRtWave => tick_now,
+                                _ => tick_ts,
+                            };
+                            let _ = self.emit_hard_exit_sell_call(
+                                kind,
+                                &token,
+                                factors,
+                                now_ts,
+                                Some(&tick),
                                 &ticks_snapshot,
                             );
-                            match verdict {
-                                PremiseVerdict::Holds => {
-                                    let cg = self.premise_confirm_gate_call(
-                                        &token,
-                                        f,
-                                        tick_ts,
-                                        &ticks_snapshot,
-                                    );
-                                    match cg {
-                                        PremiseConfirmGate::Due => {
-                                            if let Some(nf) =
-                                                self.fa.build_factor_map(&tick.token_address, tick_ts)
-                                            {
-                                                factors = Some(nf);
-                                            }
-                                        }
-                                        PremiseConfirmGate::Pass => {
-                                            premise_skip_sell = true;
-                                        }
-                                    }
-                                }
-                                PremiseVerdict::Confirmed => {
-                                    if let Some(nf) =
-                                        self.fa.build_factor_map(&tick.token_address, tick_ts)
-                                    {
-                                        factors = Some(nf);
-                                    }
-                                }
-                                PremiseVerdict::Due => {
-                                    if let Some(nf) =
-                                        self.fa.build_factor_map(&tick.token_address, tick_ts)
-                                    {
-                                        factors = Some(nf);
-                                    }
-                                }
-                                PremiseVerdict::None => {}
-                            }
+                            handled = true;
                         }
-                    }
-                    if !premise_skip_sell {
-                        if let Some(factors) = factors.as_ref() {
-                            let mut handled = false;
-                            if let Some(kind) = self.hard_exit_hit_chain_call(
-                                &tick.token_address,
+                        if !handled {
+                            let _ = self.evaluate_sell_path_call(
+                                &token,
                                 factors,
-                                tick_ts,
-                                tick_now,
+                                &tick,
                                 &ticks_snapshot,
-                            ) {
-                                let now_ts = match kind {
-                                    HardExitKind::PostFillRtWave => tick_now,
-                                    _ => tick_ts,
-                                };
-                                let _ = self.emit_hard_exit_sell_call(
-                                    kind,
-                                    &token,
-                                    factors,
-                                    now_ts,
-                                    Some(&tick),
-                                    &ticks_snapshot,
-                                );
-                                handled = true;
-                            }
-                            if !handled {
-                                let _ = self.evaluate_sell_path_call(
-                                    &token,
-                                    factors,
-                                    &tick,
-                                    &ticks_snapshot,
-                                );
-                            }
+                            );
                         }
                     }
                 } else if !self.state.buying_tokens.contains(&tick.token_address) {
-                    // FP retry pending tickCheck (takes over this tick, no debounce touch).
-                    // JS only builds factors when pendingOf && tickCheck hit.
-                    if self.fp_retry_due_call(&tick.token_address, tick_now, &ticks_snapshot) {
-                        let extra = if factors_opt.is_none() {
-                            self.fa.build_factor_map(&tick.token_address, tick_now)
-                        } else {
-                            None
-                        };
-                        let factors_for_retry = factors_opt.as_ref().or(extra.as_ref());
-                        let mut retried = false;
-                        if let Some(token) = self
-                            .state
-                            .get_pool_token(&tick.token_address, Some("bsc"))
-                            .cloned()
-                        {
-                            retried = self.try_fp_retry_call(
-                                &tick.token_address,
-                                &token,
-                                factors_for_retry,
-                                &tick,
-                                tick_now,
-                                &ticks_snapshot,
-                            );
-                        }
-                        if retried {
-                            continue;
-                        }
-                    }
                     // pending check for debounceSuppressed metric
                     if self.buy_debouncer.is_pending(&tick.token_address) {
                         self.state.metrics.debounce_suppressed += 1;

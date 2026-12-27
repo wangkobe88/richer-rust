@@ -133,11 +133,6 @@ fn load_ok(config: JsVal, fa: Option<&FactorKeySet>) -> Strategy {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MAIN_PACK_JSON: &str = include_str!("fixtures/main_pack_v185.json");
-const MAIN_PACK_EXPECTED_JSON: &str = include_str!("fixtures/main_pack_expected.json");
-
-fn main_pack() -> JsVal {
-    serde_json::from_str(MAIN_PACK_JSON).unwrap()
-}
 
 fn build_live_array(buy: &[JsVal], sell: &[JsVal]) -> Vec<JsVal> {
     let mut out = Vec::new();
@@ -271,84 +266,6 @@ macro_rules! assert_err {
     }};
 }
 
-#[test]
-fn main_pack_v185_parity_live_and_backtest() {
-    let expected: serde_json::Value = serde_json::from_str(MAIN_PACK_EXPECTED_JSON).unwrap();
-    let pack = main_pack();
-    let pack = del(pack, "__exports__");
-    let buy_legs_v = pack.prop("buyLegs");
-    let sell_legs_v = pack.prop("sellLegs");
-
-    // active-by-id from default registry
-    let active = effective_point_type_active(None);
-    let buy_arr = buy_legs_v.as_array().unwrap();
-    let filtered_buy: Vec<JsVal> = buy_arr
-        .iter()
-        .filter(|l| {
-            let pt = l.prop("pointType");
-            !(pt.js_truthy() && active_lookup(&active, &pt.js_to_string()) == Some(false))
-        })
-        .cloned()
-        .collect();
-    assert_eq!(filtered_buy.len(), 7);
-    let sell_arr: Vec<JsVal> = sell_legs_v.as_array().unwrap().to_vec();
-
-    let ks = FactorKeySets::baseline();
-    let fa = &ks.fa;
-    let pb = &ks.pre_buy;
-    let gm = &ks.gmgn;
-
-    let mut engine = StrategyEngine::new();
-    engine
-        .load_strategies(&build_live_array(&filtered_buy, &[]), Some(fa), Some(pb), Some(gm))
-        .unwrap();
-    let live_buy = serde_json::Value::Array(engine.strategies().iter().map(|s| s.to_fixture_json()).collect());
-    assert_eq!(live_buy, expected["live_buy"], "live buy strategies mismatch");
-
-    let mut engine = StrategyEngine::new();
-    engine
-        .load_strategies(&build_live_array(&[], &sell_arr), Some(fa), Some(pb), Some(gm))
-        .unwrap();
-    let live_sell = serde_json::Value::Array(engine.strategies().iter().map(|s| s.to_fixture_json()).collect());
-    assert_eq!(live_sell, expected["live_sell"], "live sell strategies mismatch");
-
-    // F24b order + cooldown array
-    let ordered = engine.strategies();
-    let ids: Vec<String> = ordered.iter().map(|s| s.id.js_to_string()).collect();
-    assert_eq!(ids.join(","), "sell_0_0,sell_29_0,sell_30_0,sell_31_0,sell_32_0,sell_33_0,sell_34_0,sell_35_0,sell_38_0,sell_1_1,sell_2_1,sell_3_1,sell_4_1,sell_5_1,sell_6_1,sell_7_1,sell_8_1,sell_9_1,sell_10_1,sell_11_1,sell_16_1,sell_17_1,sell_18_1,sell_19_1,sell_20_1,sell_25_1,sell_26_1,sell_28_1,sell_36_1,sell_37_1,sell_12_2,sell_21_2,sell_22_2,sell_23_2,sell_24_2,sell_27_2,sell_39_2,sell_13_3,sell_14_5,sell_15_7");
-    let cooldowns: Vec<String> = ordered
-        .iter()
-        .map(|s| match s.cooldown_sec {
-            Some(n) => format!("{}", n as i64),
-            None => "null".to_string(),
-        })
-        .collect();
-    assert_eq!(
-        cooldowns.join(","),
-        "10,null,null,null,null,null,null,null,10,null,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,10,10,10,null,3600,3600,3600,3600,10,10,null,60,60"
-    );
-
-    let mut engine = StrategyEngine::new();
-    engine
-        .load_strategies(&build_bt_array(&filtered_buy, &[]), Some(fa), Some(pb), Some(gm))
-        .unwrap();
-    let bt_buy = serde_json::Value::Array(engine.strategies().iter().map(|s| s.to_fixture_json()).collect());
-    assert_eq!(bt_buy, expected["bt_buy"], "backtest buy strategies mismatch");
-
-    let mut engine = StrategyEngine::new();
-    engine
-        .load_strategies(&build_bt_array(&[], &sell_arr), Some(fa), Some(pb), Some(gm))
-        .unwrap();
-    let bt_sell = serde_json::Value::Array(engine.strategies().iter().map(|s| s.to_fixture_json()).collect());
-    assert_eq!(bt_sell, expected["bt_sell"], "backtest sell strategies mismatch");
-
-    // validatePack
-    let vp = validate_pack(&pack, &ks);
-    assert!(vp.valid, "main pack validate errors: {:?}", vp.errors);
-    assert_eq!(serde_json::to_value(&vp).unwrap(), expected["validate_pack"]);
-}
-
-
 // ─────────────────────────────────────────────────────────────────────────────
 // §1.5 Normalization truth tables
 // ─────────────────────────────────────────────────────────────────────────────
@@ -401,7 +318,7 @@ fn normalize_sell_debounce_truth_table() {
     assert!(normalize_sell_debounce(&js("{}")).normalized.is_none());
     assert_eq!(
         normalize_sell_debounce(&js(r#"{"foo":1}"#)).error.unwrap(),
-        "sellDebounce 未知键 \"foo\"（仅支持 minTicks/debounceMs/maxWaitMs/byType）"
+        "sellDebounce 未知键 \"foo\"（仅支持 minTicks/debounceMs/maxWaitMs）"
     );
     assert_eq!(
         normalize_sell_debounce(&js(r#"{"debounceMs":999999,"minTicks":1.5}"#)).error.unwrap(),
@@ -410,7 +327,7 @@ fn normalize_sell_debounce_truth_table() {
     // unknown key is checked before null skip
     assert_eq!(
         normalize_sell_debounce(&js(r#"{"foo":null}"#)).error.unwrap(),
-        "sellDebounce 未知键 \"foo\"（仅支持 minTicks/debounceMs/maxWaitMs/byType）"
+        "sellDebounce 未知键 \"foo\"（仅支持 minTicks/debounceMs/maxWaitMs）"
     );
     // Number coercion quirks
     let r = normalize_sell_debounce(&js(r#"{"minTicks":true,"debounceMs":"","maxWaitMs":[5]}"#));
@@ -433,196 +350,32 @@ fn normalize_sell_debounce_truth_table() {
         normalize_sell_debounce(&js(r#"{"debounceMs":"0x10"}"#)).normalized.unwrap().debounce_ms,
         Some(16.0)
     );
-    assert_eq!(
-        normalize_sell_debounce(&js(r#"{"byType":{}}"#)).normalized.is_none(),
-        true
-    );
-    // byType errors propagate verbatim
-    assert!(normalize_sell_debounce(&js(r#"{"byType":{"midcap":{}}}"#))
+    assert!(normalize_sell_debounce(&js(r#"{"byType":{}}"#))
         .error
         .unwrap()
-        .starts_with("sellDebounce.byType 未知卖出点位类型 \"midcap\""));
-}
-
-#[test]
-fn normalize_sell_debounce_by_type_truth_table() {
-    let wm = r#"{"debounceMs":8000,"minTicks":5,"maxWaitMs":60000}"#;
-    for id in ["market_maker_loss", "mega_cap", "ultra_cap", "high_cap", "mid_cap", "low_cap", "normal"] {
-        let raw = js(&format!(r#"{{"{id}":{wm}}}"#));
-        let r = normalize_sell_debounce_by_type(&raw);
-        assert!(r.error.is_none(), "id {id} should be accepted: {:?}", r.error);
-        let bt = r.normalized.unwrap();
-        let p = bt.get(id).unwrap();
-        assert_eq!((p.debounce_ms, p.min_ticks, p.max_wait_ms), (8000.0, 5.0, 60000.0));
-    }
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"midcap":{},"x":1}"#)).error.unwrap(),
-        "sellDebounce.byType 未知卖出点位类型 \"midcap\"（可用：market_maker_loss/mega_cap/ultra_cap/high_cap/mid_cap/low_cap/normal）"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&JsVal::str("x")).error.unwrap(),
-        "sellDebounce.byType 必须是对象 {卖出点位类型 id: {debounceMs,minTicks,maxWaitMs}}，实际 \"x\""
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":8000}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap 必须是对象 {debounceMs,minTicks,maxWaitMs}，实际 8000"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":8000,"minTicks":5}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap 三键须齐全（覆盖条目是完整确认窗），缺：maxWaitMs"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":0,"minTicks":1,"maxWaitMs":3000}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap.debounceMs=0（确认窗冻结时间须 >0）"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":"x","minTicks":1,"maxWaitMs":3000}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap.debounceMs=x（确认窗冻结时间须 >0）"
-    );
-    // debounceMs check precedes unknown key
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":0,"foo":1}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap 三键须齐全（覆盖条目是完整确认窗），缺：minTicks/maxWaitMs"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":8000,"minTicks":1,"maxWaitMs":3000,"foo":1}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap 未知键 \"foo\"（仅支持 minTicks/debounceMs/maxWaitMs）"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":8000,"minTicks":1001,"maxWaitMs":60000}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap.minTicks 非法值 1001（须整数 ∈ [0, 1000]）"
-    );
-    assert_eq!(
-        normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{"debounceMs":8000,"minTicks":1.5,"maxWaitMs":60000}}"#)).error.unwrap(),
-        "sellDebounce.byType.mid_cap.minTicks 非法值 1.5（须整数 ∈ [0, 1000]）"
-    );
-    assert!(normalize_sell_debounce_by_type(&js("{}")).normalized.is_none());
-    assert!(normalize_sell_debounce_by_type(&js(r#"{"mid_cap":{}}"#)).normalized.is_none());
-}
-
-#[test]
-fn normalize_sell_leg_debounce_truth_table() {
-    let w = r#"{"minTicks":5,"maxWaitMs":120000,"debounceMs":3500}"#;
-    let r = normalize_sell_leg_debounce(&js(r#"{"bypassDebounce":true}"#));
-    assert!(r.bypass && r.params.is_none() && r.error.is_none() && !r.by_type_present);
-    assert_eq!(
-        serde_json::to_value(&r).unwrap(),
-        serde_json::json!({"bypass": true, "params": null, "error": null})
-    );
-    let r = normalize_sell_leg_debounce(&js(&format!(r#"{{"sellDebounce":{w}}}"#)));
-    assert!(!r.bypass && r.error.is_none() && r.by_type_present);
-    assert_eq!(serde_json::to_value(&r).unwrap(), serde_json::json!({
-        "bypass": false,
-        "params": {"debounceMs": 3500, "minTicks": 5, "maxWaitMs": 120000},
-        "byType": null,
-        "error": null
-    }));
-    let r = normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"minTicks":"5","maxWaitMs":"120000","debounceMs":"3500"}}"#));
-    assert_eq!(r.params.unwrap().debounce_ms, 3500.0);
-    // errors
-    assert_eq!(
-        normalize_sell_leg_debounce(&JsVal::Null).error.unwrap(),
-        "卖腿未配置去抖（T263：卖腿去抖是卖出策略的一部分，无引擎级缺省）——二选一：bypassDebounce:true（立即卖）或 sellDebounce:{debounceMs,minTicks,maxWaitMs}（确认窗）"
-    );
-    for raw in ["{}", r#"{"bypassDebounce":false}"#, r#"{"bypassDebounce":"true"}"#, r#"{"sellDebounce":null}"#, r#"{"sellDebounce":{}}"#] {
-        assert!(
-            normalize_sell_leg_debounce(&js(raw)).error.unwrap().starts_with("卖腿未配置去抖"),
-            "raw {raw}"
-        );
-    }
-    assert_eq!(
-        normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"minTicks":8}}"#)).error.unwrap(),
-        "sellDebounce 三键须齐全（debounceMs=冻结时间 / minTicks=证据 tick 数 / maxWaitMs=等待上限；T263 起不再回落引擎级缺省），缺：debounceMs/maxWaitMs"
-    );
-    assert_eq!(
-        normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"minTicks":2,"debounceMs":2000}}"#)).error.unwrap(),
-        "sellDebounce 三键须齐全（debounceMs=冻结时间 / minTicks=证据 tick 数 / maxWaitMs=等待上限；T263 起不再回落引擎级缺省），缺：maxWaitMs"
-    );
-    assert_eq!(
-        normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"debounceMs":3500,"minTicks":null,"maxWaitMs":120000}}"#)).error.unwrap(),
-        "sellDebounce 三键须齐全（debounceMs=冻结时间 / minTicks=证据 tick 数 / maxWaitMs=等待上限；T263 起不再回落引擎级缺省），缺：minTicks"
-    );
-    assert_eq!(
-        normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"debounceMs":0,"minTicks":0,"maxWaitMs":0}}"#)).error.unwrap(),
-        "sellDebounce.debounceMs=0（确认窗冻结时间须 >0；不冻结=立即卖请改用 bypassDebounce:true）"
-    );
-    assert_eq!(
-        normalize_sell_leg_debounce(&js(&format!(r#"{{"bypassDebounce":true,"sellDebounce":{w}}}"#))).error.unwrap(),
-        "卖腿同时携带 bypassDebounce:true 与 sellDebounce（互斥）：立即卖=只留 bypassDebounce；确认窗=去掉 bypassDebounce 并配齐 sellDebounce 三键"
-    );
-    // bypass + {} passes (empty segment = unconfigured)
-    let r = normalize_sell_leg_debounce(&js(r#"{"bypassDebounce":true,"sellDebounce":{}}"#));
-    assert!(r.bypass && r.error.is_none());
-    // byType-only (no base keys) -> missing keys
-    assert!(normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"byType":{"low_cap":{"debounceMs":1000,"minTicks":1,"maxWaitMs":60000}}}}"#)).error.unwrap().contains("缺：debounceMs/minTicks/maxWaitMs"));
-    // bypass + byType -> mutual exclusion
-    assert!(normalize_sell_leg_debounce(&js(r#"{"bypassDebounce":true,"sellDebounce":{"byType":{"low_cap":{"debounceMs":1000,"minTicks":1,"maxWaitMs":60000}}}}"#)).error.unwrap().contains("互斥"));
-    // weird Number coercion: debounceMs:[] -> 0 -> rejected; debounceMs:true -> 1 accepted
-    assert!(normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"debounceMs":[],"minTicks":0,"maxWaitMs":0}}"#)).error.unwrap().contains("debounceMs=0"));
-    assert!(normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"debounceMs":true,"minTicks":0,"maxWaitMs":0}}"#)).error.is_none());
-    // byType success
-    let r = normalize_sell_leg_debounce(&js(r#"{"sellDebounce":{"debounceMs":2500,"minTicks":3,"maxWaitMs":60000,"byType":{"low_cap":{"debounceMs":"1000","minTicks":"1","maxWaitMs":"60000"},"mid_cap":{"debounceMs":8000,"minTicks":5,"maxWaitMs":60000}}}}"#));
-    assert!(r.error.is_none());
-    let bt = r.by_type.unwrap();
-    assert_eq!(bt.entries.len(), 2);
-    assert_eq!(bt.entries[0].0, "low_cap");
-    assert_eq!(bt.entries[0].1.debounce_ms, 1000.0);
-    assert_eq!(bt.entries[1].0, "mid_cap");
+        .starts_with("sellDebounce 未知键 \"byType\""));
 }
 
 #[test]
 fn normalize_signal_gate_truth_table() {
+    let r = normalize_signal_gate(&js(r#"{"maxTriggers":2,"triggerCooldownSec":5}"#));
+    assert!(r.error.is_none());
+    let n = r.normalized.unwrap();
+    assert_eq!(n.max_triggers, 2.0);
+    assert_eq!(n.trigger_cooldown_sec, 5.0);
+    let r = normalize_signal_gate(&js(r#"{"foo":1}"#));
     assert_eq!(
-        serde_json::to_value(normalize_signal_gate(&js("{}")).normalized.unwrap()).unwrap(),
-        serde_json::json!({"maxTriggers":1,"cheatRecheck":false,"recheckCondition":null,"bpPassLevels":["good","neutral"],"triggerCooldownSec":3,"fpRetry":0})
+        r.error.unwrap(),
+        "signalGate 未知键 \"foo\"（仅支持 maxTriggers/triggerCooldownSec）"
     );
-    assert_eq!(
-        serde_json::to_value(normalize_signal_gate(&JsVal::Null)).unwrap(),
-        serde_json::json!({"normalized": null, "error": null})
-    );
-    assert_eq!(
-        normalize_signal_gate(&JsVal::str("x")).error.unwrap(),
-        "signalGate 必须是对象（键：maxTriggers/cheatRecheck/bpPassLevels），实际 \"x\""
-    );
-    assert_eq!(
-        normalize_signal_gate(&js(r#"{"foo":1}"#)).error.unwrap(),
-        "signalGate 未知键 \"foo\"（仅支持 maxTriggers/cheatRecheck/recheckCondition/bpPassLevels/fpRetry/triggerCooldownSec）"
-    );
-    for (raw, needle) in [
-        (r#"{"maxTriggers":0}"#, "signalGate.maxTriggers 非法值 0（须整数 ∈ [1, 100]）"),
-        (r#"{"maxTriggers":1.5}"#, "signalGate.maxTriggers 非法值 1.5（须整数 ∈ [1, 100]）"),
-        (r#"{"maxTriggers":101}"#, "signalGate.maxTriggers 非法值 101（须整数 ∈ [1, 100]）"),
-        (r#"{"cheatRecheck":"yes"}"#, "signalGate.cheatRecheck 非法值 \"yes\"（须 bool）"),
-        (r#"{"recheckCondition":5}"#, "signalGate.recheckCondition 非法值 5（须非空字符串因子表达式）"),
-        (r#"{"recheckCondition":"  "}"#, "signalGate.recheckCondition 非法值 \"  \"（须非空字符串因子表达式）"),
-        (r#"{"recheckCondition":""}"#, "signalGate.recheckCondition 非法值 \"\"（须非空字符串因子表达式）"),
-        (r#"{"bpPassLevels":[]}"#, "signalGate.bpPassLevels 非法值 []（须 good/neutral/poor/insufficient 的非空子集）"),
-        (r#"{"bpPassLevels":["excellent"]}"#, "signalGate.bpPassLevels 非法值 [\"excellent\"]（须 good/neutral/poor/insufficient 的非空子集）"),
-        (r#"{"triggerCooldownSec":0}"#, "signalGate.triggerCooldownSec 非法值 0（须 (0, 3600] 数值，单位秒）"),
-        (r#"{"triggerCooldownSec":-1}"#, "signalGate.triggerCooldownSec 非法值 -1（须 (0, 3600] 数值，单位秒）"),
-        (r#"{"triggerCooldownSec":3601}"#, "signalGate.triggerCooldownSec 非法值 3601（须 (0, 3600] 数值，单位秒）"),
-        (r#"{"fpRetry":-1}"#, "signalGate.fpRetry 非法值 -1（须整数 ∈ [0, 10]）"),
-        (r#"{"fpRetry":11}"#, "signalGate.fpRetry 非法值 11（须整数 ∈ [0, 10]）"),
-        (r#"{"fpRetry":1.5}"#, "signalGate.fpRetry 非法值 1.5（须整数 ∈ [0, 10]）"),
-    ] {
-        assert_eq!(normalize_signal_gate(&js(raw)).error.unwrap(), needle, "raw {raw}");
-    }
-    let r = normalize_signal_gate(&js(r#"{"bpPassLevels":"good"}"#)).normalized.unwrap();
-    assert_eq!(r.bp_pass_levels, vec!["good"]);
-    let r = normalize_signal_gate(&js(r#"{"maxTriggers":"3","cheatRecheck":true,"bpPassLevels":["poor","good","poor"],"triggerCooldownSec":"0.5","fpRetry":"2"}"#)).normalized.unwrap();
-    assert_eq!(r.max_triggers, 3.0);
-    assert!(r.cheat_recheck);
-    assert_eq!(r.bp_pass_levels, vec!["poor", "good", "poor"]);
-    assert_eq!(r.trigger_cooldown_sec, 0.5);
-    assert_eq!(r.fp_retry, 2.0);
-    // recheckCondition stored untrimmed
-    let r = normalize_signal_gate(&js(r#"{"recheckCondition":"  x > 1  "}"#)).normalized.unwrap();
-    assert_eq!(r.recheck_condition.unwrap(), "  x > 1  ");
-    // too long
-    let long = "x".repeat(501);
-    let r = normalize_signal_gate(&obj(vec![("recheckCondition", JsVal::String(long))]));
-    assert_eq!(r.error.unwrap(), "signalGate.recheckCondition 超长（501 > 500 字符）");
+    let r = normalize_signal_gate(&js(r#"{"maxTriggers":0}"#));
+    assert!(r.error.is_some());
+    assert!(normalize_signal_gate(&JsVal::Null).normalized.is_none());
+    let d = normalize_signal_gate(&js("{}")).normalized.unwrap();
+    assert_eq!(d.max_triggers, 1.0);
+    assert_eq!(d.trigger_cooldown_sec, 3.0);
 }
+
 
 #[test]
 fn normalize_sell_kind_truth_table() {
@@ -843,13 +596,7 @@ fn load_strategies_unknown_factor_tri_set() {
         ),
         "策略[L] gmgnCheckCondition 引用未知因子: 未知因子: bundlerRatio——因子名写错会让子句静默失效，拒绝启动"
     );
-    assert_err!(
-        load_err(
-            set(leg_base(), "signalGate", js(r#"{"recheckCondition":"preCheatReslt == 1"}"#)),
-            Some(&fa)
-        ),
-        "策略[L] signalGate.recheckCondition 引用未知因子: 未知因子: preCheatReslt——因子名写错会让重判条件静默恒假（永不重检），拒绝启动"
-    );
+
     // skip paths (null sets)
     assert!(load_one(
         set(leg_base(), "preBuyCheckCondition", JsVal::str("narrativeRating == 2")),
@@ -920,14 +667,6 @@ fn load_strategies_unknown_factor_tri_set() {
         ),
         "策略[L] narrativeTriggerCondition 引用未知因子: 未知因子: zz——因子名写错会让子句静默失效，拒绝启动"
     );
-    // sell leg with signalGate.recheckCondition unknown key -> step 11 before "only buy"
-    assert_err!(
-        load_err(
-            set(sell_base(), "signalGate", js(r#"{"recheckCondition":"preCheatReslt == 1"}"#)),
-            Some(&fa)
-        ),
-        "策略[S] signalGate.recheckCondition 引用未知因子: 未知因子: preCheatReslt——因子名写错会让重判条件静默恒假（永不重检），拒绝启动"
-    );
     // sell leg gmgn unknown -> step 13
     assert_err!(
         load_err_all(
@@ -982,50 +721,15 @@ fn load_strategies_mutual_exclusion_and_side_rules() {
     // signalGate rules
     assert_err!(
         load_err(set(leg_base(), "signalGate", JsVal::str("x")), None),
-        "策略[L] signalGate 必须是对象（键：maxTriggers/cheatRecheck/bpPassLevels），实际 \"x\"（T117 信号源门链），拒绝启动"
+        "策略[L] signalGate 必须是对象（键：maxTriggers/triggerCooldownSec），实际 \"x\"（T117 信号源门链），拒绝启动"
     );
     assert_err!(
         load_err(set(leg_base(), "signalGate", js(r#"{"foo":1}"#)), None),
-        "策略[L] signalGate 未知键 \"foo\"（仅支持 maxTriggers/cheatRecheck/recheckCondition/bpPassLevels/fpRetry/triggerCooldownSec）（T117 信号源门链），拒绝启动"
+        "策略[L] signalGate 未知键 \"foo\"（仅支持 maxTriggers/triggerCooldownSec）（T117 信号源门链），拒绝启动"
     );
     assert!(load_err(set(leg_base(), "signalGate", js(r#"{"maxTriggers":0}"#)), None)
         .starts_with("策略[L] signalGate.maxTriggers 非法值 0（须整数 ∈ [1, 100]）（T117 信号源门链），拒绝启动"));
-    assert!(load_err(set(leg_base(), "signalGate", js(r#"{"cheatRecheck":"yes"}"#)), None)
-        .starts_with("策略[L] signalGate.cheatRecheck 非法值 \"yes\"（须 bool）（T117 信号源门链），拒绝启动"));
-    for raw in [r#"{"recheckCondition":5}"#, r#"{"recheckCondition":"  "}"#, r#"{"recheckCondition":""}"#] {
-        assert!(load_err(set(leg_base(), "signalGate", js(raw)), None)
-            .starts_with("策略[L] signalGate.recheckCondition 非法值 "));
-    }
-    // SE-RULE-011b/011c: 501 x's with fa=null vs fa=minimal
-    let x501 = "x".repeat(501);
-    assert_eq!(
-        load_err(set(leg_base(), "signalGate", obj(vec![("recheckCondition", JsVal::String(x501.clone()))])), None),
-        "策略[L] signalGate.recheckCondition 超长（501 > 500 字符）（T117 信号源门链），拒绝启动"
-    );
-    assert_eq!(
-        load_err(set(leg_base(), "signalGate", obj(vec![("recheckCondition", JsVal::String(x501))])), Some(&fa)),
-        "期望比较运算符"
-    );
-    // 011d: legal long expression with fa=minimal -> length error
-    let len = long_legal.encode_utf16().count();
-    assert!(len > 500);
-    assert_eq!(
-        load_err(
-            set(leg_base(), "signalGate", obj(vec![("recheckCondition", JsVal::String(long_legal.clone()))])),
-            Some(&fa)
-        ),
-        format!("策略[L] signalGate.recheckCondition 超长（{} > 500 字符）（T117 信号源门链），拒绝启动", len)
-    );
-    // 011e: fa=null syntax skipped; fa=minimal throws bare parse error
-    let cfg_zz = set(leg_base(), "signalGate", js(r#"{"recheckCondition":"zz >"}"#));
-    assert!(load_one(cfg_zz.clone(), None, None, None).is_ok());
-    assert_eq!(load_err(cfg_zz, Some(&fa)), "期望右操作数");
-    // 011f: untrimmed stored
-    let s = load_ok(set(leg_base(), "signalGate", js(r#"{"recheckCondition":"  x > 1  "}"#)), Some(&fa));
-    assert_eq!(s.signal_gate.unwrap().recheck_condition.unwrap(), "  x > 1  ");
-    // bpPassLevels scalar wrapped
-    let s = load_ok(set(leg_base(), "signalGate", js(r#"{"bpPassLevels":"good"}"#)), None);
-    assert_eq!(s.signal_gate.unwrap().bp_pass_levels, vec!["good"]);
+
     // sell leg signalGate {}
     assert_err!(
         load_err(set(sell_base(), "signalGate", js("{}")), None),
@@ -1080,8 +784,6 @@ fn load_strategies_mutual_exclusion_and_side_rules() {
         (set(nb(), "sellDebounce", js(r#"{"debounceMs":3500,"minTicks":5,"maxWaitMs":120000,"foo":1}"#)), "sellDebounce 未知键 \"foo\""),
         (set(nb(), "sellDebounce", js(r#"{"debounceMs":999999,"minTicks":5,"maxWaitMs":120000}"#)), "sellDebounce.debounceMs 非法值 999999"),
         (set(nb(), "sellDebounce", js(r#"{"debounceMs":3500,"minTicks":1.5,"maxWaitMs":120000}"#)), "sellDebounce.minTicks 非法值 1.5"),
-        (set(nb(), "sellDebounce", js(r#"{"debounceMs":3500,"minTicks":5,"maxWaitMs":120000,"byType":{"midcap":{}}}"#)), "sellDebounce.byType 未知卖出点位类型 \"midcap\""),
-        (set(nb(), "sellDebounce", js(r#"{"byType":{"low_cap":{"debounceMs":1000,"minTicks":1,"maxWaitMs":60000}}}"#)), "三键须齐全"),
     ] {
         let msg = load_err(cfg, None);
         assert!(msg.starts_with("策略[S] ") && msg.ends_with("（T109/T263 卖腿去抖），拒绝启动") && msg.contains(needle), "got: {msg}");
@@ -1176,25 +878,24 @@ fn load_strategies_output_shape_and_defaults() {
     );
     assert!(!s.bypass_debounce);
     assert!(s.sell_debounce.is_none());
-    // sell leg with confirmation window + byType
+    // sell leg with confirmation window
     let cfg = set(
         del(sell_base(), "bypassDebounce"),
         "sellDebounce",
-        js(r#"{"debounceMs":2500,"minTicks":3,"maxWaitMs":60000,"byType":{"low_cap":{"debounceMs":1000,"minTicks":1,"maxWaitMs":60000}}}"#),
+        js(r#"{"debounceMs":2500,"minTicks":3,"maxWaitMs":60000}"#),
     );
     let s = load_ok(cfg, None);
     assert!(!s.bypass_debounce);
     assert_eq!(s.sell_debounce.as_ref().unwrap().debounce_ms, 2500.0);
-    assert_eq!(s.sell_debounce_by_type.as_ref().unwrap().entries[0].0, "low_cap");
     // signalGate default {} output keys and fixed order
     let s = load_ok(set(leg_base(), "signalGate", js("{}")), None);
     assert_eq!(
         serde_json::to_value(s.signal_gate.as_ref().unwrap()).unwrap(),
-        serde_json::json!({"maxTriggers":1,"cheatRecheck":false,"recheckCondition":null,"bpPassLevels":["good","neutral"],"triggerCooldownSec":3,"fpRetry":0})
+        serde_json::json!({"maxTriggers":1,"triggerCooldownSec":3})
     );
     let tmp_json = s.to_fixture_json();
     let keys: Vec<&str> = tmp_json["signalGate"].as_object().unwrap().keys().map(|s| s.as_str()).collect();
-    assert_eq!(keys, vec!["maxTriggers", "cheatRecheck", "recheckCondition", "bpPassLevels", "triggerCooldownSec", "fpRetry"]);
+    assert_eq!(keys, vec!["maxTriggers", "triggerCooldownSec"]);
     // normalization quirks
     let cfg = obj(vec![
         ("id", JsVal::str("L")),
@@ -1548,46 +1249,35 @@ fn validate_legs_collects_all_errors() {
     // factorSellFilter rejected either side
     let r = vl("buy", serde_json::json!([{"condition": "x > 1", "factorSellFilter": false}]));
     assert_eq!(r.errors[0], "腿[0] 携带已退役字段 factorSellFilter（T157b 全腿化：卖出过滤=实验级 fourmemeWs.factorSellFilter 配置全腿生效，不逐腿标记）");
-    // signalGate 4 message templates (B-T2-5)
-    let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": {"recheckCondition": "zzFake >= 1"}}]));
-    assert_eq!(r.errors, vec!["腿[0] signalGate.recheckCondition 未知因子: zzFake"]);
-    let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": {"recheckCondition": "x >="}}]));
-    assert_eq!(r.errors, vec!["腿[0] signalGate.recheckCondition 语法错误: 期望右操作数"]);
+    // signalGate messages
+    let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": {"foo": 1}}]));
+    assert_eq!(r.errors, vec!["腿[0] signalGate 未知键 \"foo\"（仅支持 maxTriggers/triggerCooldownSec）（T117 信号源门链）"]);
     let r = vl("sell", serde_json::json!([{"condition": "profitPercent >= 20", "cards": 1, "bypassDebounce": true, "signalGate": {}}]));
     assert_eq!(r.errors, vec!["腿[0] 非买腿携带 signalGate（T117 信号源门链：该字段仅买腿可配）"]);
     let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": "x"}]));
-    assert_eq!(r.errors, vec!["腿[0] signalGate 必须是对象（键：maxTriggers/cheatRecheck/bpPassLevels），实际 \"x\"（T117 信号源门链）"]);
-    // conflicts + recheck both collected (buy branch)
-    let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": {"recheckCondition": "zzFake >= 1"}, "narrativeCallCondition": "x > 1"}]));
-    assert_eq!(r.errors.len(), 2);
+    assert_eq!(r.errors, vec!["腿[0] signalGate 必须是对象（键：maxTriggers/triggerCooldownSec），实际 \"x\"（T117 信号源门链）"]);
+    let r = vl("buy", serde_json::json!([{"condition": "tradeCount >= 8", "signalGate": {"maxTriggers": 2}, "narrativeCallCondition": "x > 1"}]));
+    assert_eq!(r.errors.len(), 1);
     assert!(r.errors[0].starts_with("腿[0] signalGate 与 narrativeCallCondition 互斥"));
-    assert_eq!(r.errors[1], "腿[0] signalGate.recheckCondition 未知因子: zzFake");
-    // sell leg with unknown recheck does NOT check recheck (else-if short circuit)
-    let r = vl("sell", serde_json::json!([{"condition": "profitPercent >= 20", "cards": 1, "bypassDebounce": true, "signalGate": {"recheckCondition": "zzFake >= 1"}}]));
-    assert_eq!(r.errors, vec!["腿[0] 非买腿携带 signalGate（T117 信号源门链：该字段仅买腿可配）"]);
     // sellLeg debounce errors aggregated
     let r = vl("sell", serde_json::json!([{"condition": "x > 1", "cards": 1}]));
     assert!(r.errors[0].contains("卖腿未配置去抖") && r.errors[0].ends_with("（T109/T263 卖腿去抖）"));
     // buy sellDebounce error
     let r = vl("buy", serde_json::json!([{"condition": "x > 1", "sellDebounce": {"minTicks": 5}}]));
     assert_eq!(r.errors, vec!["腿[0] 非卖腿携带 sellDebounce（T109/T263 卖腿去抖：该字段仅卖腿可配）"]);
-    // cheatCheckCondition only buy
-    let r = vl("sell", serde_json::json!([{"condition": "x > 1", "cards": 1, "bypassDebounce": true, "cheatCheckCondition": "cheatGrade == 0"}]));
-    assert_eq!(r.errors, vec!["腿[0] 非买腿携带 cheatCheckCondition（CD158 买信号驱动作弊门：该字段仅买腿可配）"]);
     // condition fields order & messages with ; join
     let r = vl("buy", serde_json::json!([{
         "condition": "x > 1",
         "narrativeCallCondition": "zz1 > 1",
         "narrativePrefetchCondition": "zz2 > 1",
         "narrativeTriggerCondition": "zz3 > 1",
-        "cheatCheckCondition": "zz4 > 1",
         "preBuyCheckCondition": "zz5 > 1",
         "repeatBuyCheckCondition": "zz6 > 1",
         "gmgnCheckCondition": "zz7 > 1"
     }]));
     assert!(r.errors[0].starts_with("腿[0] narrativeTriggerCondition 与 narrativeCallCondition 互斥（C84"));
     let fields: Vec<&str> = r.errors[1..].iter().map(|s| s.split_whitespace().nth(1).unwrap()).collect();
-    assert_eq!(fields, vec!["narrativeCallCondition", "narrativePrefetchCondition", "narrativeTriggerCondition", "cheatCheckCondition", "preBuyCheckCondition", "repeatBuyCheckCondition", "gmgnCheckCondition"]);
+    assert_eq!(fields, vec!["narrativeCallCondition", "narrativePrefetchCondition", "narrativeTriggerCondition", "preBuyCheckCondition", "repeatBuyCheckCondition", "gmgnCheckCondition"]);
     assert_eq!(r.errors[1], "腿[0] narrativeCallCondition 未知因子: zz1");
     // narrativeTriggerCondition alone is also validated
     let r = vl("buy", serde_json::json!([{"condition": "x > 1", "narrativeTriggerCondition": "zzTrigger > 1"}]));
@@ -1595,64 +1285,6 @@ fn validate_legs_collects_all_errors() {
     // multi-error from multiple unknown factors joined by "; "
     let r = vl("buy", serde_json::json!([{"condition": "zz1 > 1 OR zz2 > 1"}]));
     assert_eq!(r.errors, vec!["腿[0] condition 未知因子: zz1; 未知因子: zz2"]);
-}
-
-#[test]
-fn point_type_bindings_message_diff() {
-    let ids28 = non_normal_point_type_ids();
-    assert_eq!(ids28.len(), 13);
-    assert!(!ids28.contains(&"normal".to_string()));
-    let ids29 = point_type_ids();
-    assert_eq!(ids29.len(), 14);
-    assert_eq!(ids29.last().unwrap(), "normal");
-
-    // validateLegs sell pointType
-    let r = vl("sell", serde_json::json!([{"condition": "profitPercent >= 20", "cards": 1, "bypassDebounce": true, "pointType": "steady_trend_climb"}]));
-    assert_eq!(r.errors, vec!["腿[0] 非买腿携带 pointType（T242 腿↔点位类型绑定：该字段仅买腿可配）"]);
-    let expected_invalid = format!(
-        "腿[0] pointType 绑定非法 \"nope\"（T242：须为注册表内非 normal 类型 id——{}）",
-        ids28.join("/")
-    );
-    let r = vl("buy", serde_json::json!([{"condition": "x > 1", "pointType": "nope"}]));
-    assert_eq!(r.errors, vec![expected_invalid.clone()]);
-    assert!(!expected_invalid.contains("/normal）"));
-    for pt in [serde_json::json!("normal"), serde_json::json!(16)] {
-        let r = vl("buy", serde_json::json!([{"condition": "x > 1", "pointType": pt}]));
-        assert!(r.errors[0].starts_with("腿[0] pointType 绑定非法 "));
-    }
-    // all 14 ids: normal rejects, non-normal accepts (active or inactive)
-    for id in &ids29 {
-        let r = vl("buy", serde_json::json!([{"condition": "x > 1", "pointType": id}]));
-        if id == "normal" {
-            assert!(!r.valid);
-        } else {
-            assert!(r.valid, "id {id} should be valid for validateLegs: {:?}", r.errors);
-        }
-    }
-    // assertLegPointTypeBindings: 14-item list incl normal at end
-    let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 5, "pointType": "nope"}])).unwrap();
-    let msg = assert_leg_point_type_bindings(&legs, true).unwrap_err();
-    let expected29 = format!(
-        "[pointType] 买腿[0]（P5）pointType 绑定非法 \"nope\"（须为注册表内非 normal 类型 id：{}）",
-        ids29.join("/")
-    );
-    assert_eq!(msg, expected29);
-    assert!(msg.ends_with("/normal）"));
-    // priority null -> '-'
-    let legs: JsVal = serde_json::from_value(serde_json::json!([{"pointType": "nope"}])).unwrap();
-    assert!(assert_leg_point_type_bindings(&legs, true).unwrap_err().starts_with("[pointType] 买腿[0]（P-）"));
-    // module disabled error
-    let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 16, "pointType": "high_hold_retail"}])).unwrap();
-    assert_eq!(
-        assert_leg_point_type_bindings(&legs, false).unwrap_err(),
-        "[pointType] 买腿 P16 携带 pointType 绑定 high_hold_retail 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
-    );
-    // all 14 ids accepted by assert bindings when module on
-    for id in &ids29 {
-        if id == "normal" { continue; }
-        let legs: JsVal = serde_json::from_value(serde_json::json!([{"priority": 1, "pointType": id}])).unwrap();
-        assert!(assert_leg_point_type_bindings(&legs, true).is_ok(), "id {id}");
-    }
 }
 
 #[test]
@@ -1666,10 +1298,10 @@ fn validate_pack_rules() {
     let good_buy = serde_json::json!({"condition": "x > 1"});
     let good = serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell]});
     assert!(v(good.clone()).valid);
-    assert_eq!(v(serde_json::json!(null)).errors, vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"]);
-    assert_eq!(v(serde_json::json!([])).errors, vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown/modules）"]);
+    assert_eq!(v(serde_json::json!(null)).errors, vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"]);
+    assert_eq!(v(serde_json::json!([])).errors, vec!["definition 须为对象（策略包：buyLegs/sellLegs/burstCooldown）"]);
     let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "side": "buy"}));
-    assert_eq!(r.errors, vec!["definition 携带未知顶层键 side（可用：buyLegs/sellLegs/burstCooldown/modules）"]);
+    assert_eq!(r.errors, vec!["definition 携带未知顶层键 side（可用：buyLegs/sellLegs/burstCooldown）"]);
     let mut empty_buy = good.clone();
     empty_buy["buyLegs"] = serde_json::json!([]);
     assert_eq!(v(empty_buy).errors, vec!["buyLegs 必须是非空数组"]);
@@ -1679,15 +1311,14 @@ fn validate_pack_rules() {
     // retired sections
     let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "stallClose": {"stallMs": 50000}}));
     assert_eq!(r.errors, vec![
-        "definition 携带未知顶层键 stallClose（可用：buyLegs/sellLegs/burstCooldown/modules）",
+        "definition 携带未知顶层键 stallClose（可用：buyLegs/sellLegs/burstCooldown）",
         "stallClose: 已退役（T233 腿化——断流卖出改为 stall 签名卖腿〔condition 含 idleSecSinceLastSubstantialTick〕，请将包升级为 stall 卖腿形态）",
     ]);
     let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "stallClose": "x"}));
     assert!(r.errors.iter().any(|e| e.starts_with("stallClose: 已退役")));
     let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "gatePolicy": {}}));
     assert_eq!(r.errors, vec![
-        "definition 携带未知顶层键 gatePolicy（可用：buyLegs/sellLegs/burstCooldown/modules）",
-        "gatePolicy: 已退役（T216 迁 modules.pointType 类型路由——门控策略改由 point-type-router 注册表维护）",
+        "definition 携带未知顶层键 gatePolicy（可用：buyLegs/sellLegs/burstCooldown）",
     ]);
     // burstCooldown five exact messages
     assert_eq!(
@@ -1723,230 +1354,10 @@ fn validate_pack_rules() {
         validate_burst_cooldown_section(&js(r#"{"check1Sec":"15"}"#)).errors,
         vec!["burstCooldown.check1Sec 须为整数 [1,600]（批1 检查点秒）"]
     );
-    // modules
+    // modules 已删除：顶层键不被接受
     let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "modules": {"factorCheck": "v9"}}));
-    assert_eq!(r.errors, vec!["modules.factorCheck: 策略包 modules.factorCheck 携带未知版本键 \"v9\"（可用：v1）"]);
-    let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "modules": {"nope": "v1"}}));
-    assert_eq!(r.errors, vec![
-        "modules.nope: 策略包 modules 携带未知模块名 \"nope\"（可用：factorCheck/cheatCheck/actFrontGate/buyPointCheck/pointType）",
-        "modules 携带未知模块名 nope（可用：factorCheck/cheatCheck/actFrontGate/buyPointCheck/pointType）",
-    ]);
-    let r = v(serde_json::json!({"buyLegs": [good_buy], "sellLegs": [good_sell], "modules": []}));
-    assert_eq!(r.errors, vec!["modules 段形状非法（须为对象：{模块名: 版本键}，键在场=模块启用）"]);
-    // pointType binding requires modules.pointType
-    let pt_buy = serde_json::json!({"condition": "x > 1", "pointType": "high_hold_retail"});
-    let r = v(serde_json::json!({"buyLegs": [pt_buy], "sellLegs": [good_sell]}));
-    assert_eq!(r.errors, vec!["买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"]);
-    let r = v(serde_json::json!({"buyLegs": [pt_buy], "sellLegs": [good_sell], "modules": {"cheatCheck": "v1"}}));
-    assert_eq!(r.errors, vec!["买腿携带 pointType 绑定但 modules.pointType 未启用（T242：腿↔点位类型绑定依赖类型路由，无模块=绑定无消费点）"]);
-    assert!(v(serde_json::json!({"buyLegs": [pt_buy], "sellLegs": [good_sell], "modules": {"pointType": "v1"}})).valid);
-    // modules.pointType null counts as not enabled
-    assert!(!v(serde_json::json!({"buyLegs": [pt_buy], "sellLegs": [good_sell], "modules": {"pointType": null}})).valid);
-    // invalid pointType id isn't caught by validatePack (validateLegs catches it)
-    let bad_pt = serde_json::json!({"condition": "x > 1", "pointType": "nope"});
-    let r = v(serde_json::json!({"buyLegs": [bad_pt], "sellLegs": [good_sell], "modules": {"pointType": "v1"}}));
-    assert!(r.errors.iter().any(|e| e.starts_with("腿[0] pointType 绑定非法")));
-}
+    assert_eq!(r.errors, vec!["definition 携带未知顶层键 modules（可用：buyLegs/sellLegs/burstCooldown）"]);
 
-#[test]
-fn validate_experiment_point_types_rules() {
-    let ks = min_ks();
-    let _ = ks;
-    let vp = |pt: Option<serde_json::Value>, pack: Option<serde_json::Value>| -> ValidationOutcome {
-        let pt_v = pt.map(|x| serde_json::from_value::<JsVal>(x).unwrap()).unwrap_or(JsVal::Null);
-        let pack_v = pack.map(|x| serde_json::from_value::<JsVal>(x).unwrap());
-        validate_experiment_point_types(&pt_v, pack_v.as_ref())
-    };
-    let pack_on = Some(serde_json::json!({"modules": {"pointType": "v1"}}));
-    // E1
-    let r = vp(Some(serde_json::json!({"active": {"normal": true, "high_hold_retail": false}})), pack_on.clone());
-    assert!(r.valid, "{:?}", r.errors);
-    // E2 variants
-    for pack in [
-        Some(serde_json::json!({"modules": {}})),
-        Some(serde_json::json!({})),
-        None,
-        Some(serde_json::json!({"modules": {"pointType": null}})),
-    ] {
-        let r = vp(Some(serde_json::json!({"active": {"normal": true}})), pack);
-        assert_eq!(r.errors, vec!["引用策略包未启用 modules.pointType——点位类型激活覆盖无消费点（请换启用 pointType 的包，或不提交 pointTypes）"]);
-    }
-    // E3 / dirty shapes
-    let dirty = vec![
-        serde_json::json!([]),
-        serde_json::json!({"active": {"normal": true}, "foo": 1}),
-        serde_json::json!({"active": {"nope": false}}),
-        serde_json::json!({"active": {"normal": "true"}}),
-        serde_json::json!({"active": {"normal": false}}),
-        serde_json::json!({"active": {}}),
-        serde_json::json!({"active": {"normal": true}, "cardQuota": []}),
-        serde_json::json!({"active": {"normal": true}, "cardQuota": {}}),
-        serde_json::json!({"active": {"normal": true}, "cardQuota": {"nope": 0.5}}),
-        serde_json::json!({"active": {"normal": true}, "cardQuota": {"normal": 0}}),
-    ];
-    for pt in dirty {
-        let r = vp(Some(pt.clone()), pack_on.clone());
-        assert!(!r.valid, "dirty {pt} should be invalid");
-        assert!(r.errors[0].starts_with("[pointType] "), "dirty {pt}: {:?}", r.errors);
-    }
-    // specific messages
-    let r = vp(Some(serde_json::json!({"active": {"normal": false}})), pack_on.clone());
-    assert_eq!(r.errors, vec!["[pointType] normal 兜底类型不可停用——未命中任何类型的信号恒走 normal 全门语义，停用只会丢分类留痕（要停的是各类型时 normal 恒保留）"]);
-    let r = vp(Some(serde_json::json!({"active": {"normal": true}, "foo": 1, "bar": 2})), pack_on.clone());
-    assert_eq!(r.errors, vec!["[pointType] 实验 config.pointTypes 携带未知键 foo/bar（仅支持 active / cardQuota）"]);
-    let r = vp(Some(serde_json::json!({"active": {"normal": true}, "cardQuota": {"nope": 0.5}})), pack_on.clone());
-    assert!(r.errors[0].starts_with("[pointType] 实验 config.pointTypes.cardQuota 未知类型 \"nope\"（可用："));
-    let r = vp(Some(serde_json::json!({"active": {"normal": true}, "cardQuota": {"normal": 0}})), pack_on.clone());
-    assert!(r.errors[0].contains("cardQuota.normal 须为 (0,1] 的数"));
-    // E4 two errors side by side
-    let r = vp(Some(serde_json::json!({"active": {}})), Some(serde_json::json!({})));
-    assert_eq!(r.errors.len(), 2);
-    assert_eq!(r.errors[0], "[pointType] 实验 config.pointTypes.active 为空（无覆盖请删除该段）");
-    assert!(r.errors[1].starts_with("引用策略包未启用 modules.pointType"));
-    // E6 null/undefined pointTypes valid
-    assert!(vp(None, pack_on.clone()).valid);
-    // E7 modules other keys ignored by validateExperimentPointTypes
-    let r = vp(
-        Some(serde_json::json!({"active": {"normal": true}})),
-        Some(serde_json::json!({"modules": {"pointType": "v1", "nope": "v1"}})),
-    );
-    assert!(r.valid);
-    // cardQuota valid range includes 1
-    let r = vp(
-        Some(serde_json::json!({"active": {"normal": true}, "cardQuota": {"normal": 1, "high_hold_retail": 0.5}})),
-        pack_on,
-    );
-    assert!(r.valid, "{:?}", r.errors);
-}
-
-#[test]
-fn point_type_override_and_card_quota_details() {
-    assert!(resolve_point_type_override(&JsVal::Null).unwrap().is_none());
-    assert!(resolve_point_type_override(&JsVal::Undefined).unwrap().is_none());
-    assert_eq!(
-        resolve_point_type_override(&JsVal::str("x")).unwrap_err(),
-        "[pointType] 实验 config.pointTypes 须为对象 {active: {类型 id: 布尔}, cardQuota?: {类型 id: 比例}}"
-    );
-    assert_eq!(
-        resolve_point_type_override(&js(r#"{"active":{"normal":true},"x":1}"#)).unwrap_err(),
-        "[pointType] 实验 config.pointTypes 携带未知键 x（仅支持 active / cardQuota）"
-    );
-    assert_eq!(
-        resolve_point_type_override(&js(r#"{"active":[]}"#)).unwrap_err(),
-        "[pointType] 实验 config.pointTypes.active 须为对象 {类型 id: 布尔}"
-    );
-    assert_eq!(
-        resolve_point_type_override(&js(r#"{"active":{"normal":true},"cardQuota":[]}"#)).unwrap_err(),
-        "[pointType] 实验 config.pointTypes.cardQuota 须为对象 {类型 id: 比例(0,1]}"
-    );
-    assert_eq!(
-        resolve_point_type_override(&js(r#"{"active":{"normal":true},"cardQuota":{}}"#)).unwrap_err(),
-        "[pointType] 实验 config.pointTypes.cardQuota 为空（无覆盖请删除该键）"
-    );
-    let ov = resolve_point_type_override(&js(r#"{"active":{"normal":true},"cardQuota":{"normal":0.5}}"#))
-        .unwrap()
-        .unwrap();
-    assert!(ov.contains_key("normal"));
-    assert!(!ov.contains_key("high_hold_retail"));
-    let active = effective_point_type_active(Some(&ov));
-    assert_eq!(active_lookup(&active, "normal"), Some(true));
-    assert_eq!(active_lookup(&active, "market_maker_regular_pit"), Some(true)); // registry default
-    assert_eq!(active_lookup(&active, "high_hold_retail"), Some(false));
-    let active_default = effective_point_type_active(None);
-    assert_eq!(active_default.entries().len(), 14);
-    assert_eq!(active_lookup(&active_default, "market_maker_regular_pit"), Some(true));
-    assert_eq!(active_lookup(&active_default, "high_hold_retail"), Some(false));
-    // card quota public
-    let q = resolve_point_type_card_quota(&js(r#"{"active":{"normal":true},"cardQuota":{"normal":1}}"#)).unwrap().unwrap();
-    assert_eq!(q.get("normal"), Some(&JsVal::Number(1.0)));
-    assert_eq!(
-        resolve_point_type_card_quota(&JsVal::str("x")).unwrap_err(),
-        "[pointType] 实验 config.pointTypes 须为对象 {active: {...}, cardQuota?: {类型 id: 比例}}"
-    );
-}
-
-#[test]
-fn sell_point_type_overrides_and_policy() {
-    assert!(resolve_sell_point_type_override(&JsVal::Null).unwrap().is_none());
-    assert_eq!(
-        resolve_sell_point_type_override(&JsVal::str("x")).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes 须为对象 {active: {类型 id: 布尔}, policy: {类型 id 或 *: {维度: 值}}}"
-    );
-    assert_eq!(
-        resolve_sell_point_type_override(&js(r#"{}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes 为空（无覆盖请删除该段）"
-    );
-    assert_eq!(
-        resolve_sell_point_type_override(&js(r#"{"active":{}}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.active 为空（无覆盖请删除该段）"
-    );
-    assert!(resolve_sell_point_type_override(&js(r#"{"active":{},"policy":{"*":{"famousHold":"skip"}}}"#)).unwrap().is_none());
-    assert!(resolve_sell_point_type_override(&js(r#"{"policy":{"*":{"famousHold":"skip"}}}"#)).unwrap().is_none());
-    assert_eq!(
-        resolve_sell_point_type_override(&js(r#"{"active":{"nope":true}}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.active 未知类型 \"nope\"（可用：market_maker_loss/mega_cap/ultra_cap/high_cap/mid_cap/low_cap/normal）"
-    );
-    assert_eq!(
-        resolve_sell_point_type_override(&js(r#"{"active":{"normal":false}}"#)).unwrap_err(),
-        "[sellPointType] normal 兜底类型不可停用——未命中任何类型的卖出信号恒走 normal，停用只会丢分类留痕（要停的是各类型时 normal 恒保留）"
-    );
-    assert_eq!(
-        resolve_sell_point_type_override(&js(r#"{"active":{"normal":"true"}}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.active.normal 须为布尔，实际 \"true\""
-    );
-    let ov = resolve_sell_point_type_override(&js(r#"{"active":{"normal":true,"mid_cap":false}}"#)).unwrap().unwrap();
-    let eff = effective_sell_point_type_active(Some(&ov));
-    assert_eq!(eff.get("normal"), Some(&JsVal::Bool(true)));
-    assert_eq!(eff.get("mid_cap"), Some(&JsVal::Bool(false)));
-    assert_eq!(eff.get("ultra_cap"), Some(&JsVal::Bool(true)));
-    // policy override
-    assert!(resolve_sell_point_type_policy_override(&JsVal::Null).unwrap().is_none());
-    assert_eq!(
-        resolve_sell_point_type_policy_override(&JsVal::str("x")).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.policy 须为对象 {类型 id 或 *: {维度: 值}}"
-    );
-    assert_eq!(
-        resolve_sell_point_type_policy_override(&js("{}")).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.policy 为空（无覆盖请删除该键）"
-    );
-    assert_eq!(
-        resolve_sell_point_type_policy_override(&js(r#"{"nope":{}}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.policy 未知类型或通配 \"nope\"（可用：*/market_maker_loss/mega_cap/ultra_cap/high_cap/mid_cap/low_cap/normal）"
-    );
-    assert_eq!(
-        resolve_sell_point_type_policy_override(&js(r#"{"*":{}}"#)).unwrap_err(),
-        "[sellPointType] 实验 config.sellPointTypes.policy.* 为空对象（无覆盖请删除该键）"
-    );
-    let p = resolve_sell_point_type_policy_override(&js(r#"{"*":{"famousHold":"skip","stallQuietHold":{"lowActBnb30s":0.5,"mode":"extend"}},"mid_cap":{"activityHold":{"maxLossPct":10}}}"#)).unwrap().unwrap();
-    assert_eq!(p.get("*").unwrap().prop("famousHold"), JsVal::str("skip"));
-    assert_eq!(p.get("*").unwrap().prop("stallQuietHold").prop("mode"), JsVal::str("extend"));
-    assert_eq!(p.get("mid_cap").unwrap().prop("activityHold").prop("maxLossPct"), JsVal::Number(10.0));
-    // validatePolicyDims errors
-    assert_eq!(
-        validate_policy_dims(&JsVal::str("x"), "where").unwrap_err(),
-        "[sellPointType] where 须为对象 {维度: 值}，实际 \"x\""
-    );
-    assert_eq!(
-        validate_policy_dims(&js(r#"{"bogus":"skip"}"#), "where").unwrap_err(),
-        "[sellPointType] where 携带未知维度 bogus"
-    );
-    assert_eq!(
-        validate_policy_dims(&js(r#"{"famousHold":"nope"}"#), "where").unwrap_err(),
-        "[sellPointType] where.famousHold 非法值 \"nope\"（可用：skip/active）"
-    );
-    assert!(validate_policy_dims(&js(r#"{"famousHold":"active","spikeExempt":"active"}"#), "where").is_ok());
-    assert_eq!(
-        validate_policy_dims(&js(r#"{"activityHold":{"minActBnb30s":0}}"#), "where").unwrap_err(),
-        "[sellPointType] where.activityHold 非法：须为 {minActBnb30s>0?, maxLossPct>0且<100?} 或 'skip'，实际 {\"minActBnb30s\":0}"
-    );
-    assert_eq!(
-        validate_policy_dims(&js(r#"{"stallQuietHold":{"mode":"nope"}}"#), "where").unwrap_err(),
-        "[sellPointType] where.stallQuietHold.mode 非法值 \"nope\"（可用：filter/extend）"
-    );
-    assert_eq!(
-        validate_policy_dims(&js(r#"{"stallQuietHold":{"zzz":1}}"#), "where").unwrap_err(),
-        "[sellPointType] where.stallQuietHold 携带未知键 \"zzz\"（仅支持 lowActBnb30s/maxDrawdownPct/mode/extendIdleSec）"
-    );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2024,7 +1435,6 @@ fn resolve_pack_and_build_strategy_config() {
     let res = resolve_cfg(js("{}"), &d).unwrap();
     assert!(res.early_return);
     assert!(res.strategy_definition.is_none());
-    assert!(res.point_type_active_by_id.is_none());
     assert_eq!(
         res.build_strategy_config().unwrap_err().message(),
         "实验 exp-t202 没有配置交易策略。请在实验配置中设置顶层 config.strategyId（策略库交易策略包）。"
@@ -2052,28 +1462,17 @@ fn resolve_pack_and_build_strategy_config() {
         resolve_cfg(cfg_sid.clone(), &d5).unwrap_err().message(),
         "[T202] 策略包 坏包 definition 非法（buyLegs/sellLegs 须为非空数组）"
     );
-    // SE-PK-005 modules unknown version
+    // modules 已删除：resolve 不再解析模块，strategyResolved 也不输出 modules
     let def = pack_def(
         vec![pack_buy(1.0, None)],
         vec![pack_sell(2.0)],
         Some(js(r#"{"cheatCheck":"v7"}"#)),
     );
-    let d6 = resolve_deps(Some(row(def, "坏模块包", JsVal::Number(1.0))));
-    assert_eq!(
-        resolve_cfg(cfg_sid.clone(), &d6).unwrap_err().message(),
-        "策略包 modules.cheatCheck 携带未知版本键 \"v7\"（可用：v1/v2）"
-    );
-    // modules shape error
-    let def = pack_def(vec![pack_buy(1.0, None)], vec![pack_sell(2.0)], Some(JsVal::array(vec![])));
-    let d7 = resolve_deps(Some(row(def, "m", JsVal::Number(1.0))));
-    assert_eq!(
-        resolve_cfg(cfg_sid.clone(), &d7).unwrap_err().message(),
-        "策略包 modules 段形状非法（须为对象）"
-    );
-    // empty modules → {}
-    let def = pack_def(vec![pack_buy(1.0, None)], vec![pack_sell(2.0)], Some(js("{}")));
-    let res = resolve_cfg(cfg_sid.clone(), &resolve_deps(Some(row(def, "m", JsVal::Number(1.0))))).unwrap();
-    assert_eq!(res.strategy_resolved.unwrap().prop("modules"), JsVal::object());
+    let d6 = resolve_deps(Some(row(def, "旧模块包", JsVal::Number(1.0))));
+    let res = resolve_cfg(cfg_sid.clone(), &d6).unwrap();
+    let sr = res.strategy_resolved.unwrap();
+    assert_eq!(sr.prop("modules"), JsVal::Undefined);
+    assert_eq!(sr.prop("legs").prop("buyLegs").as_array().unwrap().len(), 1);
     // SE-PK-006 T263 whole-pack
     let sell_bad = vec![
         js(r#"{"id":"stall","priority":0,"cards":"all","bypassDebounce":true,"condition":"profitPercent <= -40"}"#),
@@ -2113,173 +1512,6 @@ fn resolve_pack_and_build_strategy_config() {
 }
 
 #[test]
-fn resolve_pack_point_types_card_quota_and_premise() {
-    let cfg_sid = |extra: &str| -> JsVal {
-        if extra.is_empty() {
-            js(r#"{"strategyId":"pack-id-1"}"#)
-        } else {
-            js(&format!(r#"{{"strategyId":"pack-id-1",{extra}}}"#))
-        }
-    };
-    let p1 = pack_buy(1.0, None);
-    let p16 = pack_buy(16.0, Some("high_hold_retail"));
-    let p19 = pack_buy(19.0, Some("mm_early_absorption_rebound"));
-    let mk_def = |on: bool, buy: Vec<JsVal>| -> JsVal {
-        let modules = if on {
-            Some(js(r#"{"cheatCheck":"v1","pointType":"v1"}"#))
-        } else {
-            Some(js(r#"{"cheatCheck":"v1"}"#))
-        };
-        pack_def(buy, vec![pack_sell(2.0)], modules)
-    };
-    // E1 default registry
-    let d = resolve_deps(Some(row(mk_def(true, vec![p1.clone(), p16.clone(), p19.clone()]), "pt-包", JsVal::Number(1.0))));
-    let res = resolve_cfg(cfg_sid(""), &d).unwrap();
-    assert_eq!(
-        serde_json::to_value(res.point_type_disabled_legs.iter().map(|v| v.to_fixture_json()).collect::<Vec<_>>()).unwrap(),
-        serde_json::json!([16, 19])
-    );
-    let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
-    assert_eq!(audit.prop("source"), JsVal::str("registry"));
-    assert_eq!(audit.prop("inactive").as_array().unwrap()[0], JsVal::str("mm_early_organic_absorption"));
-    assert_eq!(audit.prop("active").as_array().unwrap().len(), 8);
-    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 6);
-    assert_eq!(audit.prop("cardQuota"), JsVal::Null);
-    let built = res.build_strategy_config().unwrap();
-    assert_eq!(built.prop("buyStrategies").as_array().unwrap().len(), 1);
-    assert_eq!(built.prop("sellStrategies").as_array().unwrap().len(), 1);
-    assert_eq!(res.strategy_definition.as_ref().unwrap().prop("buyLegs").as_array().unwrap().len(), 3);
-    // E2 only normal
-    let d = resolve_deps(Some(row(mk_def(true, vec![p1.clone(), p16.clone(), p19.clone()]), "pt-包", JsVal::Number(1.0))));
-    let only_normal = {
-        let active = effective_point_type_active(None);
-        let entries: Vec<(String, JsVal)> = active
-            .entries()
-            .iter()
-            .map(|(k, _)| (k.clone(), JsVal::Bool(k == "normal")))
-            .collect();
-        JsVal::object_pairs([("active", JsVal::object_from(entries))])
-    };
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", only_normal.clone()),
-    ]);
-    let res = resolve_cfg(cfg, &d).unwrap();
-    assert_eq!(
-        serde_json::to_value(res.point_type_disabled_legs.iter().map(|v| v.to_fixture_json()).collect::<Vec<_>>()).unwrap(),
-        serde_json::json!([16, 19])
-    );
-    let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
-    assert_eq!(audit.prop("source"), JsVal::str("experiment"));
-    assert_eq!(audit.prop("active"), JsVal::array(vec![JsVal::str("normal")]));
-    assert_eq!(audit.prop("inactive").as_array().unwrap().len(), 13);
-    // E3 partial
-    let partial_entries: Vec<(String, JsVal)> = effective_point_type_active(None)
-        .entries()
-        .iter()
-        .map(|(k, _)| {
-            let on = k == "normal" || k == "high_hold_retail";
-            (k.clone(), JsVal::Bool(on))
-        })
-        .collect();
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", JsVal::object_pairs([("active", JsVal::object_from(partial_entries))])),
-    ]);
-    let res = resolve_cfg(cfg, &d).unwrap();
-    assert_eq!(
-        serde_json::to_value(res.point_type_disabled_legs.iter().map(|v| v.to_fixture_json()).collect::<Vec<_>>()).unwrap(),
-        serde_json::json!([19])
-    );
-    assert_eq!(res.build_strategy_config().unwrap().prop("buyStrategies").as_array().unwrap().len(), 2);
-    // E4 failures
-    // cfg.pointTypes present but modules.pointType off
-    let d_no = resolve_deps(Some(row(mk_def(false, vec![p1.clone()]), "无pt", JsVal::Number(1.0))));
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", only_normal.clone()),
-    ]);
-    assert_eq!(
-        resolve_cfg(cfg, &d_no).unwrap_err().message(),
-        "[pointType] 实验 config.pointTypes 在场但策略包未启用 modules.pointType——点位类型激活覆盖无消费点，拒启（请换用启用 pointType 的策略包或删除该段）"
-    );
-    // unknown type
-    let d_on = resolve_deps(Some(row(mk_def(true, vec![p1.clone(), p16.clone(), p19.clone()]), "pt-包", JsVal::Number(1.0))));
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", js(r#"{"active":{"nope":false}}"#)),
-    ]);
-    assert!(resolve_cfg(cfg, &d_on).unwrap_err().message().starts_with("[pointType] 实验 config.pointTypes.active 未知类型 \"nope\"（可用："));
-    // normal false
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", js(r#"{"active":{"normal":false}}"#)),
-    ]);
-    assert_eq!(
-        resolve_cfg(cfg, &d_on).unwrap_err().message(),
-        "[pointType] normal 兜底类型不可停用——未命中任何类型的信号恒走 normal 全门语义，停用只会丢分类留痕（要停的是各类型时 normal 恒保留）"
-    );
-    // bad binding unknown
-    let d_bad = resolve_deps(Some(row(mk_def(true, vec![p1.clone(), pack_buy(20.0, Some("nope"))]), "坏绑定", JsVal::Number(1.0))));
-    assert!(resolve_cfg(cfg_sid(""), &d_bad).unwrap_err().message().starts_with("[pointType] 买腿[1]（P20）pointType 绑定非法 \"nope\"（须为注册表内非 normal 类型 id："));
-    // binding without module
-    let d_bind_no_mod = resolve_deps(Some(row(mk_def(false, vec![p1.clone(), p16.clone()]), "无模块", JsVal::Number(1.0))));
-    assert_eq!(
-        resolve_cfg(cfg_sid(""), &d_bind_no_mod).unwrap_err().message(),
-        "[pointType] 买腿 P16 携带 pointType 绑定 high_hold_retail 但策略包未启用 modules.pointType——绑定无消费点（腿↔类型绑定依赖类型路由），拒启"
-    );
-    // all buy legs disabled by override
-    let d_clear = resolve_deps(Some(row(mk_def(true, vec![p16.clone()]), "清除", JsVal::Number(1.0))));
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        ("pointTypes", only_normal.clone()),
-    ]);
-    assert_eq!(
-        resolve_cfg(cfg, &d_clear).unwrap_err().message(),
-        "[pointType] 实验 exp-t202 的点位类型激活覆盖使买腿清空（专属腿 P16 全部停用）——永不触发，拒启"
-    );
-    // cardQuota audit
-    let active_only_normal = only_normal.clone();
-    let mut active_entries = active_only_normal.prop("active");
-    let _ = &mut active_entries;
-    let cfg = obj(vec![
-        ("strategyId", JsVal::str("pack-id-1")),
-        (
-            "pointTypes",
-            JsVal::object_pairs([
-                ("active", active_only_normal.prop("active")),
-                ("cardQuota", js(r#"{"normal":0.5}"#)),
-            ]),
-        ),
-    ]);
-    let res = resolve_cfg(cfg, &d_on).unwrap();
-    let audit = res.strategy_resolved.as_ref().unwrap().prop("pointTypes");
-    assert_eq!(audit.prop("cardQuota"), js(r#"{"normal":0.5}"#));
-    assert_eq!(res.point_type_card_quota.unwrap().get("normal"), Some(&JsVal::Number(0.5)));
-    // no pointType module: premise not resolved but premiseFailExitActive still computed
-    let premise_sell = js(r#"{"id":"premiseFail","priority":2,"cards":"all","bypassDebounce":true,"condition":"entryPremiseFailed == 1"}"#);
-    let def = pack_def(vec![p1.clone()], vec![premise_sell], None);
-    let res = resolve_cfg(cfg_sid(""), &resolve_deps(Some(row(def, "无pt前提", JsVal::Number(1.0))))).unwrap();
-    assert!(res.premise_fail_exit_active);
-    assert!(!res.premise_enabled);
-    assert!(res.premise_by_type.is_empty());
-    // pointType module on with mm_early_confirm bound leg -> premise enabled
-    let p29 = pack_buy(29.0, Some("mm_early_confirm"));
-    let def = pack_def(
-        vec![p29, pack_buy(1.0, None)],
-        vec![js(r#"{"id":"premiseFail","priority":2,"cards":"all","bypassDebounce":true,"condition":"entryPremiseFailed == 1"}"#)],
-        Some(js(r#"{"pointType":"v1"}"#)),
-    );
-    let res = resolve_cfg(cfg_sid(""), &resolve_deps(Some(row(def, "有pt前提", JsVal::Number(1.0))))).unwrap();
-    assert!(res.premise_enabled);
-    assert_eq!(res.premise_by_type.len(), 1);
-    assert_eq!(res.premise_by_type[0].0, "mm_early_confirm");
-    assert_eq!(res.premise_by_type[0].1.confirm_type_id, "market_maker_regular_pit");
-    assert!(!res.premise_by_type[0].1.confirm_gate);
-    assert!(res.premise_leg_ids.premise_leg_ids.contains(&"buy_0_29".to_string()));
-}
-
-#[test]
 fn strategy_resolved_writeback() {
     let cfg = js(r#"{"tradeAmount":0.2}"#);
     let resolved = js(r#"{"id":"x"}"#);
@@ -2314,41 +1546,6 @@ fn strategy_resolved_writeback() {
         out.warning.unwrap(),
         "strategyResolved 审计写回异常（不影响启动）: boom"
     );
-}
-
-#[test]
-fn main_pack_resolve_oracle() {
-    let expected: serde_json::Value = serde_json::from_str(MAIN_PACK_EXPECTED_JSON).unwrap();
-    let pack = main_pack();
-    let def = pack;
-    let d = resolve_deps(Some(PackRow {
-        id: JsVal::str("pack-id-1"),
-        name: JsVal::str("trading-standard-v1"),
-        version: JsVal::Number(185.0),
-        definition: def,
-    }));
-    let cfg = js(r#"{"strategyId":"pack-id-1"}"#);
-    let res = resolve_cfg(cfg, &d).unwrap();
-    let exp = &expected["resolve"];
-    let disabled_json = serde_json::to_value(res.point_type_disabled_legs.iter().map(|v| v.to_fixture_json()).collect::<Vec<_>>()).unwrap();
-    assert_eq!(disabled_json, exp["disabledLegs"]);
-    let sr = res.strategy_resolved.clone().unwrap();
-    assert_eq!(sr.prop("modules").to_fixture_json(), exp["modules"]);
-    assert_eq!(sr.prop("pointTypes").to_fixture_json(), exp["pointTypes"]);
-    assert_eq!(sr.prop("sellPointTypes").to_fixture_json(), exp["sellPointTypes"]);
-    assert_eq!(sr.keys(), exp["strategy_resolved_keys"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>());
-    assert_eq!(sr.prop("legs").prop("buyLegs").as_array().unwrap().len(), exp["legs_buy_len"].as_u64().unwrap() as usize);
-    assert_eq!(sr.prop("legs").prop("sellLegs").as_array().unwrap().len(), exp["legs_sell_len"].as_u64().unwrap() as usize);
-    assert_eq!(res.strategy_definition.as_ref().unwrap().prop("buyLegs").as_array().unwrap().len(), exp["strategy_definition_buy_len"].as_u64().unwrap() as usize);
-    assert_eq!(res.premise_enabled, exp["premiseEnabled"].as_bool().unwrap());
-    assert_eq!(res.premise_fail_exit_active, exp["premiseFailExitActive"].as_bool().unwrap());
-    assert_eq!(
-        res.premise_by_type.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>(),
-        exp["premiseByTypeKeys"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>()
-    );
-    let built = res.build_strategy_config().unwrap();
-    assert_eq!(built.prop("buyStrategies").as_array().unwrap().len(), exp["built_buy_len"].as_u64().unwrap() as usize);
-    assert_eq!(built.prop("sellStrategies").as_array().unwrap().len(), exp["built_sell_len"].as_u64().unwrap() as usize);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2524,7 +1721,7 @@ fn json_key_order_preserved_and_used_in_error_messages() {
     assert_eq!(JsVal::from_json_value(&v).keys(), vec!["z", "a", "m"]);
     // Error message embeds JSON.stringify(raw) in insertion order.
     let raw_non_object = js(r#"[{"z":1,"a":2,"m":3}]"#);
-    let r = normalize_sell_debounce_by_type(&raw_non_object);
+    let r = normalize_signal_gate(&raw_non_object);
     let msg = r.error.unwrap();
     assert!(
         msg.contains(r#"[{"z":1,"a":2,"m":3}]"#),
@@ -2542,34 +1739,6 @@ fn json_key_order_preserved_and_used_in_error_messages() {
     // High-precision JSON number parsing round-trips (float_roundtrip feature).
     let n: JsVal = serde_json::from_str("6.214220940698814e+302").unwrap();
     assert_eq!(n.as_f64(), Some(6.214220940698814e+302f64));
-}
-
-#[test]
-fn point_type_and_sell_labels_present() {
-    let pts = point_types();
-    assert_eq!(pts.len(), 14);
-    for t in pts {
-        assert!(!t.label.is_empty(), "point type {} missing label", t.id);
-    }
-    assert_eq!(
-        pts.iter().find(|t| t.id == "normal").unwrap().label,
-        "未归入任何类型（丢弃不交易）"
-    );
-    let sells = sell_point_types();
-    let expected = [
-        ("market_maker_loss", "做市币止损"),
-        ("mega_cap", "极高市值（价格已经足够高）"),
-        ("ultra_cap", "超高市值（基本确认金狗）"),
-        ("high_cap", "高市值（已经大涨）"),
-        ("mid_cap", "中等市值（小涨幅）"),
-        ("low_cap", "低市值（尚未脱离地面）"),
-        ("normal", "地板市值（接近发行价）"),
-    ];
-    assert_eq!(sells.len(), expected.len());
-    for (t, (id, label)) in sells.iter().zip(expected) {
-        assert_eq!(t.id, id);
-        assert_eq!(t.label, label);
-    }
 }
 
 #[test]

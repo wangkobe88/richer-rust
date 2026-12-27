@@ -8,7 +8,7 @@ use crate::ast::Ast;
 use crate::fast_plan::Plan;
 
 use super::normalize::{
-    Cards, SellDebounceByType, SellDebounceParams, SellKind, SignalGate,
+    Cards, SellDebounceParams, SellKind, SignalGate,
 };
 use super::value::{number_to_fixture_json, JsVal};
 
@@ -37,7 +37,6 @@ pub struct Strategy {
     pub narrative_trigger_condition: JsVal,
     pub bypass_debounce: bool,
     pub sell_debounce: Option<SellDebounceParams>,
-    pub sell_debounce_by_type: Option<SellDebounceByType>,
     pub lock_token_after_sell: bool,
     pub cumulative_loss_lock_pct: JsVal,
     pub cards: Cards,
@@ -119,13 +118,6 @@ impl Strategy {
             "sellDebounce".into(),
             match &self.sell_debounce {
                 Some(p) => p.to_fixture_json(),
-                None => serde_json::Value::Null,
-            },
-        );
-        map.insert(
-            "sellDebounceByType".into(),
-            match &self.sell_debounce_by_type {
-                Some(bt) => bt.to_fixture_json(),
                 None => serde_json::Value::Null,
             },
         );
@@ -214,7 +206,7 @@ pub fn strategies_to_fixture_json(strategies: &[Strategy]) -> serde_json::Value 
 }
 
 /// Marker for the emitted key count (test / audit helper).
-pub const STRATEGY_KEY_COUNT: usize = 28;
+pub const STRATEGY_KEY_COUNT: usize = 27;
 
 /// `Strategy` keys in exact JS object literal order.
 pub const STRATEGY_KEYS: &[&str] = &[
@@ -238,7 +230,6 @@ pub const STRATEGY_KEYS: &[&str] = &[
     "narrativeTriggerCondition",
     "bypassDebounce",
     "sellDebounce",
-    "sellDebounceByType",
     "lockTokenAfterSell",
     "cumulativeLossLockPct",
     "cards",

@@ -303,9 +303,6 @@ class ExperimentTokenReturns {
       this.tradeAmount = Number(this.experimentData.config?.tradeAmount) > 0
         ? Number(this.experimentData.config.tradeAmount) : null;
       this.buildTokenCardsMap();
-      // 点位类型：先建买入信号 ID 索引并置 loading 态（首屏列内显示「…」，数据到达后补渲染）
-      this.buildTokenBuySignalIdsMap();
-      this.pointTypeState = 'loading';
       this.manualSellLocks.clear(); // 全量重建（行截断/解锁都能正确收敛）
       this.manualBuyLocks.clear();
 
@@ -470,17 +467,6 @@ class ExperimentTokenReturns {
       this.loadNarrativeData()
         .then(() => this.applyFilterAndSort())
         .catch(() => {});
-
-      // 点位类型后置加载（同叙事列不阻塞首屏）；失败置 error 态列内显式标「加载失败」——
-      // 查询失败不冒充「无类型」
-      this.loadPointTypeData()
-        .then(() => this.applyFilterAndSort())
-        .catch((e) => {
-          console.error('加载点位类型失败:', e);
-          this.pointTypeError = e.message || String(e);
-          this.pointTypeState = 'error';
-          this.applyFilterAndSort();
-        });
 
       // 手动交易命令状态轮询（有 pending/executing 时 2s 加速，否则 10s 巡检）
       this.startManualStatusPolling();
@@ -940,11 +926,6 @@ class ExperimentTokenReturns {
         <td class="px-2 py-2 text-center">
           ${this.renderNarrativeRating(item.tokenAddress)}
         </td>
-        <td class="px-2 py-2 text-center">
-          <div class="flex flex-col items-center gap-0.5">
-            ${this.renderPointTypeCell(this.tokenBuySignalIdsMap.get(item.tokenAddress))}
-          </div>
-        </td>
         <td class="px-2 py-2 text-right">
           ${this.renderMaxChange(item.tokenAddress)}
         </td>
@@ -1019,11 +1000,6 @@ class ExperimentTokenReturns {
         <td class="px-2 py-2 text-center text-gray-600">-</td>
         <td class="px-2 py-2 text-center text-gray-600">-</td>
         <td class="px-2 py-2 text-center text-gray-600">-</td>
-        <td class="px-2 py-2 text-center">
-          <div class="flex flex-col items-center gap-0.5">
-            ${this.renderPointTypeCell(pair.signalIds)}
-          </div>
-        </td>
         <td class="px-2 py-2 text-right text-gray-600 text-xs">
           买入: $${pair.buyPrice?.toFixed(8) || 'N/A'}<br>
           卖出: $${pair.sellPrice?.toFixed(8) || 'N/A'}
@@ -1057,7 +1033,7 @@ class ExperimentTokenReturns {
   renderUnmatchedBuyRow(item, defaultExpanded = false) {
     return `
       <tr class="table-row pair-row ${defaultExpanded ? '' : 'hidden'}" data-token="${item.tokenAddress}" data-unmatched-row="true">
-        <td class="px-2 py-2 pl-8 text-gray-400" colspan="15">
+        <td class="px-2 py-2 pl-8 text-gray-400" colspan="14">
           <div class="flex items-center text-xs">
             <svg class="w-3 h-3 mr-2 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>

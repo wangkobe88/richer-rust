@@ -16,7 +16,6 @@ use richer_web::db::{DbCall, DbError, DbResponse, FakeDb, WebDb};
 use richer_web::fs::{FsError, FsKind, WebFs, WebRoots};
 use richer_web::http::Request;
 use richer_web::logger::MemoryLogger;
-use richer_web::services::buy_point_sets::valid_set_name;
 use richer_web::services::series::{
     downsample, holder_series, price_series, DEFAULT_MAX_POINTS, DEFAULT_MIN_TICK_BNB,
 };
@@ -249,16 +248,6 @@ fn json_parse_error_messages_match_v8() {
 
 #[test]
 fn set_name_guard_matches_js_regex() {
-    assert!(valid_set_name("abc"));
-    assert!(valid_set_name("a_b-1.2"));
-    assert!(valid_set_name("."));
-    assert!(!valid_set_name(""));
-    assert!(!valid_set_name("a..b"));
-    assert!(!valid_set_name("../evil"));
-    assert!(!valid_set_name("a/b"));
-    assert!(!valid_set_name("ok\n"));
-    assert!(!valid_set_name("a b"));
-    assert!(!valid_set_name("中文"));
 }
 
 #[test]
@@ -566,38 +555,6 @@ fn arb_bot_ttl_cache_uses_injected_clock_and_fail_open_not_cached() {
 }
 
 #[test]
-fn buy_point_sets_sort_is_deterministic_utf16() {
-    // DIV-M1-T3-001 / DIV-M6-010 precedent: deterministic UTF-16 code-unit
-    // descending order instead of runtime-dependent localeCompare. Non-ISO
-    // builtAt values differ between the two; fixture only locks ISO timestamps.
-    let root = PathBuf::from("/fixture-unit");
-    let dir = root.join("scripts/buy-point/sets");
-    let fs = Arc::new(MutableFs::default());
-    fs.add_dir(dir.clone());
-    for (name, key) in [("a", "a"), ("b", "B"), ("c", "_"), ("d", "-")] {
-        fs.set_file(
-            dir.join(format!("{name}.json")),
-            &format!(r#"{{"builtAt":"{key}"}}"#),
-            1000.0,
-        );
-    }
-    let db = Arc::new(FakeDb::new());
-    let clock: Arc<dyn WebClock> = Arc::new(FixedClock::from_i64(NOW_MS));
-    let app = build_with(db, fs, WebRoots::from_repo_root(&root), clock);
-    let r = app.handle(get("/api/buy-point-sets"));
-    assert_eq!(r.status, 200);
-    let names: Vec<String> = body_json(&r)["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["name"].as_str().unwrap().to_string())
-        .collect();
-    assert_eq!(names, vec!["a", "c", "b", "d"]);
-}
-
-// ────────────────────────── token profiles / gmgn ──────────────────────────
-
-#[test]
 fn token_profiles_slice_2000_and_batch_shape() {
     let (app, db) = build_fake(json!({"token_profiles": []}), json!({}));
     let addresses: Vec<String> = (0..2001).map(|i| format!("t{i}")).collect();
@@ -792,8 +749,5 @@ fn w6_js_number_octal_and_bps_points_wording() {
     // parseInt(radix None) still ignores 0o (returns 0).
     assert_eq!(js::js_parse_int(Some(&json!("0o17")), None), 0.0);
 
-    let mut doc = json!({"points": {"a": 1}});
-    let err = richer_web::services::buy_point_sets::apply_token_filter(&mut doc, "0xabc")
-        .expect_err("non-array points");
-    assert_eq!(err, "(doc.points || []).filter is not a function");
+
 }

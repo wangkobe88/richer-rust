@@ -1088,37 +1088,20 @@
             "currentPriceBnb": 0.5,
             "tradeCount": 1
           },
-          "sellPointType": {
-            "type": "normal",
-            "label": "地板市值（接近发行价）",
-            "policy": {
-              "famousHold": "skip",
-              "smartHold": "skip",
-              "machineHold": "skip"
-            },
-            "version": "SPT8",
-            "snapshot": {},
-            "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
-          },
           "sellGateLayer": {
             "v": "SG8",
             "pass": true,
-            "sellPointType": {
-              "type": "normal",
-              "label": "地板市值（接近发行价）",
-              "version": "SPT8"
-            },
             "activation": {
-              "famousHold": "skip",
-              "smartHold": "skip",
-              "machineHold": "skip",
+              "famousHold": "active",
+              "smartHold": "active",
+              "machineHold": "active",
               "recoveryHold": "active",
               "stallQuietHold": "skip",
               "activityHold": "skip"
             },
             "summary": {
               "total": 7,
-              "activated": 1,
+              "activated": 3,
               "hit": 0,
               "exempt": 0,
               "blocked": 0
@@ -1152,11 +1135,9 @@
                 "value": "浮盈=0% · 现价较发行价=5% · 大买距今=—s · 60s卖出=—B · 持仓占比=—% · 任意买距今=—s",
                 "line": "180s 内大买 ∧ 60s 卖出 <0.4；或仍持仓 ∧ 180s 内任意新入场",
                 "hit": false,
-                "activated": false,
+                "activated": true,
                 "blocked": false,
-                "offBy": [
-                  "policy_skip"
-                ],
+                "offBy": [],
                 "exempt": null,
                 "triggerRule": null,
                 "code": null
@@ -1170,11 +1151,9 @@
                 "value": "大买距今=—s · 60s卖出=—B · 持仓占比=—% · 任意买距今=—s · 大持仓剩余=—%",
                 "line": "180s 内大买 ∧ 60s 卖出 <0.4；或仍持仓 ∧ 180s 内任意新入场；大持仓剩余 ≤20% 时放行（T318）",
                 "hit": false,
-                "activated": false,
+                "activated": true,
                 "blocked": false,
-                "offBy": [
-                  "policy_skip"
-                ],
+                "offBy": [],
                 "exempt": null,
                 "triggerRule": null,
                 "code": null
@@ -1191,7 +1170,6 @@
                 "activated": false,
                 "blocked": false,
                 "offBy": [
-                  "policy_skip",
                   "config_off"
                 ],
                 "exempt": null,
@@ -2128,37 +2106,20 @@
               "currentPriceBnb": 0.5,
               "tradeCount": 1
             },
-            "sellPointType": {
-              "type": "normal",
-              "label": "地板市值（接近发行价）",
-              "policy": {
-                "famousHold": "skip",
-                "smartHold": "skip",
-                "machineHold": "skip"
-              },
-              "version": "SPT8",
-              "snapshot": {},
-              "note": "< 6 BNB ≈ $4.5K 以下（或市值不可得）"
-            },
             "sellGateLayer": {
               "v": "SG8",
               "pass": true,
-              "sellPointType": {
-                "type": "normal",
-                "label": "地板市值（接近发行价）",
-                "version": "SPT8"
-              },
               "activation": {
-                "famousHold": "skip",
-                "smartHold": "skip",
-                "machineHold": "skip",
+                "famousHold": "active",
+                "smartHold": "active",
+                "machineHold": "active",
                 "recoveryHold": "active",
                 "stallQuietHold": "skip",
                 "activityHold": "skip"
               },
               "summary": {
                 "total": 7,
-                "activated": 1,
+                "activated": 3,
                 "hit": 0,
                 "exempt": 0,
                 "blocked": 0
@@ -2192,11 +2153,9 @@
                   "value": "浮盈=0% · 现价较发行价=5% · 大买距今=—s · 60s卖出=—B · 持仓占比=—% · 任意买距今=—s",
                   "line": "180s 内大买 ∧ 60s 卖出 <0.4；或仍持仓 ∧ 180s 内任意新入场",
                   "hit": false,
-                  "activated": false,
+                  "activated": true,
                   "blocked": false,
-                  "offBy": [
-                    "policy_skip"
-                  ],
+                  "offBy": [],
                   "exempt": null,
                   "triggerRule": null,
                   "code": null
@@ -2210,11 +2169,9 @@
                   "value": "大买距今=—s · 60s卖出=—B · 持仓占比=—% · 任意买距今=—s · 大持仓剩余=—%",
                   "line": "180s 内大买 ∧ 60s 卖出 <0.4；或仍持仓 ∧ 180s 内任意新入场；大持仓剩余 ≤20% 时放行（T318）",
                   "hit": false,
-                  "activated": false,
+                  "activated": true,
                   "blocked": false,
-                  "offBy": [
-                    "policy_skip"
-                  ],
+                  "offBy": [],
                   "exempt": null,
                   "triggerRule": null,
                   "code": null
@@ -2231,7 +2188,6 @@
                   "activated": false,
                   "blocked": false,
                   "offBy": [
-                    "policy_skip",
                     "config_off"
                   ],
                   "exempt": null,

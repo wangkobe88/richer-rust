@@ -14,7 +14,6 @@ pub mod entities;
 pub mod experiment_data;
 pub mod experiments;
 pub mod kline;
-pub mod position;
 pub mod stats_service;
 
 pub fn json_response(status: u16, value: &Value) -> Response {
@@ -206,12 +205,6 @@ pub fn dispatch(state: &WebAppState, req: &Request) -> Option<Response> {
         if match_pattern(path, &["api", "experiments"]).is_some() {
             return Some(experiments::list_experiments(state, req));
         }
-        if match_pattern(path, &["api", "experiment", "position-analysis"]).is_some() {
-            return Some(position::list_position_analysis(state, req));
-        }
-        if match_pattern(path, &["api", "experiment", "position-analysis", "detail"]).is_some() {
-            return Some(position::position_analysis_detail(state, req));
-        }
         if match_pattern(path, &["api", "stats"]).is_some() {
             return Some(experiments::system_stats(state));
         }
@@ -234,9 +227,6 @@ pub fn dispatch(state: &WebAppState, req: &Request) -> Option<Response> {
         }
         if let Some(p) = route_params!(match_pattern(path, &["api", "experiment", ":id", "signals"])) {
             return Some(data::get_signals(state, req, &p[0]));
-        }
-        if let Some(p) = route_params!(match_pattern(path, &["api", "experiment", ":id", "cheat-detections"])) {
-            return Some(data::get_cheat_detections(state, req, &p[0]));
         }
         if let Some(p) = route_params!(match_pattern(path, &["api", "experiment", ":id", "rejection-stats"])) {
             return Some(data::get_rejection_stats(state, &p[0]));
@@ -285,10 +275,6 @@ pub fn dispatch(state: &WebAppState, req: &Request) -> Option<Response> {
         }
         if match_pattern(path, &["api", "experiments", "analyze-all"]).is_some() {
             return Some(experiments::analyze_all(state));
-        }
-        if let Some(p) = route_params!(match_pattern(path, &["api", "experiment", ":id", "signals", "point-types"]))
-        {
-            return Some(data::post_signal_point_types(state, req, &p[0]));
         }
         if let Some(p) = route_params!(match_pattern(path, &["api", "experiment", ":id", "tokens", "metadata"])) {
             return Some(data::post_tokens_metadata(state, req, &p[0]));

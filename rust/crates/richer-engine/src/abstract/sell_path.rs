@@ -29,8 +29,7 @@ use crate::r#abstract::lifecycle::{
     build_factor_values_for_time_series, factor_map_to_jsval, jsval_to_json, pool_token_to_jsval,
     AbstractEngine,
 };
-use crate::r#abstract::premise::revert_premise_round;
-use crate::r#abstract::sell_gate_wrapper::{sell_debounce_type_key, SellGateWrapper};
+use crate::r#abstract::sell_gate_wrapper::SellGateWrapper;
 use crate::r#abstract::signals::{CardTrade, EngineSignal, TradeOutcome};
 use crate::token_pool::PoolToken;
 
@@ -118,8 +117,6 @@ impl AbstractEngine {
         now_ts: f64,
     ) -> JsVal {
         let token_js = pool_token_to_jsval(token);
-        let active = self.point_types.sell_active_jsval();
-        let policy = self.point_types.sell_policy_jsval();
         let cfg_present = self.sell_gate_wrapper.cfg_present();
         let detection = matches!(strategy.prop("sellKind"), JsVal::String(ref s) if s == "detection");
         if !cfg_present && !detection {
@@ -130,8 +127,6 @@ impl AbstractEngine {
             ]);
         }
         let outcome = self.sell_gate_wrapper.evaluate(
-            Some(&active),
-            Some(&policy),
             &token_js,
             strategy,
             factors,
@@ -279,15 +274,8 @@ impl AbstractEngine {
             self.start_sell_leg_cooldown(&token, &leg_js, now);
             return TradeOutcome::fail(format!("因子卖出过滤拦截（{}）", Self::fsf_rule(&fsf)));
         }
-        let active = self.point_types.sell_active_jsval();
-        let type_key = sell_debounce_type_key(
-            Some(factors),
-            Some(&fsf),
-            Some(&leg_js),
-            Some(&active),
-        );
         let leg_value = strategy.to_fixture_json();
-        let sd = match resolve_sell_leg_debounce(Some(&leg_value), type_key.as_deref()) {
+        let sd = match resolve_sell_leg_debounce(Some(&leg_value), None) {
             Ok(sd) => sd,
             Err(e) => {
                 let msg = format!("卖出腿去抖配置非法: {}", e);
@@ -316,7 +304,7 @@ impl AbstractEngine {
             Some(params.debounce_ms),
             Some(params.min_ticks),
             Some(params.max_wait_ms),
-            type_key.as_deref(),
+            None,
         );
         let events = self.sell_confirm_debouncer.touch_real(
             &mut *self.ports.timer,
@@ -555,10 +543,6 @@ impl AbstractEngine {
         if let Some(gate) = sell_gate {
             let gl = gate.prop("gateLayer");
             if gl.js_truthy() {
-                let pt = gate.prop("pointType");
-                if !pt.is_nullish() && !matches!(pt, JsVal::Undefined) {
-                    metadata.insert("sellPointType".into(), jsval_to_json(&pt));
-                }
                 metadata.insert("sellGateLayer".into(), jsval_to_json(&gl));
             }
         }
@@ -611,22 +595,6 @@ impl AbstractEngine {
                 );
             }
             self.clear_sell_confirm(&token.token);
-            if crate::r#abstract::hard_exit::is_premise_fail_leg(strategy) {
-                let enabled = self.premise_enabled;
-                let sell_time = self.now_ms();
-                let ok = revert_premise_round(
-                    enabled,
-                    &mut self.token_pool,
-                    &mut *self.ports.fa,
-                    &token.token,
-                    Some(&chain),
-                    sell_time,
-                );
-                if !ok && enabled {
-                    let m = format!("前提离场后撤回回合失败 | {}", token.token);
-                    self.log_warn("Premise", &m);
-                }
-            }
             let exit_kind = classify_exit_kind(strategy);
             self.ports
                 .fa

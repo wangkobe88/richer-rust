@@ -265,7 +265,6 @@ class ExperimentDetail {
     const linkTokens = document.getElementById('link-tokens');
     const linkTrades = document.getElementById('link-trades');
     const linkReturns = document.getElementById('link-returns');
-    const linkPosition = document.getElementById('link-position');
 
     if (linkSignalStats) {
       linkSignalStats.href = `/experiment/${this.experimentId}/signal-stats`;
@@ -281,14 +280,6 @@ class ExperimentDetail {
     }
     if (linkReturns) {
       linkReturns.href = `/experiment/${this.experimentId}/token-returns`;
-    }
-    if (linkPosition) {
-      linkPosition.href = `/experiment/${this.experimentId}/position-analysis`;
-    }
-    // 反作弊分析（G12）：实验级 cheat_detection 判定全景页
-    const linkCheatAnalysis = document.getElementById('link-cheat-analysis');
-    if (linkCheatAnalysis) {
-      linkCheatAnalysis.href = `/experiment/${this.experimentId}/cheat-analysis`;
     }
     // 统计监控：按小时 × 平台（新票/出内盘/热度标签）
     const linkHourlyStats = document.getElementById('link-hourly-stats');
@@ -969,14 +960,9 @@ class ExperimentDetail {
 
   /**
    * 渲染策略包引用卡（T202 策略库二期）：策略唯一来源=策略库——展示包名/版本/
-   * 解析审计（strategyResolved.modules 具体代码版本）+ 异步拉包 definition 腿全文
+   * + 异步拉包 definition 腿全文
    */
   async renderStrategyPack(container, strategyId, strategyResolved) {
-    const modNames = { factorCheck: '因子过滤(FP)', cheatCheck: 'Jev作弊门', actFrontGate: 'AF1活跃度门', buyPointCheck: 'BP买点' };
-    const resolvedBits = strategyResolved?.modules
-      ? Object.entries(strategyResolved.modules).map(([k, v]) =>
-          `<span class="inline-block px-2 py-0.5 rounded text-xs font-medium bg-green-50 text-green-700 border border-green-200 mr-1 mb-1">${modNames[k] || k}:${v}</span>`).join('')
-        : '';
     container.innerHTML = `
       <div class="bg-white rounded-lg p-4 border border-gray-200 shadow-sm">
         <h4 class="text-lg font-semibold text-gray-900 mb-2 flex items-center">
@@ -988,7 +974,7 @@ class ExperimentDetail {
             解析：<b>${strategyResolved.name || '?'}</b> v${strategyResolved.version ?? '?'}
             <span class="text-xs text-gray-400">（${strategyResolved.resolvedAt || ''} 启动时取最新）</span>
           </p>
-          ${resolvedBits ? `<div class="mb-1">${resolvedBits}</div>` : ''}` : ''}
+          ` : ''}
         <div id="pack-def-box" class="text-xs text-gray-500">加载包详情…</div>
       </div>`;
     try {

@@ -356,23 +356,6 @@ impl StrategyEngine {
                     }
                 }
             }
-            let sg_val = prop("signalGate")?;
-            if sg_val.js_truthy() && sg_val.is_object_like() {
-                let rc = sg_val.prop("recheckCondition");
-                if let JsVal::String(rc_str) = &rc {
-                    if !js_trim(rc_str).is_empty() {
-                        let ast = self.evaluator.parse_condition(rc_str)?;
-                        let v = self.evaluator.validate_condition(&ast, fa);
-                        if !v.valid {
-                            return Err(StrategyError::error(format!(
-                                "策略[{}] signalGate.recheckCondition 引用未知因子: {}——因子名写错会让重判条件静默恒假（永不重检），拒绝启动",
-                                id_str,
-                                v.errors.join(", ")
-                            )));
-                        }
-                    }
-                }
-            }
         }
 
         // 12. C84 mutual exclusion
@@ -566,15 +549,15 @@ impl StrategyEngine {
             }) => (sell_kind, pass_gate),
             None => (SellKind::Proactive, None),
         };
-        let (bypass_debounce, sell_debounce, sell_debounce_by_type) = match sell_leg_debounce {
+        let (bypass_debounce, sell_debounce) = match sell_leg_debounce {
             Some(sld) => {
                 if sld.bypass {
-                    (true, None, None)
+                    (true, None)
                 } else {
-                    (false, sld.params, sld.by_type)
+                    (false, sld.params)
                 }
             }
-            None => (false, None, None),
+            None => (false, None),
         };
 
         let signal_gate_norm = sg.normalized;
@@ -600,7 +583,6 @@ impl StrategyEngine {
             narrative_trigger_condition: truthy_or_null(trig),
             bypass_debounce,
             sell_debounce,
-            sell_debounce_by_type,
             lock_token_after_sell: prop("lockTokenAfterSell")?.js_truthy(),
             cumulative_loss_lock_pct,
             cards,

@@ -902,29 +902,12 @@ fn skeleton_engine_gate0_and_strategy_pack_errors() {
     assert_eq!(err.code, "BACKTEST_STRATEGY_PACK_INVALID");
     assert!(err.message.contains("策略包解析失败（strategyId=missing）: 未找到"));
 
-    // pack U2 (factorCheck only) -> Gate0 E2b
-    let repo5 = FakeRepo::new(Some(record(
-        "exp1", "initializing", "backtest",
-        r#"{"strategyId":"p","backtest":{"sourceExperimentId":"s1"}}"#,
-    )))
-    .with_pack("p", r#"{"modules":{"factorCheck":"v1"},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
-    let clock5 = Arc::new(app_clock_seq(&[]));
-    let engine5 = skeleton_engine(&repo5, clock5.clone(), None);
-    let rec5 = repo5.load_experiment("exp1").unwrap().unwrap();
-    let ctx5 = EngineInitContext {
-        record: &rec5, repo: &repo5, base_config: None, env_frozen: false,
-        clock: &*clock5, ids: &NoopIds,
-    };
-    let err = engine5.initialize(&ctx5).unwrap_err();
-    assert_eq!(err.code, GATE0_ERROR_CODE);
-    assert!(err.message.contains("M5 仅迁 unified v2 门层"));
-
     // pack with legacy leg field -> Gate0 E3/E4
     let repo6 = FakeRepo::new(Some(record(
         "exp1", "initializing", "backtest",
         r#"{"strategyId":"p","backtest":{"sourceExperimentId":"s1"}}"#,
     )))
-    .with_pack("p", r#"{"modules":{},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5","narrativePrefetchCondition":"x > 1"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
+    .with_pack("p", r#"{"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5","narrativePrefetchCondition":"x > 1"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
     let clock6 = Arc::new(app_clock_seq(&[]));
     let engine6 = skeleton_engine(&repo6, clock6.clone(), None);
     let rec6 = repo6.load_experiment("exp1").unwrap().unwrap();
@@ -938,48 +921,6 @@ fn skeleton_engine_gate0_and_strategy_pack_errors() {
 }
 
 #[test]
-fn skeleton_engine_mixed_invalid_pack_standard_error_precedes_e3_e4() {
-    // Unknown module + legacy leg: fixed order requires resolveModules standard
-    // error BEFORE E3/E4 leg scan (M2 §2.7 B / M5 §3.6.2).
-    let repo = FakeRepo::new(Some(record(
-        "exp1", "initializing", "backtest",
-        r#"{"strategyId":"p","backtest":{"startTime":"2026-12-05T00:00:00Z","endTime":"2026-12-06T00:00:00Z"}}"#,
-    )))
-    .with_pack("p", r#"{"modules":{"bogus":"v1"},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5","preBuyCheckCondition":"x > 1"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
-    let clock = Arc::new(app_clock_seq(&[]));
-    let engine = skeleton_engine(&repo, clock.clone(), None);
-    let rec = repo.load_experiment("exp1").unwrap().unwrap();
-    let ctx = EngineInitContext {
-        record: &rec, repo: &repo, base_config: None, env_frozen: false,
-        clock: &*clock, ids: &NoopIds,
-    };
-    let err = engine.initialize(&ctx).unwrap_err();
-    assert_eq!(err.code, "BACKTEST_STRATEGY_PACK_INVALID");
-    assert!(err.message.contains("未知模块名 \"bogus\""), "{}", err.message);
-    assert!(!err.message.contains("preBuyCheckCondition"));
-    // no clock consumed for invalid pack
-    assert!(clock.calls().is_empty());
-
-    // E2 non-v2 still precedes standard validation and E3/E4
-    let repo2 = FakeRepo::new(Some(record(
-        "exp1", "initializing", "backtest",
-        r#"{"strategyId":"p","backtest":{"startTime":"2026-12-05T00:00:00Z","endTime":"2026-12-06T00:00:00Z"}}"#,
-    )))
-    .with_pack("p", r#"{"modules":{"bogus":"v1","cheatCheck":"v1"},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5","preBuyCheckCondition":"x > 1"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
-    let clock2 = Arc::new(app_clock_seq(&[]));
-    let engine2 = skeleton_engine(&repo2, clock2.clone(), None);
-    let rec2 = repo2.load_experiment("exp1").unwrap().unwrap();
-    let ctx2 = EngineInitContext {
-        record: &rec2, repo: &repo2, base_config: None, env_frozen: false,
-        clock: &*clock2, ids: &NoopIds,
-    };
-    let err2 = engine2.initialize(&ctx2).unwrap_err();
-    assert_eq!(err2.code, GATE0_ERROR_CODE);
-    assert!(err2.message.contains("modules.cheatCheck"));
-    assert!(!err2.message.contains("preBuyCheckCondition"));
-}
-
-#[test]
 fn skeleton_engine_standard_errors_use_real_pack_identity_and_experiment_id() {
     // B7: T263/T233/T29X messages must carry the real strategy_library
     // name/version (realname v7), never fabricated strategyId/v1.
@@ -987,17 +928,17 @@ fn skeleton_engine_standard_errors_use_real_pack_identity_and_experiment_id() {
     let cases: Vec<(&str, &str, &str)> = vec![
         (
             "missing_sell_debounce",
-            r#"{"modules":{},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100"}]}"#,
+            r#"{"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100"}]}"#,
             "[T263] 策略包 realname v7 有 1/1 条卖腿未按新口径配置去抖",
         ),
         (
             "retired_stall_close",
-            r#"{"modules":{},"stallClose":{"enabled":true},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#,
+            r#"{"stallClose":{"enabled":true},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#,
             "[T233] 策略包 realname v7 携带已退役段 stallClose",
         ),
         (
             "invalid_sell_kind",
-            r#"{"modules":{},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true,"sellKind":"bogus"}]}"#,
+            r#"{"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true,"sellKind":"bogus"}]}"#,
             "[T29X] 策略包 realname v7 有 1 条卖腿卖出信号二分类配置非法",
         ),
     ];
@@ -1017,31 +958,7 @@ fn skeleton_engine_standard_errors_use_real_pack_identity_and_experiment_id() {
         assert!(!err.message.contains("策略包 p v1"), "{label}: {}", err.message);
     }
 
-    // pointType all-disabled error carries real experiment id.
-    let repo_pt = FakeRepo::new(Some(record(
-        "exp-pt-99", "initializing", "backtest",
-        r#"{"strategyId":"p","pointTypes":{"active":{"steady_trend_climb":false}},"backtest":{"startTime":"2026-12-05T00:00:00Z","endTime":"2026-12-06T00:00:00Z"}}"#,
-    )))
-    .with_pack_meta(
-        "p", "realname", 7.0,
-        r#"{"modules":{"pointType":"v1"},"buyLegs":[{"id":"b1","priority":1,"pointType":"steady_trend_climb","condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#,
-    );
-    let clock_pt = Arc::new(app_clock_seq(&[]));
-    let engine_pt = skeleton_engine(&repo_pt, clock_pt.clone(), None);
-    let rec_pt = repo_pt.load_experiment("exp-pt-99").unwrap().unwrap();
-    let ctx_pt = EngineInitContext {
-        record: &rec_pt, repo: &repo_pt, base_config: None, env_frozen: false,
-        clock: &*clock_pt, ids: &NoopIds,
-    };
-    let err_pt = engine_pt.initialize(&ctx_pt).unwrap_err();
-    assert_eq!(err_pt.code, "BACKTEST_STRATEGY_PACK_INVALID");
-    assert!(
-        err_pt.message.contains("[pointType] 实验 exp-pt-99 的点位类型激活覆盖使买腿清空"),
-        "{}",
-        err_pt.message
-    );
-    assert!(!err_pt.message.contains("validate_startup"), "{}", err_pt.message);
-    assert!(clock_pt.calls().is_empty());
+
 }
 
 #[test]
@@ -1077,7 +994,7 @@ fn skeleton_engine_valid_u3_hits_unimplemented_main_loop_and_uses_base_config() 
         "exp1", "initializing", "backtest",
         r#"{"strategyId":"p","backtest":{"startTime":"2026-12-05T00:00:00Z","endTime":"2026-12-07T00:00:00Z"}}"#,
     )))
-    .with_pack("p", r#"{"modules":{},"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
+    .with_pack("p", r#"{"buyLegs":[{"id":"b1","priority":1,"condition":"tokenAgeSec >= 5"}],"sellLegs":[{"id":"s1","priority":1,"condition":"profitPercent > 100","bypassDebounce":true}]}"#);
     let base = Some(richer_backtest::js_json::parse_json(
         r#"{"preBuyCheck":{"knownFactorShortCircuit":true},"fourmemeWs":{"corpusEnrich":{"enabled":true},"signalDebounceMs":222}}"#,
     ).unwrap());

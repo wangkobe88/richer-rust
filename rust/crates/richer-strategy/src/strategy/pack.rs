@@ -3,23 +3,9 @@
 
 use crate::js_value::FactorKeySet;
 
-use super::constants::{
-    FactorKeySets, SELL_POINT_TYPE_VERSION,
-};
+use super::constants::FactorKeySets;
 use super::error::StrategyError;
-use super::gate0::assert_gate0_jev_modules_allowed;
-use super::module_registry::{resolve_modules, ModuleVersionProvider};
 use super::normalize::{normalize_sell_kind, normalize_sell_leg_debounce};
-use super::point_type::{
-    active_lookup, assert_leg_point_type_bindings_for, assert_point_types_valid_for,
-    effective_point_type_active_for, is_premise_fail_leg, point_type_ids_for, point_types,
-    resolve_engine_premise_for, resolve_point_type_card_quota_for, resolve_point_type_override_for,
-    resolve_premise_leg_ids, NormalizedPremise, PointTypeEntry, PremiseLegIds,
-};
-use super::sell_point_type::{
-    effective_sell_point_type_active, resolve_sell_point_type_override,
-    resolve_sell_point_type_policy_override,
-};
 use super::value::{map_get, JsVal, OrderedMap};
 
 #[derive(Debug, Clone)]
@@ -35,7 +21,6 @@ pub struct PackResolveDeps {
     pub pack_row: Option<PackRow>,
     /// DB lookup error message (`error?.message || '未找到'` fallback when empty).
     pub pack_error: Option<String>,
-    pub module_versions: ModuleVersionProvider,
     pub fa_keys: FactorKeySet,
     pub resolved_at: String,
 }
@@ -45,7 +30,6 @@ impl PackResolveDeps {
         Self {
             pack_row,
             pack_error: None,
-            module_versions: ModuleVersionProvider::baseline(),
             fa_keys: FactorKeySets::baseline().fa,
             resolved_at: resolved_at.into(),
         }
@@ -58,16 +42,6 @@ pub struct ResolvedStrategyPack {
     pub experiment_id: JsVal,
     pub strategy_definition: Option<JsVal>,
     pub strategy_resolved: Option<JsVal>,
-    pub point_type_active_by_id: Option<OrderedMap>,
-    pub point_type_disabled_legs: Vec<JsVal>,
-    pub point_type_card_quota: Option<OrderedMap>,
-    pub premise_enabled: bool,
-    pub premise_by_type: Vec<(String, NormalizedPremise)>,
-    pub premise_leg_ids: PremiseLegIds,
-    pub premise_fail_exit_active: bool,
-    pub sell_point_type_active_by_id: OrderedMap,
-    pub sell_point_type_policy_by_id: Option<OrderedMap>,
-    pub sell_point_type_override: Option<OrderedMap>,
 }
 
 fn js_no_strategy_error(experiment_id: &JsVal) -> StrategyError {
@@ -77,100 +51,23 @@ fn js_no_strategy_error(experiment_id: &JsVal) -> StrategyError {
     ))
 }
 
-/// Pure `_resolveStrategyPack` (no DB; pack row + timestamp + module provider injected).
+/// Pure `_resolveStrategyPack` (no DB; pack row + timestamp injected).
 pub fn resolve_strategy_pack(
     cfg_in: &JsVal,
     experiment_id: &JsVal,
     deps: &PackResolveDeps,
-) -> Result<ResolvedStrategyPack, StrategyError> {
-    resolve_strategy_pack_with_registry(cfg_in, experiment_id, deps, None)
-}
-
-/// Injectable-registry form of `resolve_strategy_pack` (test/experiment
-/// parameterization seam; `None` = embedded production registry `point_types()`).
-pub fn resolve_strategy_pack_with_registry(
-    cfg_in: &JsVal,
-    experiment_id: &JsVal,
-    deps: &PackResolveDeps,
-    point_type_registry: Option<&[PointTypeEntry]>,
 ) -> Result<ResolvedStrategyPack, StrategyError> {
     let cfg = if cfg_in.js_truthy() {
         cfg_in.clone()
     } else {
         JsVal::object()
     };
-    let registry: &[PointTypeEntry] = match point_type_registry {
-        Some(r) => r,
-        None => point_types(),
-    };
-    let known_type_ids = point_type_ids_for(registry);
-
-    // 1. Sell point type override resolution (before strategyId branches).
-    let cfg_sell_pt = cfg.prop("sellPointTypes");
-    let sell_override = resolve_sell_point_type_override(&cfg_sell_pt)
-        .map_err(StrategyError::error)?;
-    let sell_active = effective_sell_point_type_active(sell_override.as_ref());
-    let policy_input = if cfg_sell_pt.is_nullish() {
-        JsVal::Undefined
-    } else {
-        cfg_sell_pt.prop("policy")
-    };
-    let sell_policy = resolve_sell_point_type_policy_override(&policy_input)
-        .map_err(StrategyError::error)?;
-    let sell_audit_active: Vec<JsVal> = sell_active
-        .entries()
-        .iter()
-        .filter(|(_, v)| matches!(v, JsVal::Bool(true)))
-        .map(|(k, _)| JsVal::String(k.clone()))
-        .collect();
-    let sell_audit_inactive: Vec<JsVal> = sell_active
-        .entries()
-        .iter()
-        .filter(|(_, v)| matches!(v, JsVal::Bool(false)))
-        .map(|(k, _)| JsVal::String(k.clone()))
-        .collect();
-    let sell_audit = JsVal::object_from(vec![
-        (
-            "version".into(),
-            JsVal::String(SELL_POINT_TYPE_VERSION.to_string()),
-        ),
-        (
-            "source".into(),
-            JsVal::String(
-                if sell_override.is_some() {
-                    "experiment"
-                } else {
-                    "registry"
-                }
-                .to_string(),
-            ),
-        ),
-        ("active".into(), JsVal::array(sell_audit_active)),
-        ("inactive".into(), JsVal::array(sell_audit_inactive)),
-        (
-            "policyOverride".into(),
-            match &sell_policy {
-                Some(p) => p.to_js_val(),
-                None => JsVal::Null,
-            },
-        ),
-    ]);
 
     let mut state = ResolvedStrategyPack {
         early_return: false,
         experiment_id: experiment_id.clone(),
         strategy_definition: None,
         strategy_resolved: None,
-        point_type_active_by_id: None,
-        point_type_disabled_legs: Vec::new(),
-        point_type_card_quota: None,
-        premise_enabled: false,
-        premise_by_type: Vec::new(),
-        premise_leg_ids: PremiseLegIds::default(),
-        premise_fail_exit_active: false,
-        sell_point_type_active_by_id: sell_active,
-        sell_point_type_policy_by_id: sell_policy,
-        sell_point_type_override: sell_override,
     };
 
     // 3. Legacy embedded legs vs missing strategyId.
@@ -220,122 +117,7 @@ pub fn resolve_strategy_pack_with_registry(
         )));
     }
 
-    // 6. resolveModules
-    let modules_val = def.prop("modules");
-    let modules_resolved = resolve_modules(&modules_val, &deps.module_versions)
-        .map_err(StrategyError::error)?;
-
-    // 7. assertPointTypesValid when pointType module enabled.
-    let point_type_module_on =
-        modules_val.js_truthy() && modules_val.prop("pointType").js_truthy();
-    if point_type_module_on {
-        assert_point_types_valid_for(registry, &deps.fa_keys).map_err(StrategyError::error)?;
-    }
-
-    // 8. T242 pointType activation.
-    let cfg_point_types = cfg.prop("pointTypes");
-    if !cfg_point_types.is_nullish() && !point_type_module_on {
-        return Err(StrategyError::error(
-            "[pointType] 实验 config.pointTypes 在场但策略包未启用 modules.pointType——点位类型激活覆盖无消费点，拒启（请换用启用 pointType 的策略包或删除该段）",
-        ));
-    }
-    let leg_bindings = assert_leg_point_type_bindings_for(
-        &buy_legs,
-        point_type_module_on,
-        &known_type_ids,
-    )
-    .map_err(StrategyError::error)?;
-    let mut point_type_audit: Option<JsVal> = None;
-    if point_type_module_on {
-        let override_map = resolve_point_type_override_for(&cfg_point_types, &known_type_ids)
-            .map_err(StrategyError::error)?;
-        let active = effective_point_type_active_for(registry, override_map.as_ref());
-        let card_quota = resolve_point_type_card_quota_for(&cfg_point_types, &known_type_ids)
-            .map_err(StrategyError::error)?;
-        let disabled: Vec<JsVal> = leg_bindings
-            .iter()
-            .filter(|b| active_lookup(&active, &b.point_type) == Some(false))
-            .map(|b| b.priority.clone())
-            .collect();
-        let buy_arr = buy_legs.as_array().unwrap_or(&[]);
-        let all_disabled = buy_arr.iter().all(|leg| {
-            let pt = leg.prop("pointType");
-            pt.js_truthy() && active_lookup(&active, &pt.js_to_string()) == Some(false)
-        });
-        if all_disabled {
-            let disabled_str = disabled
-                .iter()
-                .map(|v| v.js_to_string())
-                .collect::<Vec<_>>()
-                .join("/P");
-            return Err(StrategyError::error(format!(
-                "[pointType] 实验 {} 的点位类型激活覆盖使买腿清空（专属腿 P{} 全部停用）——永不触发，拒启",
-                experiment_id.js_to_string(),
-                disabled_str
-            )));
-        }
-        let active_ids: Vec<JsVal> = active
-            .entries()
-            .iter()
-            .filter(|(_, v)| matches!(v, JsVal::Bool(true)))
-            .map(|(k, _)| JsVal::String(k.clone()))
-            .collect();
-        let inactive_ids: Vec<JsVal> = active
-            .entries()
-            .iter()
-            .filter(|(_, v)| matches!(v, JsVal::Bool(false)))
-            .map(|(k, _)| JsVal::String(k.clone()))
-            .collect();
-        let audit = JsVal::object_from(vec![
-            (
-                "source".into(),
-                JsVal::String(
-                    if override_map.is_some() {
-                        "experiment"
-                    } else {
-                        "registry"
-                    }
-                    .to_string(),
-                ),
-            ),
-            ("active".into(), JsVal::array(active_ids)),
-            ("inactive".into(), JsVal::array(inactive_ids)),
-            ("disabledLegs".into(), JsVal::array(disabled.clone())),
-            (
-                "cardQuota".into(),
-                match &card_quota {
-                    Some(q) => q.to_js_val(),
-                    None => JsVal::Null,
-                },
-            ),
-        ]);
-        point_type_audit = Some(audit);
-        state.point_type_active_by_id = Some(active);
-        state.point_type_disabled_legs = disabled;
-        state.point_type_card_quota = card_quota;
-    }
-
-    // 9. Premise resolution.
-    state.premise_fail_exit_active = sell_legs
-        .as_array()
-        .map(|arr| arr.iter().any(is_premise_fail_leg))
-        .unwrap_or(false);
-    if point_type_module_on {
-        let active_opt = state.point_type_active_by_id.as_ref();
-        let (enabled, by_type) = resolve_engine_premise_for(registry, active_opt, &buy_legs)
-            .map_err(StrategyError::error)?;
-        if enabled {
-            let leg_ids = resolve_premise_leg_ids(&buy_legs, active_opt, &by_type);
-            state.premise_leg_ids = leg_ids;
-            state.premise_by_type = by_type;
-            state.premise_enabled = true;
-        } else {
-            state.premise_by_type = by_type;
-            state.premise_enabled = false;
-        }
-    }
-
-    // 10. stallClose retired
+    // 6. stallClose retired
     if def.prop("stallClose").js_truthy() {
         return Err(StrategyError::error(format!(
             "[T233] 策略包 {} v{} 携带已退役段 stallClose——断流卖出已腿化（stall 签名卖腿 condition 含 idleSecSinceLastSubstantialTick）。请将包升级为 stall 卖腿形态（deploy-trading-strategy.cjs 最新版产物）",
@@ -344,7 +126,7 @@ pub fn resolve_strategy_pack_with_registry(
         )));
     }
 
-    // 11. T263 sell-leg debounce whole-pack defence
+    // 7. T263 sell-leg debounce whole-pack defence
     {
         let arr = sell_legs.as_array().unwrap_or(&[]);
         let mut bad: Vec<String> = Vec::new();
@@ -381,7 +163,7 @@ pub fn resolve_strategy_pack_with_registry(
         }
     }
 
-    // 12. T29X sellKind whole-pack defence
+    // 8. T29X sellKind whole-pack defence
     {
         let arr = sell_legs.as_array().unwrap_or(&[]);
         let mut bad: Vec<String> = Vec::new();
@@ -417,13 +199,12 @@ pub fn resolve_strategy_pack_with_registry(
         }
     }
 
-    // 13. Cache + strategyResolved audit.
-    let mut resolved_entries: Vec<(String, JsVal)> = vec![
+    // 9. Cache + strategyResolved audit.
+    let resolved_entries: Vec<(String, JsVal)> = vec![
         ("id".into(), row.id.clone()),
         ("name".into(), row.name.clone()),
         ("version".into(), row.version.clone()),
         ("resolvedAt".into(), JsVal::String(deps.resolved_at.clone())),
-        ("modules".into(), modules_resolved.to_js_val()),
         (
             "legs".into(),
             JsVal::object_from(vec![
@@ -432,10 +213,6 @@ pub fn resolve_strategy_pack_with_registry(
             ]),
         ),
     ];
-    if let Some(pt) = point_type_audit {
-        resolved_entries.push(("pointTypes".into(), pt));
-    }
-    resolved_entries.push(("sellPointTypes".into(), sell_audit.clone()));
     let strategy_resolved = JsVal::object_from(resolved_entries);
 
     state.strategy_definition = Some(def);
@@ -452,26 +229,8 @@ impl ResolvedStrategyPack {
         };
         let buy_legs = def.prop("buyLegs");
         let sell_legs = def.prop("sellLegs");
-        let buy_out = match &self.point_type_active_by_id {
-            None => buy_legs,
-            Some(active) => {
-                let items = buy_legs.as_array().map(|a| a.to_vec()).unwrap_or_default();
-                let filtered: Vec<JsVal> = items
-                    .into_iter()
-                    .filter(|leg| {
-                        let pt = leg.prop("pointType");
-                        if !pt.js_truthy() {
-                            return true;
-                        }
-                        let key = pt.js_to_string();
-                        !matches!(active_lookup(active, &key), Some(false))
-                    })
-                    .collect();
-                JsVal::array(filtered)
-            }
-        };
         Ok(JsVal::object_from(vec![
-            ("buyStrategies".into(), buy_out),
+            ("buyStrategies".into(), buy_legs),
             ("sellStrategies".into(), sell_legs),
         ]))
     }
@@ -559,32 +318,4 @@ pub fn apply_strategy_resolved_writeback(
 /// Helper: look up a key in `OrderedMap` (exported for convenience).
 pub fn ordered_get<'a>(m: &'a OrderedMap, key: &str) -> Option<&'a JsVal> {
     map_get(m.entries(), key)
-}
-
-
-/// Optional Gate 0 strict wrapper (`factor-checks.md` §5.3):
-/// when `cfg_in.strategyId` is truthy and `deps.pack_row` exists with no pack
-/// read error, run `assert_gate0_jev_modules_allowed` on
-/// `pack_row.definition.modules` BEFORE delegating to the pure
-/// `resolve_strategy_pack` (so Gate 0 rejection takes priority over any later
-/// pure validation such as `resolveModules` / sell debounce errors). Pure
-/// `resolve_strategy_pack` itself is unchanged and never calls Gate 0.
-pub fn resolve_strategy_pack_strict(
-    cfg_in: &JsVal,
-    experiment_id: &JsVal,
-    deps: &PackResolveDeps,
-) -> Result<ResolvedStrategyPack, StrategyError> {
-    let cfg_truthy = cfg_in.js_truthy();
-    let strategy_id_truthy = if cfg_truthy {
-        cfg_in.prop("strategyId").js_truthy()
-    } else {
-        false
-    };
-    if strategy_id_truthy && deps.pack_error.is_none() {
-        if let Some(row) = &deps.pack_row {
-            let modules = row.definition.prop("modules");
-            assert_gate0_jev_modules_allowed(&modules)?;
-        }
-    }
-    resolve_strategy_pack(cfg_in, experiment_id, deps)
 }

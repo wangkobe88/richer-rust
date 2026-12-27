@@ -16,31 +16,26 @@ use richer_core::sell_debounce::{max_sell_debounce_ms, summarize_sell_leg_deboun
 use richer_engine::r#abstract::hard_exit::is_stall_sell_leg;
 use richer_engine::r#abstract::strategy_pack::{
     assemble_backtest_strategy_array, build_strategy_config, cumulative_loss_lock_pct,
-    resolve_strategy_pack_with_gate0_registry, Gate0ConfigInput, PackResolveError,
-    ResolvedPackWithMode, UnifiedV2Mode,
+    resolve_strategy_pack_with_gate0, Gate0ConfigInput, PackResolveError, ResolvedPackWithMode,
 };
 use richer_engine::traits::StrategyPackRepo;
 use richer_fa::prefilter::AgeRange as FaAgeRange;
 use richer_fa::{FactorAggregator, FaConfig, SharedFaState};
 use richer_strategy::condition_evaluator::{ConditionEvaluator, ConditionInput};
 use richer_strategy::strategy::value::JsVal;
-use richer_strategy::strategy::{
-    get_available_factor_ids_from, point_type, Strategy, StrategyEngine,
-};
+use richer_strategy::strategy::{get_available_factor_ids_from, Strategy, StrategyEngine};
 use richer_strategy::FactorKeySet;
 use serde_json::Value;
 
 use crate::config::BacktestConfig;
 use crate::data_sources::{
-    ensure_ticks_block_time, load_graduation_events, GraduationLoadConfig, GraduationTrace,
-    SettleScript,
+    load_graduation_events, GraduationLoadConfig, GraduationTrace, SettleScript,
 };
 use crate::determinism::Clock;
 use crate::engine::{EngineError};
 use crate::engine_load::{load_wss_ticks, EngineLoadConfig, EngineLoadOutcome, ReplayTick};
 use crate::gate0::{json_value_to_js_val, Gate0Input};
 use crate::logging::{LogLevel, Logger};
-use crate::pure;
 use crate::runtime::Sleeper;
 use crate::tick_cache::codec::TickCacheError;
 use crate::tick_cache::sidecar::{GradEvent, GraduationSource};
@@ -53,7 +48,6 @@ pub const DEFAULT_STALLED_SCAN_AFTER_SEC: f64 = 45.0;
 pub struct BacktestStrategyBundle {
     pub definition: Option<JsVal>,
     pub strategy_resolved: JsVal,
-    pub mode: UnifiedV2Mode,
     pub strategy_config: JsVal,
     pub strategy_engine: StrategyEngine,
     pub strategy_count: usize,
@@ -65,29 +59,12 @@ pub struct BacktestStrategyBundle {
     pub pre_filter_applied: bool,
     pub fa_pre_filter: bool,
     pub signal_gate_real: bool,
-    pub point_type_module_on: bool,
-    pub tpa_load_active: bool,
     pub stalled_sell_leg_scan_enabled: bool,
     pub stalled_scan_after_sec: f64,
     pub burst_cooldown: Option<BurstCooldownConfig>,
     pub max_sell_debounce_ms: f64,
     pub sell_debounce_summary: String,
-    pub premise_enabled: bool,
-    pub premise_fail_exit_active: bool,
     pub legacy_pre_buy_used: bool,
-    // T5/T6 point/sell-point routing + unified v2 modules (effective maps from pack).
-    pub point_type_active_by_id: Option<richer_strategy::strategy::OrderedMap>,
-    pub point_type_card_quota: Option<richer_strategy::strategy::OrderedMap>,
-    pub sell_point_type_active_by_id: richer_strategy::strategy::OrderedMap,
-    pub sell_point_type_policy_by_id: Option<richer_strategy::strategy::OrderedMap>,
-    pub unified_gate_layer: bool,
-    pub pack_cheat_check: bool,
-    pub pack_act_front: bool,
-    pub pack_buy_point: bool,
-    pub pack_factor_check: bool,
-    pub pack_point_type: bool,
-    pub premise_by_type: Vec<(String, richer_strategy::strategy::NormalizedPremise)>,
-    pub premise_leg_ids: richer_strategy::strategy::PremiseLegIds,
 }
 
 fn strategy_to_jval(s: &Strategy) -> JsVal {
@@ -95,12 +72,6 @@ fn strategy_to_jval(s: &Strategy) -> JsVal {
 }
 
 /// Resolve strategy pack + Gate 0 + build strategy engine bundle.
-///
-/// `cfg_js` is the experiment config JsVal; `experiment_id`/`resolved_at` are
-/// the caller's real identifiers (B7). `repo` supplies the strategy library
-/// row (`StrategyPackRepo` trait). Gate 0 order follows
-/// `resolve_strategy_pack_with_gate0`: config E1→E5→E6→E7→E8 → read pack →
-/// M3 helper (E2) → E2b U1/U2/U3 → standard resolve → E3/E4 legs.
 #[allow(clippy::too_many_arguments)]
 pub fn build_backtest_strategy_bundle(
     cfg_js: &JsVal,
@@ -113,50 +84,20 @@ pub fn build_backtest_strategy_bundle(
     fa_pre_filter: bool,
     fa_extra_keys: Option<&[String]>,
 ) -> Result<BacktestStrategyBundle, EngineError> {
-    build_backtest_strategy_bundle_with_registry(
-        cfg_js,
-        experiment_id,
-        resolved_at,
-        repo,
-        resolved_platforms,
-        token_meta_platforms,
-        signal_gate_real,
-        fa_pre_filter,
-        fa_extra_keys,
-        None,
-    )
-}
-
-/// Injectable-registry form of `build_backtest_strategy_bundle`
-/// (test/experiment parameterization seam; `None` = embedded production registry).
-#[allow(clippy::too_many_arguments)]
-pub fn build_backtest_strategy_bundle_with_registry(
-    cfg_js: &JsVal,
-    experiment_id: &str,
-    resolved_at: &str,
-    repo: &dyn StrategyPackRepo,
-    resolved_platforms: Option<Vec<String>>,
-    token_meta_platforms: &[String],
-    signal_gate_real: bool,
-    fa_pre_filter: bool,
-    fa_extra_keys: Option<&[String]>,
-    point_type_registry: Option<&[richer_strategy::strategy::PointTypeEntry]>,
-) -> Result<BacktestStrategyBundle, EngineError> {
     let config_input = Gate0ConfigInput {
         experiment_config: cfg_js,
         resolved_platforms,
         token_meta_platforms,
     };
-    let resolved = resolve_strategy_pack_with_gate0_registry(
+    let resolved = resolve_strategy_pack_with_gate0(
         cfg_js,
         &JsVal::String(experiment_id.to_string()),
         resolved_at,
         repo,
         &config_input,
-        point_type_registry,
     )
     .map_err(|e| pack_error_to_engine(e))?;
-    let ResolvedPackWithMode { pack, mode, definition } = resolved;
+    let ResolvedPackWithMode { pack, definition } = resolved;
 
     let strategy_config = build_strategy_config(&pack).map_err(|e| {
         EngineError::StrategyPack(format!("BACKTEST_STRATEGY_PACK_INVALID: {}", e.message()))
@@ -368,38 +309,10 @@ pub fn build_backtest_strategy_bundle_with_registry(
     let sd_summary = summarize_sell_leg_debounce(Some(&legs_serde))
         .map_err(|e| EngineError::StrategyPack(e.message().to_string()))?;
 
-    // PointType module on + TPA load gate (`_isTpaGateActiveForLoad`).
-    let modules = definition
-        .as_ref()
-        .map(|d| d.prop("modules"))
-        .unwrap_or(JsVal::Undefined);
-    let point_type_module_on = modules.js_truthy() && modules.prop("pointType").js_truthy();
-    let pack_cheat_check = matches!(modules.prop("cheatCheck"), JsVal::String(ref s) if s == "v2");
-    let pack_act_front = matches!(modules.prop("actFrontGate"), JsVal::String(ref s) if s == "v2");
-    let pack_buy_point = matches!(modules.prop("buyPointCheck"), JsVal::String(ref s) if s == "v2");
-    let pack_factor_check = modules.js_truthy() && !modules.prop("factorCheck").is_nullish();
-    let has_any_gate = pack_cheat_check || pack_act_front || pack_buy_point;
-    let unified_gate_layer = has_any_gate && pack_factor_check;
-    let active_by_id: Option<Vec<(String, bool)>> = pack.point_type_active_by_id.as_ref().map(|m| {
-        m.entries()
-            .iter()
-            .map(|(k, v)| (k.clone(), matches!(v, JsVal::Bool(true))))
-            .collect()
-    });
-    let tpa_load_active = pure::is_tpa_gate_active_for_load(
-        point_type_module_on,
-        active_by_id.as_deref(),
-        match point_type_registry {
-            Some(r) => r,
-            None => point_type::point_types(),
-        },
-    );
-
     let strategy_resolved = pack.strategy_resolved.unwrap_or(JsVal::Undefined);
     Ok(BacktestStrategyBundle {
         definition,
         strategy_resolved,
-        mode,
         strategy_config,
         strategy_engine,
         strategy_count,
@@ -411,28 +324,12 @@ pub fn build_backtest_strategy_bundle_with_registry(
         pre_filter_applied,
         fa_pre_filter,
         signal_gate_real,
-        point_type_module_on,
-        tpa_load_active,
         stalled_sell_leg_scan_enabled,
         stalled_scan_after_sec,
         burst_cooldown,
         max_sell_debounce_ms: max_sd,
         sell_debounce_summary: sd_summary,
-        premise_enabled: pack.premise_enabled,
-        premise_fail_exit_active: pack.premise_fail_exit_active,
         legacy_pre_buy_used,
-        point_type_active_by_id: pack.point_type_active_by_id.clone(),
-        point_type_card_quota: pack.point_type_card_quota.clone(),
-        sell_point_type_active_by_id: pack.sell_point_type_active_by_id.clone(),
-        sell_point_type_policy_by_id: pack.sell_point_type_policy_by_id.clone(),
-        unified_gate_layer,
-        pack_cheat_check,
-        pack_act_front,
-        pack_buy_point,
-        pack_factor_check,
-        pack_point_type: point_type_module_on,
-        premise_by_type: pack.premise_by_type.clone(),
-        premise_leg_ids: pack.premise_leg_ids.clone(),
     })
 }
 
@@ -523,47 +420,6 @@ pub fn pack_error_to_engine(e: PackResolveError) -> EngineError {
 
 // ───────────────────────────── load pipeline ─────────────────────────────
 
-/// TPA preload source (token_profiles read) injection seam.
-pub trait TpaProfileSource {
-    fn load_token_profiles(&mut self, tokens: &[String]) -> Result<Vec<serde_json::Value>, String>;
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TpaPreloadOutcome {
-    pub token_count: usize,
-    pub cache_count: usize,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TpaWalletIndexOutcome {
-    pub tick_count: usize,
-    pub log: String,
-}
-
-/// TPA gate service injection seam (preload + wallet ticks index).
-pub trait TpaGatePort {
-    fn preload_token_profiles(
-        &mut self,
-        tokens: &[String],
-        source: &mut dyn TpaProfileSource,
-    ) -> Result<TpaPreloadOutcome, String>;
-    fn set_wallet_ticks_index(
-        &mut self,
-        ticks: &[ReplayTick],
-        patched_block_time: usize,
-    ) -> Result<TpaWalletIndexOutcome, String>;
-    fn destroy(&mut self);
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct TpaLoadTrace {
-    pub preload_calls: Vec<Vec<String>>,
-    pub preload_tokens: Option<usize>,
-    pub preload_cache: Option<usize>,
-    pub wallet_index_ticks: Option<usize>,
-    pub block_time_patched: Option<usize>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockClockReport {
     pub annotated: usize,
@@ -583,11 +439,8 @@ pub struct BlockClockReport {
 pub struct LoadPipelineOutcome {
     pub ticks: Vec<ReplayTick>,
     pub graduation_events: Vec<GradEvent>,
-    pub token_tick_index: Vec<(String, Vec<crate::js_json::JsonValue>)>,
     pub processed_data_points: usize,
     pub block_clock: Option<BlockClockReport>,
-    pub tpa: Option<TpaWalletIndexOutcome>,
-    pub ensure_block_time_patched: usize,
     pub legacy_pre_buy_used: bool,
 }
 
@@ -603,12 +456,8 @@ pub struct LoadPipelineInput<'a> {
     pub clock: &'a dyn Clock,
     pub tick_client: &'a mut dyn TickQueryClient,
     pub graduation_source: &'a mut dyn GraduationSource,
-    pub tpa_load_active: bool,
-    pub tpa_profiles: Option<&'a mut dyn TpaProfileSource>,
-    pub tpa_port: Option<&'a mut dyn TpaGatePort>,
     pub settle_script: Option<&'a SettleScript>,
     pub graduation_trace: &'a mut GraduationTrace,
-    pub tpa_trace: &'a mut TpaLoadTrace,
 }
 
 /// Build `EngineLoadConfig` from parsed `BacktestConfig` + addresses.
@@ -641,7 +490,6 @@ pub fn engine_load_config_from_backtest(
 enum GroupTaskKind {
     Ticks,
     Graduation,
-    Tpa,
 }
 
 fn task_kind_from_id(id: &str) -> Option<GroupTaskKind> {
@@ -650,8 +498,6 @@ fn task_kind_from_id(id: &str) -> Option<GroupTaskKind> {
         Some(GroupTaskKind::Ticks)
     } else if lower.contains("grad") {
         Some(GroupTaskKind::Graduation)
-    } else if lower.contains("tpa") {
-        Some(GroupTaskKind::Tpa)
     } else {
         None
     }
@@ -663,13 +509,7 @@ fn task_kind_from_id(id: &str) -> Option<GroupTaskKind> {
 /// index, ensureTicksBlockTime + TPA wallet index.
 pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipelineOutcome, TickCacheError> {
     let mut order: Vec<GroupTaskKind> = Vec::new();
-    let active_kinds: Vec<GroupTaskKind> = {
-        let mut v = vec![GroupTaskKind::Ticks, GroupTaskKind::Graduation];
-        if input.tpa_load_active {
-            v.push(GroupTaskKind::Tpa);
-        }
-        v
-    };
+    let active_kinds: Vec<GroupTaskKind> = vec![GroupTaskKind::Ticks, GroupTaskKind::Graduation];
     if let Some(script) = input.settle_script {
         for task_id in script.settle_order("loadPipeline:groupA") {
             if let Some(kind) = task_kind_from_id(&task_id) {
@@ -692,7 +532,6 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
     );
     let mut ticks_res: Option<Result<EngineLoadOutcome, TickCacheError>> = None;
     let mut grad_res: Option<Result<Vec<GradEvent>, TickCacheError>> = None;
-    let mut tpa_res: Option<Result<TpaPreloadOutcome, TickCacheError>> = None;
     // JS Promise.all maps all groupA tasks immediately: start every active task
     // even if an earlier one fails; then choose the failure winner by settle order.
     // Launch order follows deterministic settle/input order (script) for logs.
@@ -732,24 +571,6 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
                 );
                 grad_res = Some(r);
             }
-            GroupTaskKind::Tpa => {
-                let r = (|| -> Result<TpaPreloadOutcome, TickCacheError> {
-                    let port = input.tpa_port.as_deref_mut().ok_or_else(|| {
-                        TickCacheError("TPA 预载失败: TpaGatePort 未注入".to_string())
-                    })?;
-                    let profiles = input.tpa_profiles.as_deref_mut().ok_or_else(|| {
-                        TickCacheError("TPA 预载失败: TpaProfileSource 未注入".to_string())
-                    })?;
-                    input.tpa_trace.preload_calls.push(input.addresses.to_vec());
-                    let out = port
-                        .preload_token_profiles(input.addresses, profiles)
-                        .map_err(|e| TickCacheError(format!("TPA 预载失败: {}", e)))?;
-                    input.tpa_trace.preload_tokens = Some(out.token_count);
-                    input.tpa_trace.preload_cache = Some(out.cache_count);
-                    Ok(out)
-                })();
-                tpa_res = Some(r);
-            }
         }
     }
     // Winner selection: first rejection in settle-script order among errored tasks,
@@ -759,7 +580,6 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
         let err = match kind {
             GroupTaskKind::Ticks => ticks_res.as_ref().and_then(|r| r.as_ref().err().cloned()),
             GroupTaskKind::Graduation => grad_res.as_ref().and_then(|r| r.as_ref().err().cloned()),
-            GroupTaskKind::Tpa => tpa_res.as_ref().and_then(|r| r.as_ref().err().cloned()),
         };
         if let Some(e) = err {
             winner = Some(e);
@@ -778,10 +598,6 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
     let grad_events = match grad_res {
         Some(Ok(v)) => v,
         _ => Vec::new(),
-    };
-    let tpa_preload_out = match tpa_res {
-        Some(Ok(v)) => Some(v),
-        _ => None,
     };
 
     input.logger.log(
@@ -859,58 +675,11 @@ pub fn run_load_pipeline(input: &mut LoadPipelineInput<'_>) -> Result<LoadPipeli
         });
     }
 
-    // TPA: ensure block_time BEFORE building the per-token tick index (JS index
-    // holds shared tick object references mutated in place by ensureTicksBlockTime,
-    // so patched block_time must be visible in out.token_tick_index).
-    let mut tpa_outcome: Option<TpaWalletIndexOutcome> = None;
-    let mut patched = 0usize;
-    if input.tpa_load_active {
-        patched = ensure_ticks_block_time(&mut ticks).map_err(TickCacheError)?;
-        input.tpa_trace.block_time_patched = Some(patched);
-    }
-
-    // Per-token tick index (lowercase address, chain order; skip empty).
-    // 仅 TPA 门启用时才需要：每 tick 构造完整 JsonValue 对象代价高（849k tick
-    // 约 10s+ 与大量内存），无 TPA 关闭时返回空索引。
-    let token_tick_index: Vec<(String, Vec<crate::js_json::JsonValue>)> = if input.tpa_load_active {
-        let mut idx_map: IndexMap<String, Vec<crate::js_json::JsonValue>> = IndexMap::new();
-        for t in &ticks {
-            let lower = t.token_address.to_lowercase();
-            if lower.is_empty() {
-                continue;
-            }
-            idx_map.entry(lower).or_default().push(t.to_js_json());
-        }
-        idx_map.into_iter().collect()
-    } else {
-        Vec::new()
-    };
-
-    if input.tpa_load_active {
-        let port = input.tpa_port.as_deref_mut().ok_or_else(|| {
-            TickCacheError("TPA 钱包索引注入失败: TpaGatePort 未注入".to_string())
-        })?;
-        let out = port
-            .set_wallet_ticks_index(&ticks, patched)
-            .map_err(|e| TickCacheError(format!("TPA 钱包索引注入失败: {}", e)))?;
-        input.logger.log(
-            LogLevel::Info,
-            input.experiment_id,
-            "BacktestEngine",
-            &out.log,
-        );
-        input.tpa_trace.wallet_index_ticks = Some(out.tick_count);
-        tpa_outcome = Some(out);
-    }
-    let _ = tpa_preload_out;
     Ok(LoadPipelineOutcome {
         ticks,
         graduation_events: grad_events,
-        token_tick_index,
         processed_data_points: pdp,
         block_clock: block_report,
-        tpa: tpa_outcome,
-        ensure_block_time_patched: patched,
         legacy_pre_buy_used: false,
     })
 }

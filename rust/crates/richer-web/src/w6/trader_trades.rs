@@ -145,8 +145,7 @@ pub fn trader_trades(state: &WebAppState, address: &str) -> Response {
 
     // tokenClassifications via PositionAnalysisService.getTokenProfileByAddresses
     // (200/batch, failure → empty map).
-    let token_classifications =
-        crate::w2::position::get_token_profiles_by_addresses(state, &token_set);
+    let token_classifications = get_token_profiles_by_addresses(state, &token_set);
 
     // experimentInfo: 200/batch serial; errors ignored.
     let mut seen_exps: HashSet<String> = HashSet::new();
@@ -191,4 +190,65 @@ pub fn trader_trades(state: &WebAppState, address: &str) -> Response {
         ("data", Value::Array(trades)),
     ]);
     json_response(200, &out)
+}
+
+fn get_token_profiles_by_addresses(
+    state: &WebAppState,
+    addresses: &[Value],
+) -> Map<String, Value> {
+    let mut map: Map<String, Value> = Map::new();
+    if addresses.is_empty() {
+        return map;
+    }
+    for chunk in addresses.chunks(200) {
+        let q = Query::select(
+            "token_profiles",
+            "token_address,category,source,profile,classified_at,peak_mcap_usd",
+        )
+        .in_list("token_address", chunk.to_vec());
+        let rows = match repo::rows(state.db.as_ref(), q) {
+            Ok(r) => r,
+            Err(_) => return Map::new(),
+        };
+        for r in rows {
+            let category = match r.get("category") {
+                Some(v) if js::truthy(v) => v.clone(),
+                _ => continue,
+            };
+            let addr = match r.get("token_address") {
+                Some(v) => js::to_string_js(v),
+                None => "undefined".to_string(),
+            };
+            let source = match r.get("source") {
+                Some(v) if js::truthy(v) => v.clone(),
+                _ => Value::Null,
+            };
+            let max_mcap = {
+                let top = r.get("peak_mcap_usd");
+                if matches!(top, Some(Value::Null) | None) {
+                    let prof = r.get("profile").filter(|p| js::truthy(p));
+                    match prof.and_then(|p| js::prop(Some(p), "max_market_cap_usd")) {
+                        Some(Value::Null) | None => Value::Null,
+                        Some(x) => x.clone(),
+                    }
+                } else {
+                    top.cloned().unwrap_or(Value::Null)
+                }
+            };
+            let classified_at = match r.get("classified_at") {
+                Some(v) if js::truthy(v) => v.clone(),
+                _ => Value::Null,
+            };
+            map.insert(
+                addr,
+                obj_req(vec![
+                    ("category", category),
+                    ("source", source),
+                    ("maxMcap", max_mcap),
+                    ("classifiedAt", classified_at),
+                ]),
+            );
+        }
+    }
+    map
 }

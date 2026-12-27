@@ -111,7 +111,6 @@ fn load_holdings_replays_sorted_trades_with_fee_and_cards_and_restores_tokens() 
     let anchor = w.engine.restore_anchors.get("0xaaa").unwrap();
     assert_eq!(anchor.buy_price_usd, 1.0);
     assert_eq!(anchor.buy_time, 1_767_225_601_000.0);
-    assert_eq!(anchor.point_type.as_deref(), Some("market_maker_regular_pit"));
     assert!(w.logger.contains("📦 持仓加载完成: 1 个代币, 余额 97.9820（FA 锚点待重启后首个 tick 落位: 1 个）"));
 }
 
@@ -148,10 +147,6 @@ fn first_tick_places_restart_anchor_and_removes_anchor_entry() {
     assert_eq!(bs.buy_price_bnb, Some(0.002));
     assert_eq!(bs.buy_price_usd, Some(1.0));
     assert_eq!(bs.buy_time, Some(1_767_225_601_000.0));
-    assert_eq!(
-        fa.bought_point_type.get("0xaaa").cloned().flatten().as_deref(),
-        Some("market_maker_regular_pit")
-    );
     assert!(w.logger.contains("重启持仓锚点落位"));
 }
 

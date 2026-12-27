@@ -14,19 +14,15 @@
 //! message and the structured Gate 0 payload (code/violations not discarded).
 
 use richer_core::platforms::{resolve_platforms, resolve_platforms_value};
-use richer_strategy::strategy::gate0::collect_gate0_jev_module_violations;
 use richer_strategy::strategy::pack::{PackResolveDeps, PackRow, ResolvedStrategyPack};
 use richer_strategy::strategy::value::JsVal;
-use richer_strategy::strategy::{
-    resolve_strategy_pack, resolve_strategy_pack_with_registry, PointTypeEntry, StrategyError,
-    BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY, GATE0_JEV_MODULES,
-};
+use richer_strategy::strategy::{resolve_strategy_pack, StrategyError};
 
 use crate::traits::{RepoError, StrategyPackRepo};
 use serde_json::{json, Value};
 
 /// Unique Gate 0 error code (reuses M3 constant).
-pub const GATE0_ERROR_CODE: &str = BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY;
+pub const GATE0_ERROR_CODE: &str = "BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY";
 
 /// Unique Gate 0 aggregate header (byte-for-byte with M3/M2).
 pub const GATE0_AGGREGATE_HEADER: &str = "[T-Gate0/B1] BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY（Jev v1 module excluded by Gate 0 / 存在未迁移的 Gate 0 停用服务依赖）：";
@@ -578,160 +574,6 @@ pub fn collect_config_gate0_violations(input: &Gate0ConfigInput<'_>) -> Vec<Gate
     out
 }
 
-// ───────────────────────────── E2 helper + E2b unified-v2 ─────────────────────────────
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnifiedV2Mode {
-    /// U1: gates complete (`cheatCheck`/`actFrontGate`/`buyPointCheck` === "v2")
-    /// + `factorCheck` present → unified v2 gate layer.
-    Unified,
-    /// U3: no gate keys, no factorCheck, no signalGate leg → pure condition pack.
-    PureCondition,
-}
-
-impl UnifiedV2Mode {
-    pub fn is_unified(self) -> bool {
-        matches!(self, UnifiedV2Mode::Unified)
-    }
-}
-
-/// `def.buyLegs.some(l => l && l.signalGate != null)`.
-pub fn has_signal_gate_leg(buy_legs: &JsVal) -> bool {
-    match buy_legs.as_array() {
-        Some(items) => items.iter().any(|leg| {
-            leg.js_truthy()
-                && matches!(object_get(leg, "signalGate"), Some(v) if !is_nullish(v))
-        }),
-        None => false,
-    }
-}
-
-/// M3 helper violations (own-key order, exact M3 messages).
-pub fn collect_e2_violations(modules: &JsVal) -> Vec<Gate0Violation> {
-    collect_gate0_jev_module_violations(modules)
-        .into_iter()
-        .map(|v| Gate0Violation {
-            kind: Gate0ViolationKind::JevModule,
-            field: None,
-            path: None,
-            leg_kind: None,
-            leg_index: None,
-            leg_id: None,
-            module: Some(v.module),
-            key: v.key,
-            value: Some(v.value.js_json_stringify()),
-            message: v.message,
-        })
-        .collect()
-}
-
-fn unified_missing_module(module: &str) -> Gate0Violation {
-    Gate0Violation {
-        kind: Gate0ViolationKind::UnifiedModule,
-        field: None,
-        path: None,
-        leg_kind: None,
-        leg_index: None,
-        leg_id: None,
-        module: Some(module.to_string()),
-        key: None,
-        value: None,
-        message: format!(
-            "策略包 modules.{} 缺席（M5 仅迁 unified v2 门层：cheatCheck/actFrontGate/buyPointCheck 须全为 \"v2\"）",
-            module
-        ),
-    }
-}
-
-fn unified_factor_check_missing() -> Gate0Violation {
-    Gate0Violation {
-        kind: Gate0ViolationKind::UnifiedModule,
-        field: None,
-        path: None,
-        leg_kind: None,
-        leg_index: None,
-        leg_id: None,
-        module: Some("factorCheck".to_string()),
-        key: None,
-        value: None,
-        message: "策略包 modules.factorCheck 缺席（unified v2 门层需 factorCheck 启用）".to_string(),
-    }
-}
-
-fn unified_signal_gate_reason() -> Gate0Violation {
-    violation_with(
-        Gate0ViolationKind::UnifiedModule,
-        "策略包含 signalGate 买腿但 modules 未启用 unified v2 门层（cheatCheck/actFrontGate/buyPointCheck 须全为 \"v2\" 且 factorCheck 在场）"
-            .to_string(),
-    )
-}
-
-/// E2b unified-v2 completeness check (U1/U2/U3), aligned with M2 `scan_modules`.
-pub fn collect_e2b_violations(
-    modules: &JsVal,
-    buy_legs: &JsVal,
-) -> (Vec<Gate0Violation>, Option<UnifiedV2Mode>) {
-    let has_any_gate_key = GATE0_JEV_MODULES
-        .iter()
-        .any(|m| object_has_own(modules, m));
-    let has_factor_check = object_has_own(modules, "factorCheck");
-    let has_sg = has_signal_gate_leg(buy_legs);
-
-    let mut out = Vec::new();
-    let needs_gates = has_any_gate_key || (!has_any_gate_key && (has_factor_check || has_sg));
-    if needs_gates {
-        for m in GATE0_JEV_MODULES {
-            let own = object_get(modules, m);
-            let missing = own.is_none();
-            let non_v2_present = own.map(|v| !matches!(v, JsVal::String(s) if s == "v2")).unwrap_or(false);
-            if missing {
-                out.push(unified_missing_module(m));
-            } else if non_v2_present {
-                // Reported by E2 helper first; no duplicate missing entry.
-            }
-        }
-        if !has_factor_check {
-            out.push(unified_factor_check_missing());
-        }
-    }
-    if !has_any_gate_key && has_sg {
-        out.push(unified_signal_gate_reason());
-    }
-    if out.is_empty() && has_any_gate_key {
-        (Vec::new(), Some(UnifiedV2Mode::Unified))
-    } else if out.is_empty() && !has_any_gate_key && !has_factor_check && !has_sg {
-        (Vec::new(), Some(UnifiedV2Mode::PureCondition))
-    } else if out.is_empty() && !has_any_gate_key {
-        // factorCheck present but no gate keys: needs_gates true so missing gates were pushed.
-        (out, None)
-    } else {
-        (out, None)
-    }
-}
-
-/// Evaluate unified-v2 mode after the M3 helper check. Returns violations
-/// (M3 helper first, then E2b items) or the allowed mode.
-pub fn classify_unified_v2(
-    modules: &JsVal,
-    buy_legs: &JsVal,
-) -> Result<UnifiedV2Mode, Vec<Gate0Violation>> {
-    let e2 = collect_e2_violations(modules);
-    let (e2b, mode) = collect_e2b_violations(modules, buy_legs);
-    if !e2.is_empty() || !e2b.is_empty() {
-        let mut all = e2;
-        all.extend(e2b);
-        return Err(all);
-    }
-    match mode {
-        Some(m) => Ok(m),
-        // Fail-loud if classification produced no violations and no mode.
-        None => Err(vec![violation_with(
-            Gate0ViolationKind::UnifiedModule,
-            "策略包 modules 未启用 unified v2 门层（cheatCheck/actFrontGate/buyPointCheck 须全为 \"v2\" 且 factorCheck 在场）".to_string(),
-        )]),
-    }
-}
-
 // ───────────────────────────── E3/E4 leg fields ─────────────────────────────
 
 /// E3/E4 scan: per leg (buyLegs then sellLegs), fixed 7-field order inside each leg.
@@ -789,33 +631,21 @@ pub fn collect_startup_gate0_violations(
 ) -> Vec<Gate0Violation> {
     let mut out = collect_config_gate0_violations(config_input);
     if let Some(def) = definition {
-        let modules = def.prop("modules");
-        let buy_legs = def.prop("buyLegs");
-        out.extend(collect_e2_violations(&modules));
-        let (e2b, _) = collect_e2b_violations(&modules, &buy_legs);
-        out.extend(e2b);
         out.extend(collect_leg_gate0_violations(def));
     }
     out
 }
 
 /// Assert Gate 0 for already-loaded experiment config + pack definition.
-/// Fail-loud: never falls back to a permissive mode on classification failure.
 pub fn assert_startup_gate0(
     config_input: &Gate0ConfigInput<'_>,
     definition: Option<&JsVal>,
-) -> Result<UnifiedV2Mode, Gate0Error> {
+) -> Result<(), Gate0Error> {
     let violations = collect_startup_gate0_violations(config_input, definition);
-    if !violations.is_empty() {
-        return Err(Gate0Error::new(violations));
-    }
-    match definition {
-        Some(def) => {
-            let modules = def.prop("modules");
-            let buy_legs = def.prop("buyLegs");
-            classify_unified_v2(&modules, &buy_legs).map_err(Gate0Error::new)
-        }
-        None => Ok(UnifiedV2Mode::PureCondition),
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(Gate0Error::new(violations))
     }
 }
 
@@ -834,42 +664,17 @@ pub fn assert_config_gate0(input: &Gate0ConfigInput<'_>) -> Result<(), Gate0Erro
 #[derive(Debug, Clone)]
 pub struct ResolvedPackWithMode {
     pub pack: ResolvedStrategyPack,
-    pub mode: UnifiedV2Mode,
     pub definition: Option<JsVal>,
 }
 
-/// Full startup pack resolution honoring the fixed Gate 0 order:
-/// ① config E1/E5/E6/E7/E8 → ② read pack → ③ M3 helper → ④ E2b →
-/// ⑤ pure resolve (resolveModules/pointType/sell-leg/debounce/...) → ⑥ E3/E4 → ⑦ pack.
-///
-/// Gate 0 errors are returned as `PackResolveError` carrying both the exact
-/// message and structured `Gate0Error` (code + violations).
+/// Full startup pack resolution: config Gate 0 checks → read pack → pure resolve
+/// → leg field Gate 0 checks.
 pub fn resolve_strategy_pack_with_gate0(
     cfg: &JsVal,
     experiment_id: &JsVal,
     resolved_at: &str,
     repo: &dyn StrategyPackRepo,
     config_input: &Gate0ConfigInput<'_>,
-) -> Result<ResolvedPackWithMode, PackResolveError> {
-    resolve_strategy_pack_with_gate0_registry(
-        cfg,
-        experiment_id,
-        resolved_at,
-        repo,
-        config_input,
-        None,
-    )
-}
-
-/// Injectable-registry form of `resolve_strategy_pack_with_gate0` (test/experiment
-/// parameterization seam; `None` = embedded production registry).
-pub fn resolve_strategy_pack_with_gate0_registry(
-    cfg: &JsVal,
-    experiment_id: &JsVal,
-    resolved_at: &str,
-    repo: &dyn StrategyPackRepo,
-    config_input: &Gate0ConfigInput<'_>,
-    point_type_registry: Option<&[PointTypeEntry]>,
 ) -> Result<ResolvedPackWithMode, PackResolveError> {
     // ① experiment config checks first (no DB read / no service construction).
     if let Err(e) = assert_config_gate0(config_input) {
@@ -908,37 +713,13 @@ pub fn resolve_strategy_pack_with_gate0_registry(
 
     let definition_opt = pack_row.as_ref().map(|r| r.definition.clone());
 
-    // ③ M3 gate0 helper first + ④ E2b unified-v2 check (before resolveModules).
-    let mut mode = UnifiedV2Mode::PureCondition;
-    if let Some(def) = &definition_opt {
-        let modules = def.prop("modules");
-        let buy_legs = def.prop("buyLegs");
-        let mut violations = collect_e2_violations(&modules);
-        let (e2b, e2b_mode) = collect_e2b_violations(&modules, &buy_legs);
-        violations.extend(e2b);
-        if !violations.is_empty() {
-            return Err(PackResolveError::from_gate0(Gate0Error::new(violations)));
-        }
-        mode = match e2b_mode {
-            Some(m) => m,
-            None => return Err(PackResolveError::from_gate0(Gate0Error::new(
-                collect_e2b_violations(&modules, &buy_legs).0,
-            ))),
-        };
-    }
-
-    // ⑤ pure resolve (resolveModules + pointType + sell-leg + debounce checks).
+    // ③ pure resolve (sell-leg + debounce checks etc.).
     let mut deps = PackResolveDeps::new(pack_row, resolved_at);
     deps.pack_error = pack_error;
-    let pack = match point_type_registry {
-        Some(registry) => {
-            resolve_strategy_pack_with_registry(cfg, experiment_id, &deps, Some(registry))
-        }
-        None => resolve_strategy_pack(cfg, experiment_id, &deps),
-    }
-    .map_err(PackResolveError::from_strategy)?;
+    let pack = resolve_strategy_pack(cfg, experiment_id, &deps)
+        .map_err(PackResolveError::from_strategy)?;
 
-    // ⑥ E3/E4 leg field checks (after standard validation).
+    // ④ leg field checks (after standard validation).
     if let Some(def) = &definition_opt {
         let leg_violations = collect_leg_gate0_violations(def);
         if !leg_violations.is_empty() {
@@ -948,7 +729,6 @@ pub fn resolve_strategy_pack_with_gate0_registry(
 
     Ok(ResolvedPackWithMode {
         pack,
-        mode,
         definition: definition_opt,
     })
 }

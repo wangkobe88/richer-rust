@@ -329,6 +329,10 @@ class TokenTicksPage {
   async _loadBpSets() {
     const sel = document.getElementById('bp-set-select');
     if (!sel) return;
+    const sec = document.getElementById('bp-section');
+    if (sec) sec.classList.add('hidden');
+    sel.disabled = true;
+    return;
     try {
       const resp = await fetch('/api/buy-point-sets');
       const j = await resp.json();

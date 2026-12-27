@@ -170,10 +170,6 @@ impl AbstractEngine {
             "stopLossScan" => self.scan_holdings_stop_loss(),
             "stalledSellLegs" => self.scan_stalled_sell_legs(),
             "burstCooldown" => self.scan_burst_cooldown(),
-            "premiseExit" => {
-                let now = self.now_ms();
-                self.scan_premise_exit(now);
-            }
             _ => {}
         }
     }

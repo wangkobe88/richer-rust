@@ -553,51 +553,6 @@ impl<'a> DataService<'a> {
         ])
     }
 
-    /// `getSignalPointTypesBySignalIds` — errors propagate.
-    pub fn get_signal_point_types(
-        &self,
-        experiment_id: &str,
-        signal_ids: &[Value],
-    ) -> Result<Vec<Value>, DbError> {
-        let mut ids: Vec<String> = Vec::new();
-        let mut seen: HashSet<String> = HashSet::new();
-        for item in signal_ids {
-            if let Value::String(s) = item {
-                if !s.is_empty() && seen.insert(s.clone()) {
-                    ids.push(s.clone());
-                }
-            }
-        }
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut all_rows: Vec<Value> = Vec::new();
-        for chunk in ids.chunks(100) {
-            let vals: Vec<Value> = chunk.iter().map(|s| Value::String(s.clone())).collect();
-            let q = Query::select("strategy_signals", "id, token_address, metadata->pointType")
-                .eq_str("experiment_id", experiment_id)
-                .in_list("id", vals);
-            let rows = repo::rows(self.db(), q)?;
-            all_rows.extend(rows);
-        }
-        Ok(all_rows
-            .iter()
-            .map(|r| {
-                super::obj_req(vec![
-                    ("signal_id", r.get("id").cloned().unwrap_or(Value::Null)),
-                    (
-                        "token_address",
-                        r.get("token_address").cloned().unwrap_or(Value::Null),
-                    ),
-                    (
-                        "point_type",
-                        r.get("pointType").cloned().unwrap_or(Value::Null),
-                    ),
-                ])
-            })
-            .collect())
-    }
-
     fn categorize_rejection_reason(reason: &Value) -> Result<String, String> {
         if !js::truthy(reason) {
             return Ok("未知原因".to_string());

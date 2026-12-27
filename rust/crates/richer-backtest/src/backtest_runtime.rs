@@ -10,28 +10,20 @@ use richer_core::sell_debounce::{
     resolve_sell_leg_debounce, sell_debounce_bypass_trace, sell_debounce_fire_trace, FireInfo,
 };
 use richer_core::sell_confirm_debouncer::SellLegOpts;
-use richer_core::fp_retry_tracker::{
-    FpRegisterInput, FpRetryTracker, FpTickCheck,
-};
 use richer_engine::factor_adapter::{adapter_for_frame, adapter_for_frame_with_token_type, with_rsi_factors};
 use richer_engine::ledger::sell_card_sizing;
 use richer_engine::token_pool::PoolToken;
 use richer_strategy::condition_evaluator::KnownKeys;
-use richer_strategy::strategy::value::{JsVal, OrderedMap};
-use richer_strategy::strategy::{
-    classify_point_type, classify_point_type_with, classify_point_type_with_token_type,
-    EvalOptions, PointTypeEntry, PointTypeRuntime, Strategy, StrategyEngine,
-};
+use richer_strategy::strategy::value::JsVal;
+use richer_strategy::strategy::{EvalOptions, Strategy, StrategyEngine};
 use richer_strategy::strategy::token_lifecycle::{
-    compile_token_lifecycle_config, validate_token_type_refs_against, LifecycleSegmentBuilder,
-    LifecycleSegment, TokenLifecycleConfig, TokenLifecycleTracker,
+    compile_token_lifecycle_config, LifecycleSegmentBuilder, LifecycleSegment,
+    TokenLifecycleConfig, TokenLifecycleTracker,
 };
 use richer_strategy::FactorKeySet;
 use serde_json::{json, Map, Value};
 
-use crate::backtest_exec::{
-    build_signal_row, BacktestExecution, ExecutionConfig, PointTypeCardQuota,
-};
+use crate::backtest_exec::{build_signal_row, BacktestExecution, ExecutionConfig};
 use crate::backtest_io::{build_signal_status_update, decimal_from_f64};
 use crate::config::{BacktestConfig, ParsedStopLoss};
 use crate::determinism::{Clock, ClockSite, IdGenerator};
@@ -44,46 +36,31 @@ use crate::prebuy::{
 };
 use crate::pure::{stop_loss_hit, StopLossKind};
 use crate::replay::{
-    ForceSellOutcome, ForceSellRequest, HardExitKind, LoopFa, LoopRuntime, PremiseConfirmGate,
-    PremiseVerdict, ReplayCtx, ReplayState,
+    ForceSellOutcome, ForceSellRequest, HardExitKind, LoopFa, LoopRuntime, ReplayCtx, ReplayState,
 };
 use crate::engine_load::ReplayTick;
 use crate::write_disabled::js_truthy_pub;
-use richer_engine::r#abstract::buy_path::evaluate_gate_layer_pure;
-use richer_engine::r#abstract::gate_orchestrator::{mark_gate_observe_only, AnalysisGateServices, GateLayerContext};
+use richer_engine::r#abstract::gate_orchestrator::{evaluate_enforced_gates, EnforcedGateRule};
 use richer_engine::r#abstract::lifecycle::{
-    build_factor_values_for_time_series, factor_results_to_jsval, jsval_to_json,
+    build_factor_values_for_time_series, jsval_to_json,
     pool_token_eligibility_jsval,
     pool_token_fsf_jsval,
-    pool_token_to_jsval,
 };
 use richer_engine::r#abstract::signals::TradeOutcome;
 use richer_engine::r#abstract::hard_exit::{
     first_block_exit_strategy, is_stall_sell_leg, stop_loss_price_strategy, stop_loss_time_strategy,
 };
 use richer_fa::types::FactorMap;
-use richer_analysis::buy_point::service::{BuyPointCheckService, PullTicks, ServiceDeps as BpDeps};
-use richer_analysis::cheat_service::{CheatCheckService, ServiceDeps as CheatDeps};
-use richer_analysis::tpa_service::TpaGateService;
-use richer_analysis::tpa_io::TpaDeps;
 use richer_analysis::engine_contract::stall_trigger_context;
-use richer_engine::r#abstract::sell_gate_wrapper::{sell_debounce_type_key, SellGateWrapper};
+use richer_engine::r#abstract::sell_gate_wrapper::SellGateWrapper;
 use richer_engine::r#abstract::scans::burst_cooldown_desc;
-use richer_engine::r#abstract::premise::{
-    premise_arm_at_fill, premise_confirm_gate, premise_leg_yields, premise_observe,
-    premise_throttle_unanchor, revert_premise_round, PremiseConfirmGateCall,
-    PremiseConfirmGateOutcome, PremiseEvaluator, PremiseObserveVerdict, PremiseState,
-    PREMISE_CONFIRMED_GATE_LOG, PREMISE_CONFIRMED_LOG, PREMISE_EVAL_ERROR_LOG,
-    PREMISE_FAIL_EXIT_LOG,
-};
 use richer_engine::r#abstract::hard_exit::{
-    is_premise_fail_leg, burst_cooldown_strategy, first_block_exit_hit, no_buy_exit_hit, no_buy_exit_strategy,
+    burst_cooldown_strategy, first_block_exit_hit, no_buy_exit_hit, no_buy_exit_strategy,
     post_fill_rt_wave_exit_hit, post_fill_rt_wave_exit_strategy, post_fill_wash_exit_hit,
     post_fill_wash_exit_strategy, slam_no_cover_exit_hit, slam_no_cover_exit_strategy,
     HardExitView,
 };
 use richer_engine::r#abstract::lifecycle::factor_map_to_jsval;
-use richer_engine::r#abstract::gate_orchestrator::FactorChecksPreBuyJudge;
 
 struct CtxClock<'a> {
     clock: &'a dyn Clock,
@@ -95,44 +72,12 @@ impl richer_engine::traits::Clock for CtxClock<'_> {
     }
 }
 
-fn ordered_map_to_js(m: &OrderedMap) -> JsVal {
-    JsVal::object_from(m.entries().to_vec())
-}
-
-fn extract_sell_gate(fsf: &JsVal) -> Option<(Value, Value)> {
+fn extract_sell_gate(fsf: &JsVal) -> Option<Value> {
     let gl = fsf.prop("gateLayer");
     if !gl.js_truthy() {
         return None;
     }
-    let pt = fsf.prop("pointType");
-    Some((jsval_to_json(&pt), jsval_to_json(&gl)))
-}
-
-struct FaPremiseAdapter<'a> {
-    fa: &'a mut dyn LoopFa,
-}
-impl PremiseState for FaPremiseAdapter<'_> {
-    fn get_entry_premise(&self, token: &str) -> Option<richer_fa::types::EntryPremise> {
-        self.fa.get_entry_premise(token)
-    }
-    fn set_entry_premise(&mut self, token: &str, arg: richer_fa::types::PremiseArg) -> bool {
-        self.fa.set_entry_premise(token, arg)
-    }
-    fn mark_entry_premise_checking(&mut self, token: &str) -> bool {
-        self.fa.mark_entry_premise_checking(token)
-    }
-    fn release_entry_premise_checking(&mut self, token: &str) {
-        self.fa.release_entry_premise_checking(token)
-    }
-    fn confirm_entry_premise(&mut self, token: &str, at_ms: Option<f64>) -> bool {
-        self.fa.confirm_entry_premise(token, at_ms)
-    }
-    fn mark_entry_premise_failed(&mut self, token: &str) -> bool {
-        self.fa.mark_entry_premise_failed(token)
-    }
-    fn revert_entry_anchors(&mut self, token: &str) -> bool {
-        self.fa.revert_entry_anchors(token)
-    }
+    Some(jsval_to_json(&gl))
 }
 
 struct RuntimeHardView<'a> {
@@ -178,15 +123,8 @@ pub struct RuntimeInit {
     pub per_card_bnb: Option<f64>,
     pub write_normal_signals: bool,
     pub signal_gate_real: bool,
-    pub unified_gate_layer: bool,
-    pub pack_cheat_check: bool,
-    pub pack_act_front: bool,
-    pub pack_buy_point: bool,
-    pub pack_factor_check: bool,
-    pub pack_point_type: bool,
     pub ws_cfg_raw: Value,
-    pub tpa_gate: Value,
-    pub tpa_load_active: bool,
+    pub enforced_gate_rules: Vec<EnforcedGateRule>,
     pub factor_sell_filter: Option<Value>,
     pub stop_loss: ParsedStopLoss,
     pub sell_hard_exits_enabled: bool,
@@ -195,33 +133,24 @@ pub struct RuntimeInit {
     pub stalled_sell_leg_scan_enabled: bool,
     pub stalled_scan_after_sec: f64,
     pub max_sell_debounce_ms: f64,
-    pub premise_enabled: bool,
-    pub premise_fail_exit_active: bool,
     pub cum_loss_lock_pct: Option<f64>,
     pub strategy_engine: StrategyEngine,
     pub buy_trigger_keys: Option<Vec<String>>,
     pub trigger_cheap_keys: Option<Vec<String>>,
     pub sg_excluded_ids: Option<Vec<String>>,
-    pub point_type_active_by_id: Option<OrderedMap>,
-    pub point_type_card_quota: Option<OrderedMap>,
-    pub sell_point_type_active_by_id: OrderedMap,
-    pub sell_point_type_policy_by_id: Option<OrderedMap>,
-    pub premise_by_type: Vec<(String, richer_strategy::strategy::NormalizedPremise)>,
-    pub premise_leg_ids: richer_strategy::strategy::PremiseLegIds,
 }
 
 impl RuntimeInit {
     pub fn from_backtest(base: &BacktestConfig, bundle: &BacktestStrategyBundle) -> Result<Self, String> {
-        let cards_enabled = base.per_card_bnb.is_some();
-        let _ = cards_enabled;
         let init_bal = base.initial_balance.js_to_number();
         let initial_balance = if init_bal.is_finite() { init_bal } else { 100.0 };
         let ws_cfg_raw = jsval_to_serde(&JsVal::from_json_value(&{
             let s = base.ws_cfg_raw.stringify();
             serde_json::from_str(&s).unwrap_or(Value::Object(Map::new()))
         }));
-        richer_engine::r#abstract::gate_orchestrator::parse_enforced_gates(&ws_cfg_raw)
-            .map_err(|e| format!("gateLayerEnforcedGates 配置非法: {e}"))?;
+        let enforced_gate_rules =
+            richer_engine::r#abstract::gate_orchestrator::parse_enforced_gates(&ws_cfg_raw)
+                .map_err(|e| format!("gateLayerEnforcedGates 配置非法: {e}"))?;
         Ok(Self {
             experiment_id: base.experiment_id.clone().unwrap_or_default(),
             initial_balance,
@@ -229,18 +158,8 @@ impl RuntimeInit {
             per_card_bnb: base.per_card_bnb,
             write_normal_signals: base.write_normal_signals,
             signal_gate_real: base.signal_gate_real,
-            unified_gate_layer: bundle.unified_gate_layer,
-            pack_cheat_check: bundle.pack_cheat_check,
-            pack_act_front: bundle.pack_act_front,
-            pack_buy_point: bundle.pack_buy_point,
-            pack_factor_check: bundle.pack_factor_check,
-            pack_point_type: bundle.pack_point_type,
             ws_cfg_raw,
-            tpa_gate: jsval_to_serde(&JsVal::from_json_value(&{
-                let s = base.tpa_gate.stringify();
-                serde_json::from_str(&s).unwrap_or(Value::Object(Map::new()))
-            })),
-            tpa_load_active: bundle.tpa_load_active,
+            enforced_gate_rules,
             factor_sell_filter: base.factor_sell_filter.as_ref().map(|v| {
                 serde_json::from_str(&v.stringify()).unwrap_or(Value::Null)
             }),
@@ -251,19 +170,11 @@ impl RuntimeInit {
             stalled_sell_leg_scan_enabled: bundle.stalled_sell_leg_scan_enabled,
             stalled_scan_after_sec: bundle.stalled_scan_after_sec,
             max_sell_debounce_ms: bundle.max_sell_debounce_ms,
-            premise_enabled: bundle.premise_enabled,
-            premise_fail_exit_active: bundle.premise_fail_exit_active,
             cum_loss_lock_pct: bundle.cum_loss_lock_pct,
             strategy_engine: build_engine_from_bundle(bundle)?,
             buy_trigger_keys: bundle.buy_trigger_keys.clone(),
             trigger_cheap_keys: bundle.trigger_cheap_keys.clone(),
             sg_excluded_ids: bundle.sg_excluded_ids.clone(),
-            point_type_active_by_id: bundle.point_type_active_by_id.clone(),
-            point_type_card_quota: bundle.point_type_card_quota.clone(),
-            sell_point_type_active_by_id: bundle.sell_point_type_active_by_id.clone(),
-            sell_point_type_policy_by_id: bundle.sell_point_type_policy_by_id.clone(),
-            premise_by_type: bundle.premise_by_type.clone(),
-            premise_leg_ids: bundle.premise_leg_ids.clone(),
         })
     }
 }
@@ -283,105 +194,6 @@ fn build_engine_from_bundle(
 }
 
 // ───────────────────────────── memory pull ticks ─────────────────────────────
-
-struct MemPullTicks {
-    index: Arc<Mutex<Vec<(String, Vec<JsonValue>)>>>,
-}
-
-impl PullTicks for MemPullTicks {
-    fn pull(&mut self, token: &str, anchor_ms: Option<f64>) -> Result<JsVal, String> {
-        // Direct `JsonValue slice -> JsVal` pull (no intermediate deep-cloned
-        // `Vec<JsonValue>`): equivalent to `mem_pull_ticks_from_index` +
-        // `js_json_to_jsval` row conversion, including in-place block_time
-        // patching on the shared index rows and the capped head/tail merge.
-        let mut g = self
-            .index
-            .lock()
-            .map_err(|_| "tick index poisoned".to_string())?;
-        let token_lower = token.to_lowercase();
-        let rows: &mut Vec<JsonValue> = match g.iter_mut().find(|(k, _)| *k == token_lower) {
-            Some((_, v)) => v,
-            None => {
-                return Ok(JsVal::object_pairs([
-                    ("rows", JsVal::array(Vec::new())),
-                    ("anchorTickCount", JsVal::Number(0.0)),
-                    ("capped", JsVal::Bool(false)),
-                    ("partial", JsVal::Bool(false)),
-                ]))
-            }
-        };
-        if rows.is_empty() {
-            return Ok(JsVal::object_pairs([
-                ("rows", JsVal::array(Vec::new())),
-                ("anchorTickCount", JsVal::Number(0.0)),
-                ("capped", JsVal::Bool(false)),
-                ("partial", JsVal::Bool(false)),
-            ]));
-        }
-        let mut cut = rows.len();
-        if let Some(anchor) = anchor_ms {
-            if anchor.is_finite() && anchor > 0.0 {
-                let mut lo = 0usize;
-                let mut hi = rows.len();
-                while lo < hi {
-                    let mid = lo + (hi - lo) / 2;
-                    let ts = crate::pure::tick_ts_for_anchor(&rows[mid]);
-                    if ts <= anchor {
-                        lo = mid + 1;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                cut = lo;
-            }
-        }
-        crate::pure::apply_block_time_patch(&mut rows[..cut])?;
-        if cut <= crate::pure::PULL_LIMIT {
-            let converted: Vec<JsVal> = rows[..cut].iter().map(js_json_to_jsval).collect();
-            return Ok(JsVal::object_pairs([
-                ("rows", JsVal::array(converted)),
-                ("anchorTickCount", JsVal::Number(cut as f64)),
-                ("capped", JsVal::Bool(false)),
-                ("partial", JsVal::Bool(false)),
-            ]));
-        }
-        let tail_start = cut - crate::pure::PULL_LIMIT;
-        let tail = &rows[tail_start..cut];
-        let head_end = rows.len().min(crate::pure::HEAD_LIMIT);
-        let mut seen: Vec<String> = Vec::with_capacity(tail.len());
-        for r in tail {
-            seen.push(format!(
-                "{}:{}",
-                crate::pure::template_field(r, "block_number"),
-                crate::pure::template_field(r, "log_index")
-            ));
-        }
-        let mut out: Vec<JsVal> = Vec::new();
-        for r in &rows[..head_end] {
-            let key = format!(
-                "{}:{}",
-                crate::pure::template_field(r, "block_number"),
-                crate::pure::template_field(r, "log_index")
-            );
-            if !seen.iter().any(|s| *s == key) {
-                out.push(js_json_to_jsval(r));
-            }
-        }
-        out.extend(tail.iter().map(js_json_to_jsval));
-        Ok(JsVal::object_pairs([
-            ("rows", JsVal::array(out)),
-            ("anchorTickCount", JsVal::Number(tail.len() as f64)),
-            ("capped", JsVal::Bool(true)),
-            ("partial", JsVal::Bool(false)),
-        ]))
-    }
-}
-
-impl richer_analysis::cheat_service::types::PullTicksSource for MemPullTicks {
-    fn pull_ticks(&mut self, token: &str, anchor_ms: Option<f64>) -> Result<JsVal, String> {
-        PullTicks::pull(self, token, anchor_ms)
-    }
-}
 
 pub fn js_json_to_jsval(v: &JsonValue) -> JsVal {
     match v {
@@ -567,19 +379,7 @@ pub struct BacktestRuntime {
     pub ids: Arc<dyn IdGenerator>,
     pub cards_enabled: bool,
     pub per_card_bnb: f64,
-    gate_services: Option<AnalysisGateServices>,
     fsf: SellGateWrapper,
-    premise_eval: PremiseEvaluator,
-    /// Test/experiment parameterization seam: alternate point-type registry
-    /// (default `None` = embedded production registry `point_types()`).
-    point_type_runtime: Option<PointTypeRuntime<'static>>,
-    fp_retry: FpRetryTracker,
-    fp_inflight: HashSet<String>,
-    sell_active_js: JsVal,
-    sell_policy_js: JsVal,
-    pull_index: Arc<Mutex<Vec<(String, Vec<JsonValue>)>>>,
-    pull_ready: bool,
-    tpa_wallet_ticks_injected: bool,
     trigger_counts: HashMap<String, HashMap<String, u64>>,
     trigger_last_at: HashMap<String, HashMap<String, f64>>,
     /// Precomputed `FactorKeySet` for `init.trigger_cheap_keys` (avoids rebuilding
@@ -596,8 +396,6 @@ pub struct BacktestRuntime {
     elig_cache: std::cell::RefCell<HashMap<String, EligTokenCache>>,
     pub buy_skipped_cheap: u64,
     pub buy_signal_rows: u64,
-    pub gate_calls: u64,
-    pub gate_skips: u64,
     /// 代币生命周期分类（实验 config.tokenLifecycle；None=关闭）。
     lifecycle_config: Option<TokenLifecycleConfig>,
     lifecycle_tracker: TokenLifecycleTracker,
@@ -634,12 +432,6 @@ impl BacktestRuntime {
             clock.clone(),
             ids.clone(),
         )?;
-        let sell_active_js = ordered_map_to_js(&init.sell_point_type_active_by_id);
-        let sell_policy_js = init
-            .sell_point_type_policy_by_id
-            .as_ref()
-            .map(ordered_map_to_js)
-            .unwrap_or(JsVal::Null);
         let cheap_key_set = init
             .trigger_cheap_keys
             .as_ref()
@@ -650,20 +442,11 @@ impl BacktestRuntime {
             .as_ref()
             .map(JsVal::from_json_value);
         let fsf_logs = fsf
-            .init(raw_cfg_js.as_ref(), &init.experiment_id, &sell_policy_js)
+            .init(raw_cfg_js.as_ref(), &init.experiment_id)
             .map_err(|e| format!("因子卖出过滤配置非法: {}", e.message))?;
         let mut init = init;
         init.factor_sell_filter = None;
         let _ = fsf_logs;
-        let pull_index = Arc::new(Mutex::new(Vec::new()));
-        let gate_services = if init.signal_gate_real
-            && init.unified_gate_layer
-            && (init.pack_cheat_check || init.pack_act_front || init.pack_buy_point)
-        {
-            Some(build_gate_services(&init, pull_index.clone())?)
-        } else {
-            None
-        };
         let strategy_ids: Vec<String> = init
             .strategy_engine
             .strategies()
@@ -677,17 +460,7 @@ impl BacktestRuntime {
             ids,
             cards_enabled,
             per_card_bnb,
-            gate_services,
             fsf,
-            premise_eval: PremiseEvaluator::new(),
-            point_type_runtime: None,
-            fp_retry: FpRetryTracker::default(),
-            fp_inflight: HashSet::new(),
-            sell_active_js,
-            sell_policy_js,
-            pull_index,
-            pull_ready: false,
-            tpa_wallet_ticks_injected: false,
             trigger_counts: HashMap::new(),
             trigger_last_at: HashMap::new(),
             cheap_key_set,
@@ -697,8 +470,6 @@ impl BacktestRuntime {
             elig_cache: std::cell::RefCell::new(HashMap::new()),
             buy_skipped_cheap: 0,
             buy_signal_rows: 0,
-            gate_calls: 0,
-            gate_skips: 0,
             lifecycle_config: None,
             lifecycle_tracker: TokenLifecycleTracker::default(),
             lifecycle_segments: LifecycleSegmentBuilder::default(),
@@ -722,13 +493,6 @@ impl BacktestRuntime {
             })
             .collect();
         let cfg = compile_token_lifecycle_config(raw, Some(&known_keys))?;
-        if let Some(c) = cfg.as_ref() {
-            for t in richer_strategy::strategy::point_types() {
-                if let Some(expr) = &t.condition_v2 {
-                    validate_token_type_refs_against(c, &t.id, expr)?;
-                }
-            }
-        }
         self.lifecycle_config = cfg;
         self.lifecycle_tracker = TokenLifecycleTracker::default();
         self.lifecycle_segments = LifecycleSegmentBuilder::default();
@@ -826,58 +590,6 @@ impl BacktestRuntime {
 
 
 
-    pub fn has_gate_services(&self) -> bool {
-        self.gate_services.is_some()
-    }
-
-    /// Public FP-retry registration seam (same core as gate-FP-reject path;
-    /// `signal_id` is the existing signal row id).
-    pub fn fp_retry_register(
-        &mut self,
-        token_address: &str,
-        leg_id: &str,
-        signal_id: &str,
-        budget: f64,
-        now_ms: f64,
-        strategy_name: &str,
-    ) -> bool {
-        let budget_json = serde_json::Number::from_f64(budget)
-            .map(Value::Number)
-            .unwrap_or(Value::Null);
-        self.fp_retry
-            .register(
-                token_address,
-                FpRegisterInput {
-                    leg_id: Some(Value::String(leg_id.to_string())),
-                    signal_id: Some(Value::String(signal_id.to_string())),
-                    budget: budget_json,
-                    now_ms: richer_core::js::JsNum::Number(now_ms),
-                    strategy_name: Some(Value::String(strategy_name.to_string())),
-                },
-            )
-            .is_some()
-    }
-
-    pub fn has_tpa_service(&self) -> bool {
-        self.gate_services
-            .as_ref()
-            .map(|s| s.tpa.is_some())
-            .unwrap_or(false)
-    }
-
-    /// Inject an alternate point-type registry (test/experiment parameterization
-    /// seam; production default = embedded `point_types()`). Call after the
-    /// strategy bundle has been resolved with the same registry so
-    /// `point_type_active_by_id` matches.
-    pub fn set_point_type_registry(&mut self, entries: Vec<PointTypeEntry>) {
-        let registry_conditions: Vec<(String, String)> = entries
-            .iter()
-            .filter_map(|t| t.condition.clone().map(|c| (t.id.clone(), c)))
-            .collect();
-        self.premise_eval = PremiseEvaluator::with_registry(&registry_conditions);
-        self.point_type_runtime = Some(PointTypeRuntime::from_owned(entries));
-    }
-
     /// 全局可交易类别进入时长门槛（`tokenLifecycle.minTradableAgeSec`）：
     /// 当前类型属于买腿引用集合且连续进入时长不足 → 阻止买入（不写信号、不耗触发）。
     fn lifecycle_tradable_age_too_young(
@@ -944,32 +656,6 @@ impl BacktestRuntime {
         pending.extend(completed);
     }
 
-    fn classify_point_type_current(
-        &mut self,
-        factors: &richer_strategy::FactorResults,
-        token: &str,
-    ) -> Option<richer_strategy::strategy::PointTypeInfo> {
-        self.ensure_lifecycle_for_eval(factors, token);
-        let tt = self
-            .lifecycle_tracker
-            .get(token)
-            .map(|s| s.token_type.as_str());
-        match &self.point_type_runtime {
-            Some(rt) => classify_point_type_with_token_type(
-                factors,
-                self.init.point_type_active_by_id.as_ref(),
-                rt,
-                tt,
-            ),
-            None => classify_point_type_with_token_type(
-                factors,
-                self.init.point_type_active_by_id.as_ref(),
-                richer_strategy::strategy::point_type::point_type_runtime(),
-                tt,
-            ),
-        }
-    }
-
     /// 复现 `do_evaluate_buy_path` 第 1 步：token 的 strategy_executions 为空时初始化
     /// （与完整评估路径逐字同序，供被预筛跳过的 fire 保持状态一致）。
     fn ensure_strategy_executions(&self, state: &mut ReplayState, token_address: &str) {
@@ -997,93 +683,6 @@ impl BacktestRuntime {
         self.lifecycle_tracker
             .get(token)
             .map(|s| s.token_type.clone())
-    }
-
-    /// Preload token_profiles rows (already fetched for `tokens`) into the
-    /// runtime's TPA service cache (JS `preloadTokenProfiles` per-chunk effect).
-    pub fn preload_tpa_token_profile_rows(
-        &mut self,
-        tokens: &[String],
-        rows: Vec<richer_strategy::strategy::value::JsVal>,
-    ) -> usize {
-        let Some(svc) = self.gate_services.as_mut() else {
-            return 0;
-        };
-        let Some(tpa) = svc.tpa.as_mut() else {
-            return 0;
-        };
-        let mut resolved: HashMap<String, richer_strategy::strategy::value::JsVal> =
-            HashMap::new();
-        for r in rows {
-            if !r.js_truthy() {
-                continue;
-            }
-            let addr = r.prop("token_address");
-            let key = match addr {
-                richer_strategy::strategy::value::JsVal::String(s) => s,
-                other => other.js_to_string(),
-            };
-            resolved.entry(key).or_insert(r);
-        }
-        for a in tokens {
-            if tpa.token_profile_cache.contains_key(a.as_str()) {
-                continue;
-            }
-            let row = resolved
-                .get(a)
-                .filter(|v| v.js_truthy())
-                .cloned()
-                .unwrap_or(richer_strategy::strategy::value::JsVal::Null);
-            let norm = TpaGateService::normalize_token_profile(&row);
-            tpa.token_profile_cache.insert(a.clone(), norm);
-        }
-        tpa.token_profile_cache.len()
-    }
-
-    /// Inject the full replay tick list into the runtime's TPA wallet index.
-    /// Returns trader count reported by the service.
-    pub fn set_tpa_wallet_ticks_index(&mut self, ticks: &[ReplayTick]) -> usize {
-        let mut tick_vals: Vec<richer_strategy::strategy::value::JsVal> =
-            Vec::with_capacity(ticks.len());
-        for t in ticks {
-            tick_vals.push(replay_tick_to_jsval(t, true));
-        }
-        if let Some(svc) = self.gate_services.as_mut() {
-            if let Some(tpa) = svc.tpa.as_mut() {
-                let n = tpa.set_wallet_ticks_index(
-                    &richer_strategy::strategy::value::JsVal::array(tick_vals),
-                );
-                self.tpa_wallet_ticks_injected = true;
-                return n;
-            }
-        }
-        0
-    }
-
-    fn ensure_pull_index(&mut self, ctx: &ReplayCtx) {
-        if self.pull_ready {
-            return;
-        }
-        let idx = build_pull_index(ctx.ticks);
-        if let Ok(mut g) = self.pull_index.lock() {
-            *g = idx;
-        }
-        // TPA wallet/token tick index. The load pipeline already injects it
-        // when TPA is active (`RuntimeTpaPort::set_wallet_ticks_index`), and no
-        // gate reads TPA when no point type activates tpaCheck — skip the full
-        // 330k-tick JsVal conversion + index rebuild in the inactive case.
-        if self.init.tpa_load_active && !self.tpa_wallet_ticks_injected {
-            let mut tick_vals: Vec<JsVal> = Vec::with_capacity(ctx.ticks.len());
-            for t in ctx.ticks {
-                tick_vals.push(replay_tick_to_jsval(t, true));
-            }
-            if let Some(svc) = self.gate_services.as_mut() {
-                if let Some(tpa) = svc.tpa.as_mut() {
-                    tpa.set_wallet_ticks_index(&JsVal::array(tick_vals));
-                }
-            }
-        }
-        self.pull_ready = true;
     }
 
     fn eligibility_token_jsval(&self, token_address: &str, token: &PoolToken) -> JsVal {
@@ -1203,27 +802,6 @@ impl BacktestRuntime {
             .entry(token.to_string())
             .or_default()
             .insert(leg_id.to_string(), now_ms);
-    }
-
-    fn point_type_card_quota(&self, pt_type: Option<&str>) -> PointTypeCardQuota {
-        let Some(t) = pt_type else {
-            return PointTypeCardQuota::default();
-        };
-        let ratio = self
-            .init
-            .point_type_card_quota
-            .as_ref()
-            .and_then(|m| m.get(t))
-            .map(|v| v.js_to_number())
-            .filter(|n| n.is_finite() && *n > 0.0 && *n <= 1.0);
-        match ratio {
-            Some(r) => PointTypeCardQuota {
-                quota_type: Some(t.to_string()),
-                ratio: r,
-                configured: true,
-            },
-            None => PointTypeCardQuota::default(),
-        }
     }
 
     fn sync_state_from_exec(&self, state: &mut ReplayState) {
@@ -1372,41 +950,11 @@ impl BacktestRuntime {
             &format!("触发买入策略(回放): {} | price={:.4e}", strat_name, price),
         );
 
-        // 5. premise leg yields (confirm leg already fired → early buy leg yields)
-        if self.init.premise_enabled {
-            let leg_id = strategy.id.js_to_string();
-            let token_key = token_address.to_string();
-            let confirm = premise_leg_yields(
-                &leg_id,
-                &self.init.premise_leg_ids,
-                &|leg| self.trigger_count(&token_key, leg),
-            );
-            if let Some(cid) = confirm {
-                ctx.logger.log(
-                    LogLevel::Info,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    &format!("前提腿让位（确认腿已发过信号 {}）| {}", cid, leg_id),
-                );
-                return Ok(());
-            }
-        }
-
         // 8. T110 throttle
         let trade_count = factor_field_number(factors_ref, "tradeCount");
         let admission = ctx.buy_signal_throttle.admit(token_address, now_ts, trade_count);
         if !admission.ok {
             return Ok(());
-        }
-        if self.init.premise_enabled {
-            premise_throttle_unanchor(
-                true,
-                &self.init.premise_leg_ids,
-                &strategy.id.js_to_string(),
-                token_address,
-                now_ts,
-                ctx.buy_signal_throttle,
-            );
         }
 
         // 9. price
@@ -1417,19 +965,6 @@ impl BacktestRuntime {
         // 10. mark buy fire
         let fire_price_bnb = factor_field_number(factors_ref, "currentPriceBnb").unwrap_or(0.0);
         ctx.fa.mark_buy_fire(token_address, fire_price_bnb);
-
-        // 11. pointType pre-classification
-        let sg_leg_real = strategy.signal_gate.is_some() && self.init.signal_gate_real;
-        let pt_info = if sg_leg_real && self.init.pack_point_type {
-            self.classify_point_type_current(&factor_results_current, token_address)
-        } else {
-            None
-        };
-        let skip_normal_signal_write = pt_info
-            .as_ref()
-            .map(|p| p.type_id == "normal")
-            .unwrap_or(false)
-            && !self.init.write_normal_signals;
 
         // 12. signal construction / insert
         // 合成因子（tokenType + RSI 系列）进入信号因子快照/trendFactors，信号卡才能展示实际分类与 RSI 值
@@ -1466,9 +1001,7 @@ impl BacktestRuntime {
                     "legId": strategy.id.js_to_string(),
                     "triggerNo": trigger_no,
                     "maxTriggers": sg.max_triggers,
-                    "cheatRecheck": sg.cheat_recheck,
-                    "recheckCondition": sg.recheck_condition,
-                    "bpPassLevels": sg.bp_pass_levels,
+                    "triggerCooldownSec": sg.trigger_cooldown_sec,
                 });
                 metadata.insert("signalGate".into(), sg_val.clone());
                 signal_gate_obj = Some(sg_val);
@@ -1480,10 +1013,8 @@ impl BacktestRuntime {
             metadata.insert("tokenLifecycle".into(), lc.clone());
         }
 
-        let mut signal_id: Option<String> = None;
-        if skip_normal_signal_write {
-            state.metrics.total_signals += 1;
-        } else {
+        let signal_id: Option<String>;
+        {
             let signal_type = "BUY";
             let row = build_signal_row(
                 &*self.ids,
@@ -1511,222 +1042,70 @@ impl BacktestRuntime {
             self.buy_signal_rows += 1;
         }
 
-        // 13. gate section
-        let mut t189_sbw_burst = false;
-        if let Some(_sg) = &strategy.signal_gate {
-            if self.init.signal_gate_real {
-                // pointType stamp
-                if pt_info.is_some() || lifecycle_meta.is_some() {
-                    if let Some(sid) = &signal_id {
-                        let mut upd = Map::new();
-                        if let Some(pt) = &pt_info {
-                            upd.insert("pointType".into(), jsval_to_serde(&pt.to_js_val()));
-                        }
-                        if let Some(lc) = &lifecycle_meta {
-                            upd.insert("tokenLifecycle".into(), lc.clone());
-                        }
+        // 13. 强制因子门（配置驱动 gateLayerEnforcedGates；所有买信号统一过门）
+        let t189_sbw_burst = false;
+        if strategy.signal_gate.is_some() && self.init.signal_gate_real {
+            self.record_trigger(token_address, &strategy.id.js_to_string(), now_ts);
+        }
+        let rules = self.init.enforced_gate_rules.clone();
+        if !rules.is_empty() {
+            match evaluate_enforced_gates(&rules, &factors_val, signal_id.as_deref()) {
+                Ok(out) => {
+                    if let (Some(sid), Some(meta)) = (&signal_id, out.meta_update.as_ref()) {
                         ctx.sink.add_signal_update(
                             Value::String(sid.clone()),
-                            json!({"metadata": Value::Object(upd)}),
+                            json!({"metadata": jsval_to_serde(meta)}),
                         );
                     }
-                }
-                if pt_info.as_ref().map(|p| p.type_id == "normal").unwrap_or(false) {
-                    self.record_trigger(token_address, &strategy.id.js_to_string(), now_ts);
-                    if let Some(sid) = &signal_id {
+                    if let (Some(sid), Some(su)) = (&signal_id, out.status_update.as_ref()) {
+                        let su_json = jsval_to_serde(su);
                         ctx.sink.add_signal_update(
                             Value::String(sid.clone()),
-                            json!({"metadata": {
-                                "execution_status": "blocked",
-                                "execution_reason": "未归入任何点位类型（丢弃不交易）"
-                            }}),
+                            build_signal_status_update("failed", Some(&su_json)),
                         );
+                    }
+                    if !out.pass {
+                        let code = out.hit_code.clone().unwrap_or_default();
+                        ctx.logger.log(
+                            LogLevel::Info,
+                            Some(&self.init.experiment_id),
+                            "EnforcedGates",
+                            &format!(
+                                "🧮 强制因子门 | {} 拒 {}",
+                                token.symbol.clone().unwrap_or_default(),
+                                code
+                            ),
+                        );
+                        return Ok(());
                     }
                     ctx.logger.log(
                         LogLevel::Info,
                         Some(&self.init.experiment_id),
-                        "SignalGate",
-                        &format!("🚫 点位类型未捕捉，丢弃不交易 | {}", token.symbol.clone().unwrap_or_default()),
+                        "EnforcedGates",
+                        &format!(
+                            "🧮 强制因子门 | {} 放行",
+                            token.symbol.clone().unwrap_or_default()
+                        ),
                     );
-                    return Ok(());
                 }
-                self.record_trigger(token_address, &strategy.id.js_to_string(), now_ts);
-                if self.gate_services.is_some() {
-                    self.ensure_pull_index(ctx);
-                }
-                let strategy_js = JsVal::from_json_value(&Value::Object({
-                    let mut m = Map::new();
-                    m.insert(
-                        "id".into(),
-                        jsval_to_serde(&strategy.id),
+                Err(e) => {
+                    ctx.logger.log(
+                        LogLevel::Warn,
+                        Some(&self.init.experiment_id),
+                        "EnforcedGates",
+                        &format!("因子门异常: {}", e),
                     );
-                    m.insert("name".into(), Value::String(strat_name.clone()));
-                    m.insert("action".into(), Value::String("buy".into()));
-                    if let Some(sg_o) = &signal_gate_obj {
-                        m.insert("signalGate".into(), sg_o.clone());
-                    }
-                    m
-                }));
-                let token_js = gate_token_jsval(token, ctx.token_meta, token_address);
-                let fa_state = ctx
-                    .fa
-                    .fa_state_jsval(token_address)
-                    .unwrap_or(JsVal::Null);
-                let gate_observe_only = matches!(
-                    self.init.ws_cfg_raw.get("gateLayerObserveOnly"),
-                    Some(Value::Bool(true))
-                );
-                let policy = if gate_observe_only {
-                    richer_engine::r#abstract::gate_orchestrator::observe_only_policy()
-                } else {
-                    pt_info
-                        .as_ref()
-                        .map(|p| p.policy.clone())
-                        .unwrap_or(JsVal::Null)
-                };
-                let gl_ctx = GateLayerContext {
-                    anchor_ms: Some(now_ts),
-                    fire_price_bnb: Some(fire_price_bnb),
-                    strategy_name: Some(strat_name.clone()),
-                    signal_created_at: Some(now_ts),
-                    point_type_policy: policy,
-                    fire_factors: factors_val.clone(),
-                    point_type_info: pt_info
-                        .as_ref()
-                        .map(|p| p.to_js_val())
-                        .unwrap_or(JsVal::Null),
-                };
-                let outcome_res = match self.gate_services.as_mut() {
-                    Some(svc) => {
-                        self.gate_calls += 1;
-                        evaluate_gate_layer_pure(
-                            svc,
-                            token_address,
-                            &token_js,
-                            &fa_state,
-                            signal_id.as_deref(),
-                            &strategy_js,
-                            &gl_ctx,
-                            &self.init.experiment_id,
-                            self.init.pack_act_front,
-                            false,
-                        )
-                    }
-                    None => Err("门层服务未构造".to_string()),
-                };
-                let outcome_res = match outcome_res {
-                    Ok(o) => richer_engine::r#abstract::gate_orchestrator::parse_enforced_gates(
-                        &self.init.ws_cfg_raw,
-                    )
-                    .and_then(|rules| {
-                        richer_engine::r#abstract::gate_orchestrator::apply_enforced_gate_rules(
-                            o,
-                            &rules,
-                            &gl_ctx.fire_factors,
-                        )
-                    }),
-                    Err(e) => Err(e),
-                };
-                let (mut outcome, enforced_hit) = match outcome_res {
-                    Ok((o, hit)) => (o, hit),
-                    Err(e) => {
-                        ctx.logger.log(
-                            LogLevel::Warn,
-                            Some(&self.init.experiment_id),
-                            "GateLayer",
-                            &format!("因子门异常: {}", e),
+                    if let Some(sid) = &signal_id {
+                        ctx.sink.add_signal_update(
+                            Value::String(sid.clone()),
+                            build_signal_status_update(
+                                "failed",
+                                Some(&json!({
+                                    "message": format!("因子门异常: {}", e),
+                                    "reason": format!("因子门异常: {}", e),
+                                })),
+                            ),
                         );
-                        // fail-open on evaluation exception (spec gate layer catch)
-                        if let Some(sid) = &signal_id {
-                            ctx.sink.add_signal_update(
-                                Value::String(sid.clone()),
-                                build_signal_status_update(
-                                    "failed",
-                                    Some(&json!({"reason": format!("因子门异常: {}", e)})),
-                                ),
-                            );
-                        }
-                        return Ok(());
-                    }
-                };
-                if !enforced_hit && gate_observe_only {
-                    outcome = mark_gate_observe_only(outcome);
-                }
-                // effects: metadata → status failed → FA projection
-                if let (Some(sid), Some(meta)) = (&signal_id, outcome.meta_update.as_ref()) {
-                    ctx.sink.add_signal_update(
-                        Value::String(sid.clone()),
-                        json!({"metadata": jsval_to_serde(meta)}),
-                    );
-                }
-                if let (Some(sid), Some(su)) = (&signal_id, outcome.status_update.as_ref()) {
-                    let su_json = jsval_to_serde(su);
-                    ctx.sink.add_signal_update(
-                        Value::String(sid.clone()),
-                        build_signal_status_update("failed", Some(&su_json)),
-                    );
-                }
-                if let Some(proj) = outcome.fa_projection.as_ref() {
-                    if !ctx
-                        .fa
-                        .set_factor_pre_buy_factors(token_address, &jsval_to_serde(proj))
-                    {
-                        ctx.logger.log(
-                            LogLevel::Warn,
-                            Some(&self.init.experiment_id),
-                            "GateLayer",
-                            &format!("FA setFactorPreBuyFactors 失败 | {}", token.symbol.clone().unwrap_or_default()),
-                        );
-                    }
-                }
-                t189_sbw_burst = outcome.t189_sbw_burst;
-                if !outcome.pass {
-                    let primary_gate_fp = matches!(
-                        outcome.primary.prop("gate"),
-                        JsVal::String(ref s) if s == "fp"
-                    );
-                    if primary_gate_fp {
-                        if let (Some(sg), Some(sid)) = (&strategy.signal_gate, &signal_id) {
-                            if sg.fp_retry > 0.0 {
-                                let leg_id = strategy.id.js_to_string();
-                                let budget_json = serde_json::Number::from_f64(sg.fp_retry)
-                                    .map(Value::Number)
-                                    .unwrap_or(Value::Null);
-                                ctx.logger.log(
-                                    LogLevel::Info,
-                                    Some(&self.init.experiment_id),
-                                    "FpRetry",
-                                    &format!(
-                                        "FP 拒后挂起重试 | budget={} signalId={}",
-                                        sg.fp_retry, sid
-                                    ),
-                                );
-                                if self
-                                    .fp_retry
-                                    .register(
-                                        token_address,
-                                        FpRegisterInput {
-                                            leg_id: Some(Value::String(leg_id.clone())),
-                                            signal_id: Some(Value::String(sid.clone())),
-                                            budget: budget_json.clone(),
-                                            now_ms: richer_core::js::JsNum::Number(now_ts),
-                                            strategy_name: Some(Value::String(strat_name.clone())),
-                                        },
-                                    )
-                                    .is_some()
-                                {
-                                    ctx.sink.add_signal_update(
-                                        Value::String(sid.clone()),
-                                        json!({"metadata": {"fpRetry": {
-                                            "budget": budget_json,
-                                            "firePriceBnb": fire_price_bnb,
-                                            "signalCreatedAt": now_ts,
-                                            "attempts": []
-                                        }}}),
-                                    );
-                                }
-                            }
-                        }
                     }
                     return Ok(());
                 }
@@ -1771,9 +1150,6 @@ impl BacktestRuntime {
         trade_meta.insert("loopCount".into(), json!(ctx.loop_count));
         trade_meta.insert("timestamp".into(), Value::String(timestamp_str));
         trade_meta.insert("factors".into(), json!({"trendFactors": trend_factors}));
-        let quota = self.point_type_card_quota(
-            pt_info.as_ref().map(|p| p.type_id.as_str()),
-        );
         let signal_cards = strategy.to_fixture_json().get("cards").cloned();
         let result = self.exec.execute_buy(
             token_address,
@@ -1781,7 +1157,6 @@ impl BacktestRuntime {
             latest_price,
             signal_id.as_deref(),
             signal_cards.as_ref(),
-            &quota,
             Value::Object(trade_meta),
             Some(now_ts),
             ctx.sink,
@@ -1845,25 +1220,9 @@ impl BacktestRuntime {
                 .unwrap_or(0.0);
             ctx.fa
                 .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
-            let pt_type = pt_info.as_ref().map(|p| p.type_id.clone());
-            ctx.fa
-                .mark_bought_by_point_type(token_address, pt_type.as_deref());
+            ctx.fa.mark_bought_by_point_type(token_address, None);
             ctx.fa.mark_entry_activity(token_address, now_ts);
-            ctx.fa.mark_entry_weak_zhuang(
-                token_address,
-                pt_type.as_deref() == Some("suspected_weak_zhuang"),
-            );
-            {
-                let mut adapter = FaPremiseAdapter { fa: ctx.fa };
-                premise_arm_at_fill(
-                    self.init.premise_enabled,
-                    &self.init.premise_by_type,
-                    pt_type.as_deref(),
-                    now_ts,
-                    &mut adapter,
-                    token_address,
-                );
-            }
+            ctx.fa.mark_entry_weak_zhuang(token_address, false);
             if strategy.buy_phase.as_str() == Some("repeat") {
                 ctx.fa.mark_rebought(token_address);
             }
@@ -1999,8 +1358,6 @@ impl BacktestRuntime {
             }
         };
         let outcome = self.fsf.evaluate(
-            Some(&self.sell_active_js),
-            Some(&self.sell_policy_js),
             &token_js,
             strategy_js,
             factors_js,
@@ -2155,13 +1512,7 @@ impl BacktestRuntime {
             };
             return TradeOutcome::fail(format!("因子卖出过滤拦截（{}）", rule));
         }
-        let type_key = sell_debounce_type_key(
-            Some(&factors_js),
-            Some(&fsf),
-            Some(&leg_js),
-            Some(&self.sell_active_js),
-        );
-        let sd = match resolve_sell_leg_debounce(Some(&leg_value), type_key.as_deref()) {
+        let sd = match resolve_sell_leg_debounce(Some(&leg_value), None) {
             Ok(sd) => sd,
             Err(e) => {
                 let msg = format!("卖出腿去抖配置非法: {}", e);
@@ -2185,7 +1536,7 @@ impl BacktestRuntime {
                 factors,
                 now_ts,
                 tick,
-                gate_layers.as_ref().map(|(p, g)| (p, g)),
+                gate_layers.as_ref(),
                 Some(trace),
                 ctx,
                 state,
@@ -2199,7 +1550,7 @@ impl BacktestRuntime {
             Some(params.debounce_ms),
             Some(params.min_ticks),
             Some(params.max_wait_ms),
-            sd.type_key.as_deref(),
+            None,
         );
         let tick_val = tick.map(|t| t.to_json());
         if let Ok(events) = ctx
@@ -2279,726 +1630,11 @@ impl BacktestRuntime {
             &factors,
             now_ts,
             None,
-            gate_layers.as_ref().map(|(p, g)| (p, g)),
+            gate_layers.as_ref(),
             trace,
             ctx,
             state,
         )
-    }
-
-    // ── T5 FP retry/resume helpers ──
-
-    fn update_signal_fp_meta(&self, sid: &str, fp: Value, ctx: &mut ReplayCtx) {
-        ctx.sink.add_signal_update(
-            Value::String(sid.to_string()),
-            json!({"metadata": {"fpRetry": fp}}),
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn resume_after_gate_pass(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        strategy: &Strategy,
-        strategy_js: &JsVal,
-        signal_id: &str,
-        factors: &FactorMap,
-        pt_info: Option<&richer_strategy::strategy::PointTypeInfo>,
-        t189_sbw_burst: bool,
-        entry_activity_at: f64,
-        now_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) {
-        let factors_val = factor_map_to_jsval(factors);
-        let trend_factors = build_factor_values_for_time_series(&factors_val);
-        let prebuy_proj = default_pre_buy_check_projection();
-        let prebuy_meta = default_pre_buy_check_metadata();
-        let prebuy_factors_js = build_pre_buy_check_factor_values(Some(
-            &js_json::parse_json(&prebuy_proj.to_json().stringify()).unwrap_or(JsonValue::Null),
-        ));
-        let prebuy_factors_val =
-            serde_json::from_str(&prebuy_factors_js.stringify()).unwrap_or(Value::Object(Map::new()));
-        ctx.sink.add_signal_update(
-            Value::String(signal_id.to_string()),
-            json!({"metadata": {
-                "tokenCreateTime": token.created_at,
-                "trendFactors": trend_factors,
-                "narrativeCall": Value::Null,
-                "narrativeLeaderCheck": Value::Null,
-                "gmgnCheck": Value::Null,
-                "preBuyCheckFactors": prebuy_factors_val,
-                "preBuyCheckResult": json!({"canBuy": prebuy_meta.can_buy, "reason": prebuy_meta.reason}),
-            }}),
-        );
-        let latest_price = factor_field_number(factors, "currentPrice").unwrap_or(0.0);
-        let timestamp_str = crate::time_iso::to_iso_string(now_ts).unwrap_or_default();
-        let mut trade_meta = Map::new();
-        trade_meta.insert("signalId".into(), Value::String(signal_id.to_string()));
-        trade_meta.insert("loopCount".into(), json!(ctx.loop_count));
-        trade_meta.insert("timestamp".into(), Value::String(timestamp_str));
-        trade_meta.insert("factors".into(), json!({"trendFactors": trend_factors}));
-        let quota = self.point_type_card_quota(pt_info.map(|p| p.type_id.as_str()));
-        let signal_cards = strategy.to_fixture_json().get("cards").cloned();
-        let result = self.exec.execute_buy(
-            token_address,
-            token.symbol.as_deref().unwrap_or_default(),
-            latest_price,
-            Some(signal_id),
-            signal_cards.as_ref(),
-            &quota,
-            Value::Object(trade_meta),
-            Some(now_ts),
-            ctx.sink,
-        );
-        if result.executed_attempt {
-            state.metrics.total_trades += 1;
-            if result.success {
-                state.metrics.successful_trades += 1;
-            } else {
-                state.metrics.failed_trades += 1;
-                if let Some(pm) = &result.pm_error {
-                    ctx.logger.log(
-                        LogLevel::Error,
-                        Some(&self.init.experiment_id),
-                        "BacktestEngine",
-                        &format!(
-                            "PM 交易异常(回放) | {} buy {}",
-                            token.symbol.clone().unwrap_or_default(),
-                            pm
-                        ),
-                    );
-                }
-                ctx.logger.log(
-                    LogLevel::Error,
-                    Some(&self.init.experiment_id),
-                    "BacktestEngine",
-                    &format!(
-                        "买入失败(回放) | {} reason={}",
-                        token.symbol.clone().unwrap_or_default(),
-                        result.reason.clone().unwrap_or_default()
-                    ),
-                );
-            }
-        }
-        if result.success {
-            state.mark_token_bought(token_address, Some("bsc"), Some(latest_price), Some(now_ts));
-            sync_token_cards(state, token_address, self.exec.cards.get(token_address), self.cards_enabled);
-            self.sync_state_from_exec(state);
-            ctx.sink.add_token_status_update_direct(token_address, "bought");
-            let buy_price_bnb = ctx
-                .fa
-                .get_state(token_address)
-                .map(|s| s.current_price_bnb)
-                .unwrap_or(0.0);
-            ctx.fa
-                .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
-            let pt_type = pt_info.map(|p| p.type_id.clone());
-            ctx.fa
-                .mark_bought_by_point_type(token_address, pt_type.as_deref());
-            let clk = CtxClock { clock: &*ctx.clock, site: ClockSite::TokenPoolScanNow };
-            state.token_pool.record_strategy_execution(
-                token_address,
-                Some("bsc"),
-                &strategy.id.js_to_string(),
-                Some(now_ts),
-                &clk,
-            );
-            ctx.fa.mark_entry_activity(token_address, entry_activity_at);
-            ctx.fa.mark_entry_weak_zhuang(
-                token_address,
-                pt_type.as_deref() == Some("suspected_weak_zhuang"),
-            );
-            if strategy.buy_phase.as_str() == Some("repeat") {
-                ctx.fa.mark_rebought(token_address);
-            }
-            if self.init.burst_cooldown {
-                if t189_sbw_burst {
-                    ctx.fa.arm_burst_cooldown(token_address, now_ts, &[]);
-                } else {
-                    ctx.logger.log(
-                        LogLevel::Info,
-                        Some(&self.init.experiment_id),
-                        "BurstCooldown",
-                        &format!(
-                            "⏭️ sbw 未确认 burst → 不 arm 承接冷盘 | {}",
-                            token.symbol.clone().unwrap_or_default()
-                        ),
-                    );
-                }
-                ctx.sink.add_signal_update(
-                    Value::String(signal_id.to_string()),
-                    json!({"metadata": {"burstCooldownArm": {"armed": t189_sbw_burst}}}),
-                );
-            }
-            {
-                let mut adapter = FaPremiseAdapter { fa: ctx.fa };
-                premise_arm_at_fill(
-                    self.init.premise_enabled,
-                    &self.init.premise_by_type,
-                    pt_type.as_deref(),
-                    now_ts,
-                    &mut adapter,
-                    token_address,
-                );
-            }
-            ctx.sink.add_signal_update(
-                Value::String(signal_id.to_string()),
-                build_signal_status_update("executed", None),
-            );
-            state.metrics.executed_signals += 1;
-            ctx.logger.log(
-                LogLevel::Info,
-                Some(&self.init.experiment_id),
-                "BacktestEngine",
-                &format!(
-                    "✅ 买入成功(回放) | {} price={} amount={}",
-                    token.symbol.clone().unwrap_or_default(),
-                    latest_price,
-                    result.amount_in_bnb.unwrap_or(0.0)
-                ),
-            );
-            let graduated_now = ctx
-                .fa
-                .get_state(token_address)
-                .map(|s| s.graduated)
-                .unwrap_or(false)
-                || state.graduated_tokens.contains(token_address);
-            if graduated_now && !state.graduation_sold_tokens.contains(token_address) {
-                if let Some(gfactors) = ctx.fa.build_factor_map(token_address, now_ts) {
-                    let gstrategy = json!({
-                        "id": "graduationSell", "name": "毕业事件全清", "action": "sell",
-                        "sellPercentage": 1, "cards": "all", "bypassDebounce": true,
-                        "priority": 0, "lockTokenAfterSell": false,
-                        "maxExecutions": null, "cumulativeLossLockPct": null,
-                    });
-                    let token_now = state
-                        .get_pool_token(token_address, Some("bsc"))
-                        .cloned()
-                        .unwrap_or_else(|| token.clone());
-                    let gres = self.emit_sell_signal_inner(
-                        &token_now, &gstrategy, None, &gfactors, now_ts, None, None, None, ctx, state,
-                    );
-                    if gres.success {
-                        state.graduation_sold_tokens.insert(token_address.to_string());
-                    }
-                }
-            }
-        } else {
-            let tr = result.to_signal_trade_result();
-            ctx.sink.add_signal_update(
-                Value::String(signal_id.to_string()),
-                json!({"executed": false, "metadata": {
-                    "execution_status": "failed", "tradeResult": tr
-                }}),
-            );
-        }
-        let _ = strategy_js;
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn fp_retry_try_inner(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        factors: Option<&FactorMap>,
-        tick_now: f64,
-        st: FpTickCheck,
-        pending: &richer_core::fp_retry_tracker::FpPending,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> bool {
-        let signal_id = match &pending.signal_id {
-            Value::String(s) => s.clone(),
-            Value::Number(n) => n
-                .as_f64()
-                .map(richer_core::js::js_number_to_string)
-                .unwrap_or_default(),
-            _ => {
-                self.fp_retry.clear(token_address);
-                return true;
-            }
-        };
-        if signal_id.is_empty() {
-            self.fp_retry.clear(token_address);
-            return true;
-        }
-        // 1. expired
-        if let FpTickCheck::Expired { budget, attempts } = st {
-            self.fp_retry.clear(token_address);
-            let mut fp = Map::new();
-            fp.insert("budget".into(), budget.to_json_value());
-            fp.insert(
-                "attempts".into(),
-                serde_json::to_value(&attempts).unwrap_or(Value::Array(Vec::new())),
-            );
-            if pending.skips > 0 {
-                fp.insert("skipped".into(), Value::from(pending.skips));
-            }
-            fp.insert("expired".into(), Value::Bool(true));
-            self.update_signal_fp_meta(&signal_id, Value::Object(fp), ctx);
-            return true;
-        }
-        // 2. strategy lookup (buy + signalGate + legId match)
-        let leg_want = match &pending.leg_id {
-            Value::String(s) => Some(s.clone()),
-            _ => None,
-        };
-        let strategy = self
-            .init
-            .strategy_engine
-            .strategies()
-            .iter()
-            .find(|s| {
-                s.is_buy()
-                    && s.signal_gate.is_some()
-                    && match (&s.id, &leg_want) {
-                        (JsVal::String(id), Some(want)) => id == want,
-                        _ => false,
-                    }
-            })
-            .cloned();
-        let Some(strategy) = strategy else {
-            self.fp_retry.clear(token_address);
-            return true;
-        };
-        let Some(fm) = factors
-            .cloned()
-            .or_else(|| ctx.fa.build_factor_map(token_address, tick_now))
-        else {
-            return true;
-        };
-        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
-        let mut fr = with_rsi_factors(adapter_for_frame(&fm), rsi_snapshot.as_ref());
-        if let Some(tt) = self.lifecycle_token_type_for_eval(&fr, token_address) {
-            fr = fr.with_token_type(&tt);
-        }
-        // 3. T203d leg condition gate (AST direct; false/err skips without burning budget)
-        let passes = if strategy.condition_text.trim().is_empty() {
-            true
-        } else {
-            match self
-                .init
-                .strategy_engine
-                .evaluator()
-                .evaluate_ast(strategy.condition.as_ref(), &fr)
-            {
-                Ok(b) => b,
-                Err(e) => {
-                    ctx.logger.log(
-                        LogLevel::Warn,
-                        Some(&self.init.experiment_id),
-                        "FpRetry",
-                        &format!("FP Retry 条件复评异常: {}", e.message()),
-                    );
-                    false
-                }
-            }
-        };
-        if !passes {
-            self.fp_retry.note_skip(token_address);
-            ctx.logger.log(
-                LogLevel::Debug,
-                Some(&self.init.experiment_id),
-                "FpRetry",
-                &format!("[FP Retry] 条件已翻假，跳过本次重评（不烧预算）| {}", token_address),
-            );
-            return true;
-        }
-        if !self.init.unified_gate_layer {
-            ctx.logger.log(
-                LogLevel::Error,
-                Some(&self.init.experiment_id),
-                "FpRetry",
-                "FP Retry 需要 unified v2 门层（当前包模式不支持）",
-            );
-            return true;
-        }
-        // 4. re-evaluate unified gate layer (no anchorMs on retry)
-        let pt_info = if self.init.pack_point_type {
-            self.classify_point_type_current(&fr, token_address)
-        } else {
-            None
-        };
-        let policy = pt_info.as_ref().map(|p| p.policy.clone()).unwrap_or(JsVal::Null);
-        let pt_js = pt_info
-            .as_ref()
-            .map(|p| p.to_js_val())
-            .unwrap_or(JsVal::Null);
-        {
-            let mut upd = Map::new();
-            if let Some(pt) = pt_info.as_ref() {
-                upd.insert("pointType".into(), jsval_to_serde(&pt.to_js_val()));
-            }
-            if let Some(lc) = self.token_lifecycle_meta(token_address) {
-                upd.insert("tokenLifecycle".into(), lc);
-            }
-            if !upd.is_empty() {
-                ctx.sink.add_signal_update(
-                    Value::String(signal_id.clone()),
-                    json!({"metadata": Value::Object(upd)}),
-                );
-            }
-        }
-        let factors_js = factor_results_to_jsval(&fr);
-        let token_js = gate_token_jsval(token, ctx.token_meta, token_address);
-        let fa_state = ctx.fa.fa_state_jsval(token_address).unwrap_or(JsVal::Null);
-        let leg_js = JsVal::from_json_value(&strategy.to_fixture_json());
-        let p_name = match &pending.strategy_name {
-            Value::String(s) => s.clone(),
-            _ => String::new(),
-        };
-        let fire_price_bnb = factor_field_number(&fm, "currentPriceBnb").unwrap_or(0.0);
-        ctx.fa.mark_buy_fire(token_address, fire_price_bnb);
-        let gl_ctx = GateLayerContext {
-            anchor_ms: Some(tick_now),
-            fire_price_bnb: Some(fire_price_bnb),
-            strategy_name: Some(p_name),
-            signal_created_at: Some(tick_now),
-            point_type_policy: policy,
-            fire_factors: factors_js,
-            point_type_info: pt_js,
-        };
-        let exp = self.init.experiment_id.clone();
-        let act_front = self.init.pack_act_front;
-        let gl = {
-            let services = self.gate_services.as_mut();
-            match services {
-                Some(svc) => evaluate_gate_layer_pure(
-                    svc,
-                    token_address,
-                    &token_js,
-                    &fa_state,
-                    Some(&signal_id),
-                    &leg_js,
-                    &gl_ctx,
-                    &exp,
-                    act_front,
-                    false,
-                ),
-                None => Err("门层服务未构造".to_string()),
-            }
-        };
-        let gl = match gl {
-            Ok(gl) => gl,
-            Err(e) => {
-                ctx.logger.log(
-                    LogLevel::Warn,
-                    Some(&self.init.experiment_id),
-                    "FpRetry",
-                    &format!("FP Retry 门层重评异常: {}", e),
-                );
-                return true;
-            }
-        };
-        if let Some(meta) = gl.meta_update.as_ref() {
-            ctx.sink.add_signal_update(
-                Value::String(signal_id.clone()),
-                json!({"metadata": jsval_to_serde(meta)}),
-            );
-        }
-        if let Some(su) = gl.status_update.as_ref() {
-            let su_json = jsval_to_serde(su);
-            ctx.sink.add_signal_update(
-                Value::String(signal_id.clone()),
-                build_signal_status_update("failed", Some(&su_json)),
-            );
-        }
-        if let Some(proj) = gl.fa_projection.as_ref() {
-            ctx.fa
-                .set_factor_pre_buy_factors(token_address, &jsval_to_serde(proj));
-        }
-        // 5. record result
-        let primary_gate_fp = matches!(gl.primary.prop("gate"), JsVal::String(ref s) if s == "fp");
-        let fp_pass = !primary_gate_fp;
-        let reason_val = if fp_pass {
-            Value::Null
-        } else {
-            let reason = gl.sections.prop("factorCheck").prop("reason");
-            let reason_str = match reason {
-                JsVal::String(s) => s,
-                JsVal::Undefined | JsVal::Null => "null".to_string(),
-                other => other.js_to_string(),
-            };
-            Value::String(format!("因子门拒买（{}）", reason_str))
-        };
-        let rec = self
-            .fp_retry
-            .record_result(token_address, &Value::Bool(fp_pass), &reason_val, tick_now);
-        let Some(rec) = rec else { return true; };
-        let mut fp = Map::new();
-        fp.insert("budget".into(), pending.budget.to_json_value());
-        fp.insert(
-            "attempts".into(),
-            serde_json::to_value(&rec.attempts).unwrap_or(Value::Array(Vec::new())),
-        );
-        if pending.skips > 0 {
-            fp.insert("skipped".into(), Value::from(pending.skips));
-        }
-        if rec.exhausted {
-            fp.insert("exhausted".into(), Value::Bool(true));
-        }
-        self.update_signal_fp_meta(&signal_id, Value::Object(fp), ctx);
-        if rec.pass {
-            // F8: normal classification is resolved after gate re-eval +
-            // recordResult (JS records the attempt/clears pending first).
-            if pt_info.as_ref().map(|p| p.type_id == "normal").unwrap_or(false) {
-                ctx.sink.add_signal_update(
-                    Value::String(signal_id.clone()),
-                    json!({"metadata": {
-                        "execution_status": "blocked",
-                        "execution_reason": "未归入任何点位类型（丢弃不交易）",
-                    }}),
-                );
-                return true;
-            }
-            ctx.logger.log(
-                LogLevel::Info,
-                Some(&self.init.experiment_id),
-                "FpRetry",
-                &format!(
-                    "FpRetry 重评通过（第 {} 次）→ 续跑 | {} leg={} signal={}",
-                    rec.attempts.len(),
-                    token_address,
-                    strategy.id.js_to_string(),
-                    signal_id
-                ),
-            );
-            self.resume_after_gate_pass(
-                token_address,
-                token,
-                &strategy,
-                &leg_js,
-                &signal_id,
-                &fm,
-                pt_info.as_ref(),
-                gl.t189_sbw_burst,
-                {
-                    let reg = pending.registered_at.to_number();
-                    if reg.is_finite() { reg } else { tick_now }
-                },
-                tick_now,
-                ctx,
-                state,
-            );
-            return true;
-        }
-        let remaining = rec.remaining.to_number();
-        ctx.logger.log(
-            LogLevel::Info,
-            Some(&self.init.experiment_id),
-            "FpRetry",
-            &if rec.exhausted {
-                format!(
-                    "FpRetry 重评仍拒（预算耗尽→终态）| {} leg={}",
-                    token_address,
-                    strategy.id.js_to_string()
-                )
-            } else {
-                format!(
-                    "FpRetry 重评仍拒（剩 {} 次）| {} leg={}",
-                    remaining,
-                    token_address,
-                    strategy.id.js_to_string()
-                )
-            },
-        );
-        true
-    }
-
-    // ── T5 premise helpers ──
-
-    fn premise_observe_inner(
-        &mut self,
-        token_address: &str,
-        factors: &FactorMap,
-        now_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> PremiseVerdict {
-        if !self.init.premise_enabled {
-            return PremiseVerdict::None;
-        }
-        let p = ctx.fa.get_entry_premise(token_address);
-        let rsi_snapshot = ctx.fa.rsi_factors(token_address);
-        let holds = match &p {
-            Some(p) if !p.confirmed && !p.checking && !p.failed => {
-                let fr = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
-                self.premise_eval.holds(
-                    &p.confirm_type_id,
-                    Some(&fr),
-                    p.confirm_condition.as_deref(),
-                )
-            }
-            _ => false,
-        };
-        let verdict = {
-            let mut adapter = FaPremiseAdapter { fa: ctx.fa };
-            premise_observe(
-                true,
-                &mut adapter,
-                token_address,
-                holds,
-                self.init.unified_gate_layer,
-                now_ts,
-            )
-        };
-        match verdict {
-            PremiseObserveVerdict::Confirmed => {
-                ctx.logger.log(
-                    LogLevel::Info,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    PREMISE_CONFIRMED_LOG,
-                );
-                PremiseVerdict::Confirmed
-            }
-            PremiseObserveVerdict::Holds => PremiseVerdict::Holds,
-            PremiseObserveVerdict::Due => {
-                // JS timeout `due` does NOT latch failed=true; factor
-                // entryPremiseFailed is derived from overdue as-of now.
-                ctx.logger.log(
-                    LogLevel::Info,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    PREMISE_FAIL_EXIT_LOG,
-                );
-                let _ = state;
-                PremiseVerdict::Due
-            }
-            _ => PremiseVerdict::None,
-        }
-    }
-
-    fn premise_confirm_gate_inner(
-        &mut self,
-        token: &PoolToken,
-        factors: &FactorMap,
-        now_ts: f64,
-        ctx: &mut ReplayCtx,
-        _state: &mut ReplayState,
-    ) -> PremiseConfirmGate {
-        if !self.init.premise_enabled {
-            return PremiseConfirmGate::Pass;
-        }
-        let token_js = gate_token_jsval(token, ctx.token_meta, &token.token);
-        let fa_state = ctx
-            .fa
-            .fa_state_jsval(&token.token)
-            .unwrap_or(JsVal::Null);
-        let factors_js = factor_map_to_jsval(factors);
-        let rsi_snapshot = ctx.fa.rsi_factors(&token.token);
-        let factor_results = with_rsi_factors(adapter_for_frame(factors), rsi_snapshot.as_ref());
-        let fire_price_bnb = factor_field_number(factors, "currentPriceBnb").unwrap_or(0.0);
-        let by_type = self.init.premise_by_type.clone();
-        let leg_ids = self.init.premise_leg_ids.clone();
-        let active = self.init.point_type_active_by_id.clone();
-        let pack_pt = self.init.pack_point_type;
-        let exp = self.init.experiment_id.clone();
-        let act_front = self.init.pack_act_front;
-        let strategies: Vec<(String, JsVal)> = self
-            .init
-            .strategy_engine
-            .strategies()
-            .iter()
-            .map(|s| {
-                let sg = if s.signal_gate.is_some() {
-                    JsVal::from_json_value(
-                        &s.to_fixture_json().get("signalGate").cloned().unwrap_or(Value::Null),
-                    )
-                } else {
-                    JsVal::Null
-                };
-                (s.id.js_to_string(), sg)
-            })
-            .collect();
-        let custom_runtime = self.point_type_runtime.as_ref();
-        let mut services = self.gate_services.as_mut();
-        let classify = |fr: &richer_strategy::FactorResults| -> Option<richer_strategy::strategy::PointTypeInfo> {
-            if pack_pt {
-                match custom_runtime {
-                    Some(rt) => classify_point_type_with(fr, active.as_ref(), rt),
-                    None => classify_point_type(fr, active.as_ref()),
-                }
-            } else {
-                None
-            }
-        };
-        let mut gate_eval = |call: &PremiseConfirmGateCall| -> Result<bool, String> {
-            let Some(svc) = services.as_deref_mut() else {
-                return Err("门层服务未构造".to_string());
-            };
-            let gl_ctx = GateLayerContext {
-                anchor_ms: call.anchor_ms,
-                fire_price_bnb: Some(call.fire_price_bnb),
-                strategy_name: Some(call.strategy_name.to_string()),
-                signal_created_at: Some(call.signal_created_at),
-                point_type_policy: call.point_type_policy.clone(),
-                fire_factors: factors_js.clone(),
-                point_type_info: call.point_type_info.clone(),
-            };
-            let out = evaluate_gate_layer_pure(
-                svc,
-                &call.token_address,
-                &token_js,
-                &fa_state,
-                None,
-                &call.confirm_leg_strategy,
-                &gl_ctx,
-                &exp,
-                act_front,
-                false,
-            )?;
-            Ok(out.pass)
-        };
-        let outcome = {
-            let mut adapter = FaPremiseAdapter { fa: ctx.fa };
-            premise_confirm_gate(
-                true,
-                &mut adapter,
-                &token.token,
-                &factor_results,
-                fire_price_bnb,
-                now_ts,
-                Some(now_ts),
-                &by_type,
-                &leg_ids,
-                &strategies,
-                &classify,
-                &mut gate_eval,
-            )
-        };
-        match outcome {
-            PremiseConfirmGateOutcome::Failed => {
-                ctx.logger.log(
-                    LogLevel::Info,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    PREMISE_FAIL_EXIT_LOG,
-                );
-                PremiseConfirmGate::Due
-            }
-            PremiseConfirmGateOutcome::Confirmed => {
-                ctx.logger.log(
-                    LogLevel::Info,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    PREMISE_CONFIRMED_GATE_LOG,
-                );
-                PremiseConfirmGate::Pass
-            }
-            PremiseConfirmGateOutcome::Error => {
-                ctx.logger.log(
-                    LogLevel::Warn,
-                    Some(&self.init.experiment_id),
-                    "EntryPremise",
-                    PREMISE_EVAL_ERROR_LOG,
-                );
-                PremiseConfirmGate::Pass
-            }
-            PremiseConfirmGateOutcome::None => PremiseConfirmGate::Pass,
-        }
     }
 
     // ── sell signal / execution core (T6 base + T7 rows) ──
@@ -3012,7 +1648,7 @@ impl BacktestRuntime {
         factors: &FactorMap,
         now_ts: f64,
         tick: Option<&ReplayTick>,
-        sell_gate_layers: Option<(&Value, &Value)>,
+        sell_gate_layers: Option<&Value>,
         debounce_trace: Option<Value>,
         ctx: &mut ReplayCtx,
         state: &mut ReplayState,
@@ -3047,7 +1683,7 @@ impl BacktestRuntime {
         factors: &FactorMap,
         now_ts: f64,
         _tick: Option<&ReplayTick>,
-        sell_gate_layers: Option<(&Value, &Value)>,
+        sell_gate_layers: Option<&Value>,
         debounce_trace: Option<Value>,
         ctx: &mut ReplayCtx,
         state: &mut ReplayState,
@@ -3119,8 +1755,7 @@ impl BacktestRuntime {
                 metadata.insert("stallClose".into(), jsval_to_json(&sc));
             }
         }
-        if let Some((pt, gl)) = sell_gate_layers {
-            metadata.insert("sellPointType".into(), pt.clone());
+        if let Some(gl) = sell_gate_layers {
             metadata.insert("sellGateLayer".into(), gl.clone());
         }
         if let Some(trace) = &debounce_trace {
@@ -3238,7 +1873,7 @@ impl BacktestRuntime {
             if exit_kind == "stall" {
                 let wz_hit = sell_gate_layers
                     .as_ref()
-                    .map(|(_, gl)| {
+                    .map(|gl| {
                         gl.get("rows")
                             .and_then(|r| r.as_array())
                             .map(|rows| {
@@ -3342,17 +1977,6 @@ impl BacktestRuntime {
                     ),
                 );
             }
-            if is_premise_fail_leg(&strategy_js) {
-                let mut adapter = FaPremiseAdapter { fa: ctx.fa };
-                revert_premise_round(
-                    self.init.premise_enabled,
-                    &mut state.token_pool,
-                    &mut adapter,
-                    &addr,
-                    Some("bsc"),
-                    now_ts,
-                );
-            }
             ctx.sink.add_signal_update(
                 Value::String(signal_id.clone()),
                 build_signal_status_update("executed", None),
@@ -3418,138 +2042,6 @@ fn hard_exit_type_eligible(factors: &FactorMap) -> bool {
         }
         None => false,
     }
-}
-
-fn gate_token_jsval(
-    token: &PoolToken,
-    meta: &crate::data_sources::TokenMetaMap,
-    token_address: &str,
-) -> JsVal {
-    let base = pool_token_to_jsval(token);
-    let Some(m) = meta.get(token_address) else {
-        return base;
-    };
-    let mut entries: Vec<(String, JsVal)> = match &base {
-        JsVal::Object(e) => (**e).clone(),
-        _ => Vec::new(),
-    };
-    if matches!(base.prop("symbol"), JsVal::Null | JsVal::Undefined) {
-        if let Some(s) = m.get("symbol").filter(|v| js_truthy_pub(&serde_value(v))) {
-            set_js_prop(&mut entries, "symbol", JsVal::String(v_to_string(s)));
-        }
-    }
-    if matches!(base.prop("name"), JsVal::Null | JsVal::Undefined) {
-        if let Some(n) = m.get("name").filter(|v| js_truthy_pub(&serde_value(v))) {
-            set_js_prop(&mut entries, "name", JsVal::String(v_to_string(n)));
-        }
-    }
-    let platform_missing = match base.prop("platform") {
-        JsVal::Null | JsVal::Undefined => true,
-        JsVal::String(s) => s.is_empty(),
-        _ => false,
-    };
-    if platform_missing {
-        if let Some(p) = m.get("platform").filter(|v| js_truthy_pub(&serde_value(v))) {
-            set_js_prop(&mut entries, "platform", JsVal::String(v_to_string(p)));
-        }
-    }
-    if matches!(base.prop("creatorAddress"), JsVal::Null | JsVal::Undefined) {
-        if let Some(c) = m.get("creator").filter(|v| js_truthy_pub(&serde_value(v))) {
-            set_js_prop(&mut entries, "creatorAddress", JsVal::String(v_to_string(c)));
-        }
-    }
-    JsVal::object_from(entries)
-}
-
-fn serde_value(v: &JsonValue) -> Value {
-    js_json::to_serde_value(v)
-}
-
-fn v_to_string(v: &JsonValue) -> String {
-    v.js_to_string()
-}
-
-fn set_js_prop(entries: &mut Vec<(String, JsVal)>, key: &str, val: JsVal) {
-    if let Some(slot) = entries.iter_mut().find(|(k, _)| k == key) {
-        slot.1 = val;
-    } else {
-        entries.push((key.to_string(), val));
-    }
-}
-
-// ───────────────────────────── gate services construction ─────────────────────────────
-
-fn build_gate_services(
-    init: &RuntimeInit,
-    pull_index: Arc<Mutex<Vec<(String, Vec<JsonValue>)>>>,
-) -> Result<AnalysisGateServices, String> {
-    let ws = &init.ws_cfg_raw;
-    // cheatCheck config: {...ws.cheatCheck, persist:false, settleDelayMs:0, enabled: packMod}
-    let mut cheat_cfg = ws
-        .get("cheatCheck")
-        .and_then(|v| v.as_object())
-        .cloned()
-        .unwrap_or_default();
-    cheat_cfg.insert("persist".into(), Value::Bool(false));
-    cheat_cfg.insert("settleDelayMs".into(), json!(0));
-    cheat_cfg.insert("enabled".into(), Value::Bool(init.pack_cheat_check));
-    let cheat_cfg_js = JsVal::from_json_value(&Value::Object(cheat_cfg));
-    let cheat = CheatCheckService::new(
-        &cheat_cfg_js,
-        CheatDeps {
-            factor_mode: init.pack_cheat_check,
-            factor_judge: None,
-            pull_ticks: Some(Box::new(MemPullTicks {
-                index: pull_index.clone(),
-            })),
-            ..Default::default()
-        },
-    )
-    .map_err(|e| format!("CheatCheckService 构造失败: {}", e.message))?;
-
-    let mut bp_cfg = ws
-        .get("buyPointCheck")
-        .and_then(|v| v.as_object())
-        .cloned()
-        .unwrap_or_default();
-    bp_cfg.insert("persist".into(), Value::Bool(false));
-    bp_cfg.insert("settleDelayMs".into(), json!(0));
-    bp_cfg.insert("enabled".into(), Value::Bool(init.pack_buy_point));
-    let mut fc_cfg = bp_cfg
-        .get("factorCheck")
-        .and_then(|v| v.as_object())
-        .cloned()
-        .unwrap_or_default();
-    fc_cfg.insert("enabled".into(), Value::Bool(init.pack_factor_check));
-    bp_cfg.insert("factorCheck".into(), Value::Object(fc_cfg));
-    let bp_cfg_js = JsVal::from_json_value(&Value::Object(bp_cfg));
-    let bp = BuyPointCheckService::new(
-        &bp_cfg_js,
-        BpDeps {
-            pull_ticks: Some(Box::new(MemPullTicks {
-                index: pull_index.clone(),
-            })),
-            factor_mode: init.pack_buy_point,
-            prebuy_judge: Some(Box::new(FactorChecksPreBuyJudge)),
-            arb_bot_wallets: Some(vec![]),
-            ..Default::default()
-        },
-    );
-    let tpa_cfg_js = JsVal::from_json_value(&init.tpa_gate);
-    let tpa = TpaGateService::new(
-        &tpa_cfg_js,
-        TpaDeps {
-            align_classified_as_of: true,
-            ..Default::default()
-        },
-    )
-    .map_err(|e| format!("TpaGateService 构造失败: {}", e))?;
-    let services = AnalysisGateServices {
-        buy_point: bp,
-        cheat,
-        tpa: Some(tpa),
-    };
-    Ok(services)
 }
 
 // ───────────────────────────── LoopRuntime impl ─────────────────────────────
@@ -3945,73 +2437,6 @@ impl LoopRuntime for BacktestRuntime {
         );
     }
 
-    fn fp_retry_due(
-        &mut self,
-        token_address: &str,
-        tick_now: f64,
-        _ctx: &mut ReplayCtx,
-        _state: &mut ReplayState,
-    ) -> bool {
-        self.fp_retry.tick_check(token_address, tick_now).is_some()
-    }
-
-    fn try_fp_retry(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        factors: Option<&FactorMap>,
-        _tick: &ReplayTick,
-        tick_now: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> bool {
-        let Some(st) = self.fp_retry.tick_check(token_address, tick_now) else {
-            return false;
-        };
-        if self.fp_inflight.contains(token_address) {
-            return false;
-        }
-        let Some(pending) = self.fp_retry.pending_of(token_address) else {
-            return false;
-        };
-        self.fp_inflight.insert(token_address.to_string());
-        let result = self.fp_retry_try_inner(
-            token_address,
-            token,
-            factors,
-            tick_now,
-            st,
-            &pending,
-            ctx,
-            state,
-        );
-        self.fp_inflight.remove(token_address);
-        ctx.fa.clear_buy_fire(token_address);
-        result
-    }
-
-    fn premise_observe(
-        &mut self,
-        token_address: &str,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> PremiseVerdict {
-        self.premise_observe_inner(token_address, factors, tick_ts, ctx, state)
-    }
-
-    fn premise_confirm_gate(
-        &mut self,
-        token: &PoolToken,
-        factors: &FactorMap,
-        tick_ts: f64,
-        ctx: &mut ReplayCtx,
-        state: &mut ReplayState,
-    ) -> PremiseConfirmGate {
-        self.premise_confirm_gate_inner(token, factors, tick_ts, ctx, state)
-    }
-
     fn hard_exit_hit_chain(
         &mut self,
         token_address: &str,
@@ -4324,49 +2749,6 @@ impl LoopRuntime for BacktestRuntime {
                         state,
                     );
                 }
-            }
-        }
-    }
-
-    fn scan_premise_exit(&mut self, now_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState) {
-        if !self.init.premise_enabled || !self.init.premise_fail_exit_active {
-            return;
-        }
-        let holdings: Vec<String> = state.holdings.keys().cloned().collect();
-        for addr in holdings {
-            if state.selling_tokens.contains(&addr) || state.buying_tokens.contains(&addr) {
-                continue;
-            }
-            let Some(token) = state.get_pool_token(&addr, Some("bsc")).cloned() else {
-                continue;
-            };
-            if token.status != "bought" {
-                continue;
-            }
-            let p = ctx.fa.get_entry_premise(&addr);
-            match p {
-                Some(p) if !p.confirmed => {}
-                _ => continue,
-            }
-            let Some(factors) = ctx.fa.build_factor_map(&addr, now_ts) else {
-                continue;
-            };
-            let verdict = self.premise_observe_inner(&addr, &factors, now_ts, ctx, state);
-            match verdict {
-                PremiseVerdict::Due => {
-                    if let Some(f2) = ctx.fa.build_factor_map(&addr, now_ts) {
-                        let _ = self.evaluate_sell_path_at(&addr, None, &f2, now_ts, None, ctx, state);
-                    }
-                }
-                PremiseVerdict::Holds => {
-                    let cg = self.premise_confirm_gate_inner(&token, &factors, now_ts, ctx, state);
-                    if cg == PremiseConfirmGate::Due {
-                        if let Some(f2) = ctx.fa.build_factor_map(&addr, now_ts) {
-                            let _ = self.evaluate_sell_path_at(&addr, None, &f2, now_ts, None, ctx, state);
-                        }
-                    }
-                }
-                _ => {}
             }
         }
     }
@@ -4720,170 +3102,6 @@ mod round3_runtime_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod round4_runtime_tests {
-    use super::*;
-
-    fn jv_legacy_row(t: &ReplayTick) -> JsonValue {
-        let mut v = t.to_json();
-        if let Some(vt) = t.vt {
-            if let Some(m) = v.as_object_mut() {
-                m.insert(
-                    "vt".into(),
-                    if vt.is_finite() {
-                        serde_json::Number::from_f64(vt).map(Value::Number).unwrap_or(Value::Null)
-                    } else {
-                        Value::Null
-                    },
-                );
-            }
-        }
-        if let Some(bt) = &t.block_time {
-            if let Some(m) = v.as_object_mut() {
-                m.insert("block_time".into(), Value::String(bt.clone()));
-            }
-        }
-        js_json::parse_json(&v.to_string()).unwrap_or(JsonValue::Null)
-    }
-
-    fn jv_rtick(token: &str, i: usize) -> ReplayTick {
-        ReplayTick {
-            token_address: token.to_string(),
-            trade_type: if i % 2 == 0 { "buy".into() } else { "sell".into() },
-            trader_address: format!("0xtrader{}", i % 11),
-            sender_address: if i % 3 == 0 { None } else { Some(format!("0xsender{}", i % 7)) },
-            price_bnb: 0.001 + (i as f64) * 0.0001,
-            price_usd: if i % 4 == 0 { None } else { Some(1.5 + i as f64) },
-            bnb_amount: if i % 17 == 0 { f64::NAN } else { 0.05 + i as f64 },
-            token_amount: (i as f64) * 100.5,
-            block_number: if i % 13 == 0 { f64::NAN } else { 1000.0 + (i / 5) as f64 },
-            block_number_raw: if i % 13 == 0 { Value::Null } else { json!(1000 + (i / 5) as i64) },
-            timestamp: 1_797_234_600_000.0 + (i as f64) * 37.0,
-            tx_hash: format!("0x{:064x}", i + 1),
-            log_index: (i % 5) as f64,
-            log_index_raw: json!(i % 5),
-            price_outlier: json!(false),
-            platform: "fourmeme".into(),
-            quote_token: if i % 5 == 0 { Some("0xquote".into()) } else { None },
-            vt: if i % 8 == 0 { None } else { Some(1_797_234_599_900.0 + i as f64 * 5.0) },
-            block_time: if i % 7 == 0 { None } else { Some(format!("2026-12-23T00:00:{:02}.000Z", i % 60)) },
-        }
-    }
-
-    fn assert_jsval_eq(a: &JsVal, b: &JsVal, path: &str) {
-        match (a, b) {
-            (JsVal::Undefined, JsVal::Undefined) | (JsVal::Null, JsVal::Null) => {}
-            (JsVal::Bool(x), JsVal::Bool(y)) => assert_eq!(x, y, "{path}"),
-            (JsVal::Number(x), JsVal::Number(y)) => {
-                assert_eq!(x.to_bits(), y.to_bits(), "{path} bits {x} vs {y}")
-            }
-            (JsVal::String(x), JsVal::String(y)) => assert_eq!(x, y, "{path}"),
-            (JsVal::Array(x), JsVal::Array(y)) => {
-                assert_eq!(x.len(), y.len(), "{path}");
-                for (i, (xi, yi)) in x.iter().zip(y.iter()).enumerate() {
-                    assert_jsval_eq(xi, yi, &format!("{path}[{i}]"));
-                }
-            }
-            (JsVal::Object(x), JsVal::Object(y)) => {
-                assert_eq!(x.len(), y.len(), "{path}");
-                for (i, ((kx, vx), (ky, vy))) in x.iter().zip(y.iter()).enumerate() {
-                    assert_eq!(kx, ky, "{path} key[{i}]");
-                    assert_jsval_eq(vx, vy, &format!("{path}.{kx}"));
-                }
-            }
-            _ => assert!(false, "kind mismatch {path}: {a:?} vs {b:?}"),
-        }
-    }
-
-    fn legacy_pull(index: &[(String, Vec<JsonValue>)], token: &str, anchor: Option<f64>) -> JsVal {
-        let mut idx = index.to_vec();
-        let token_v = JsonValue::String(token.to_string());
-        let res = match crate::pure::mem_pull_ticks_from_index(
-            Some(idx.as_mut_slice()),
-            Some(&token_v),
-            anchor,
-        ) {
-            Ok(r) => r,
-            Err(e) => {
-                assert!(false, "legacy pull failed: {e}");
-                return JsVal::Null;
-            }
-        };
-        let rows: Vec<JsVal> = res.rows.iter().map(js_json_to_jsval).collect();
-        JsVal::object_pairs([
-            ("rows", JsVal::array(rows)),
-            ("anchorTickCount", JsVal::Number(res.anchor_tick_count as f64)),
-            ("capped", JsVal::Bool(res.capped)),
-            ("partial", JsVal::Bool(false)),
-        ])
-    }
-
-    fn direct_pull(index: &[(String, Vec<JsonValue>)], token: &str, anchor: Option<f64>) -> JsVal {
-        let mut mt = MemPullTicks {
-            index: Arc::new(Mutex::new(index.to_vec())),
-        };
-        match PullTicks::pull(&mut mt, token, anchor) {
-            Ok(v) => v,
-            Err(e) => {
-                assert!(false, "direct pull failed: {e}");
-                JsVal::Null
-            }
-        }
-    }
-
-    fn check_case(index: &[(String, Vec<JsonValue>)], token: &str, anchor: Option<f64>, label: &str) {
-        let got = direct_pull(index, token, anchor);
-        let want = legacy_pull(index, token, anchor);
-        assert_jsval_eq(&got, &want, label);
-    }
-
-    #[test]
-    fn mem_pull_ticks_direct_jsval_matches_legacy_reference() {
-        let mut index: Vec<(String, Vec<JsonValue>)> = Vec::new();
-        for i in 0..40 {
-            let tok = if i % 3 == 0 { "0xAbCdEf" } else { "0xaaa111" };
-            let row = jv_legacy_row(&jv_rtick(tok, i));
-            let key = tok.to_lowercase();
-            if let Some((_, rows)) = index.iter_mut().find(|(k, _)| *k == key) {
-                rows.push(row);
-            } else {
-                index.push((key, vec![row]));
-            }
-        }
-        // empty-token + missing token + unsorted/tie rows
-        let empty_row = jv_legacy_row(&jv_rtick("0xempty", 1));
-        index.push(("0xempty".to_string(), vec![]));
-        index.push(("0xtie".to_string(), vec![
-            empty_row.clone(),
-            jv_legacy_row(&jv_rtick("0xtie", 2)),
-            jv_legacy_row(&jv_rtick("0xtie", 3)),
-        ]));
-        for anchor in [None, Some(0.0), Some(f64::NAN), Some(1_797_234_600_500.0), Some(1.0e18)] {
-            check_case(&index, "0xAbCdEf", anchor, &format!("upper anchor={anchor:?}"));
-            check_case(&index, "0xabcdef", anchor, &format!("lower anchor={anchor:?}"));
-            check_case(&index, "0xaaa111", anchor, &format!("aaa anchor={anchor:?}"));
-            check_case(&index, "0xempty", anchor, &format!("empty anchor={anchor:?}"));
-            check_case(&index, "0xmissing", anchor, &format!("missing anchor={anchor:?}"));
-        }
-        // capped path: > PULL_LIMIT rows; head (first 300) overlaps tail last 3000.
-        let mut big_rows: Vec<JsonValue> = Vec::new();
-        for i in 0..3200 {
-            let mut t = jv_rtick("0xbig", i);
-            t.block_number = (i / 3) as f64;
-            t.block_number_raw = json!((i / 3) as i64);
-            t.log_index = (i % 3) as f64;
-            t.log_index_raw = json!(i % 3);
-            big_rows.push(jv_legacy_row(&t));
-        }
-        let big_index = vec![("0xbig".to_string(), big_rows)];
-        check_case(&big_index, "0xbig", None, "capped none");
-        check_case(&big_index, "0xbig", Some(f64::INFINITY), "capped anchor-inf");
-        let mid_ts = 1_797_234_600_000.0 + 500.0 * 37.0;
-        check_case(&big_index, "0xbig", Some(mid_ts), "capped mid");
-    }
-}
-
 
 #[cfg(test)]
 mod perf_guard_tests {

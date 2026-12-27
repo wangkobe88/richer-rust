@@ -3,7 +3,6 @@
 //! T110 / trigger consumption / unified gate-layer wiring, premise glue
 //! (abstract-engine-mechanisms.md §4.1–§4.4, §5.1–§5.3).
 
-use richer_analysis::factor_checks::registry::strip_confirm_gate_skip_arms;
 use richer_core::js::js_number_to_string;
 use richer_core::jsnum;
 use richer_core::jsnum::JsValue;
@@ -17,10 +16,8 @@ use serde_json::{Map, Value};
 use crate::config::to_js_number;
 use crate::entities::TradeSignal;
 use crate::js_format::js_to_fixed;
-use crate::r#abstract::fp_retry::{FpRetryResume, FpRetryTickResult};
 use crate::r#abstract::gate_orchestrator::{
-    evaluate_gate_layer as orch_evaluate_gate_layer, signal_gate_excluded_ids,
-    signal_gate_per_tick_excluded_ids, FactorChecksGateKernel, GateLayerContext, GateLayerOutcome,
+    evaluate_enforced_gates, signal_gate_excluded_ids, signal_gate_per_tick_excluded_ids,
 };
 use crate::r#abstract::hard_exit::{
     first_block_exit_hit, no_buy_exit_hit, post_fill_rt_wave_exit_hit, post_fill_wash_exit_hit,
@@ -29,115 +26,18 @@ use crate::r#abstract::hard_exit::{
 use crate::r#abstract::lifecycle::{
     build_factor_values_for_time_series, jsval_to_json, pool_token_to_jsval, AbstractEngine,
 };
-use crate::r#abstract::premise::{
-    premise_arm_at_fill, premise_confirm_leg_strategy, premise_leg_yields, premise_observe,
-    premise_throttle_unanchor, premise_type_of_confirm, PremiseObserveVerdict, PremiseState,
-    PREMISE_CONFIRMED_GATE_LOG, PREMISE_EVAL_ERROR_LOG, PREMISE_FAIL_EXIT_LOG,
-    PREMISE_CONFIRM_GATE_STRATEGY_NAME,
-};
 use crate::r#abstract::sell_path::{factor_results_from_jsval, strategy_jsval};
 use crate::r#abstract::signals::{EngineSignal, TradeOutcome};
 use crate::token_pool::{BuyDecision, PoolToken};
 
 #[derive(Debug, Clone, Default)]
 pub struct ResumeOpts {
-    pub resume: Option<FpRetryResume>,
     pub eval_exclude_ids: Option<Vec<String>>,
 }
 
 impl ResumeOpts {
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-/// `_gateLayerEvaluate` production wiring (§5.3) + side effects in JS order.
-#[allow(clippy::too_many_arguments)]
-pub fn evaluate_gate_layer_pure(
-    services: &mut dyn crate::r#abstract::gate_orchestrator::GateServices,
-    token_address: &str,
-    token_js: &JsVal,
-    fa_state: &JsVal,
-    signal_id: Option<&str>,
-    strategy: &JsVal,
-    ctx: &GateLayerContext,
-    experiment_id: &str,
-    act_front_gate_enabled: bool,
-    is_live: bool,
-) -> Result<GateLayerOutcome, String> {
-    let kernel = FactorChecksGateKernel;
-    orch_evaluate_gate_layer(
-        services,
-        &kernel,
-        token_address,
-        token_js,
-        fa_state,
-        signal_id,
-        strategy,
-        ctx,
-        experiment_id,
-        act_front_gate_enabled,
-        is_live,
-        None,
-    )
-}
-
-/// Engine adapter for the gate-layer memory ring pull (`_gateLayerPullTicks` /
-/// `_cheatRingPull`): selects the collector matching the token's platform
-/// (falling back to the first collector) and calls `Collector::pull_token_ticks`.
-pub struct EnginePullTicks {
-    collectors: std::rc::Rc<std::cell::RefCell<Vec<Box<dyn crate::traits::Collector>>>>,
-    preferred_platform: std::rc::Rc<std::cell::RefCell<Option<String>>>,
-}
-
-impl EnginePullTicks {
-    fn pull_inner(&mut self, token: &str, _anchor_ms: Option<f64>) -> Result<JsVal, String> {
-        let pref = self.preferred_platform.borrow().clone();
-        let collectors = self.collectors.borrow();
-        // JS `_cheatRingPull`: single collector → first; multi-collector (both)
-        // selects by token platform; unknown/mismatched platform → null (never
-        // fall back to another platform's ring).
-        let selected = if collectors.len() == 1 {
-            collectors.first()
-        } else {
-            pref.as_deref()
-                .and_then(|p| collectors.iter().find(|c| c.platform_label() == p))
-        };
-        let c = match selected {
-            Some(c) => c,
-            None => return Ok(JsVal::Null),
-        };
-        match c.pull_token_ticks(token) {
-            Some(p) => {
-                let rows: Vec<JsVal> = p
-                    .rows
-                    .iter()
-                    .map(|r| JsVal::from_json_value(r))
-                    .collect();
-                Ok(JsVal::object_from(vec![
-                    ("rows".to_string(), JsVal::array(rows)),
-                    (
-                        "anchorTickCount".to_string(),
-                        JsVal::Number(p.anchor_tick_count as f64),
-                    ),
-                    ("capped".to_string(), JsVal::Bool(p.capped)),
-                    ("partial".to_string(), JsVal::Bool(p.partial)),
-                ]))
-            }
-            None => Ok(JsVal::Null),
-        }
-    }
-}
-
-impl richer_analysis::buy_point::service::PullTicks for EnginePullTicks {
-    fn pull(&mut self, token: &str, anchor_ms: Option<f64>) -> Result<JsVal, String> {
-        self.pull_inner(token, anchor_ms)
-    }
-}
-
-impl richer_analysis::cheat_service::types::PullTicksSource for EnginePullTicks {
-    fn pull_ticks(&mut self, token: &str, anchor_ms: Option<f64>) -> Result<JsVal, String> {
-        self.pull_inner(token, anchor_ms)
     }
 }
 
@@ -261,300 +161,6 @@ impl AbstractEngine {
         self.sg_per_tick_excluded_ids.clone().flatten()
     }
 
-    // ── premise glue (§4.4) ──
-
-    pub fn premise_arm_at_fill_for(
-        &mut self,
-        token_address: &str,
-        point_type_id: Option<&str>,
-        fill_ms: f64,
-    ) -> bool {
-        let enabled = self.premise_enabled;
-        let by_type = self.premise_by_type.clone();
-        let state: &mut dyn PremiseState = &mut *self.ports.fa;
-        let ok = premise_arm_at_fill(enabled, &by_type, point_type_id, fill_ms, state, token_address);
-        if ok {
-            let p = by_type
-                .iter()
-                .find(|(k, _)| Some(k.as_str()) == point_type_id)
-                .map(|(_, p)| p.clone());
-            if let Some(p) = p {
-                let msg = format!(
-                    "早买待确认 | 前提={} 时限={}s",
-                    p.confirm_type_id,
-                    js_number_to_string(p.timeout_ms / 1000.0)
-                );
-                self.log_info("EntryPremise", &msg);
-            }
-        }
-        ok
-    }
-
-    pub fn premise_throttle_unanchor_for(
-        &mut self,
-        strategy_id: &str,
-        token_address: &str,
-        now_ms: f64,
-    ) -> bool {
-        let enabled = self.premise_enabled;
-        premise_throttle_unanchor(
-            enabled,
-            &self.premise_leg_ids,
-            strategy_id,
-            token_address,
-            now_ms,
-            &mut self.buy_signal_throttle,
-        )
-    }
-
-    pub fn premise_observe_for(
-        &mut self,
-        token_address: &str,
-        factors: &JsVal,
-        now_ms: f64,
-    ) -> PremiseObserveVerdict {
-        let enabled = self.premise_enabled;
-        if !enabled {
-            return PremiseObserveVerdict::None;
-        }
-        let p = self.ports.fa.get_entry_premise(token_address);
-        let holds = match &p {
-            Some(p) if !p.confirmed && !p.checking && !p.failed => {
-                let fr = FactorResults::from_js_value(&factors.to_js_value());
-                self.premise_eval.holds(
-                    &p.confirm_type_id,
-                    Some(&fr),
-                    p.confirm_condition.as_deref(),
-                )
-            }
-            _ => false,
-        };
-        let unified = self.unified_gate_layer;
-        let state: &mut dyn PremiseState = &mut *self.ports.fa;
-        let verdict = premise_observe(enabled, state, token_address, holds, unified, now_ms);
-        if verdict == PremiseObserveVerdict::Confirmed {
-            self.log_info("EntryPremise", "前提已确认");
-        }
-        verdict
-    }
-
-    pub fn premise_confirm_gate_for(
-        &mut self,
-        token_address: &str,
-        factors: &JsVal,
-        now_ms: f64,
-    ) -> crate::r#abstract::premise::PremiseConfirmGateOutcome {
-        use crate::r#abstract::premise::PremiseConfirmGateOutcome;
-        let enabled = self.premise_enabled;
-        let p = match self.ports.fa.get_entry_premise(token_address) {
-            Some(p) if enabled && !p.confirmed && p.checking => p,
-            _ => return PremiseConfirmGateOutcome::None,
-        };
-        let token = match self.get_token(token_address).cloned() {
-            Some(t) => t,
-            None => {
-                self.ports.fa.release_entry_premise_checking(token_address);
-                return PremiseConfirmGateOutcome::None;
-            }
-        };
-        let pt_info = self.classify_point_type_engine_at(factors, token_address);
-        let stripped_policy: Option<JsVal> = match &pt_info {
-            Some(info) => match strip_confirm_gate_skip_arms(&info.policy) {
-                Some(np) => Some(np),
-                None => Some(info.policy.clone()),
-            },
-            None => None,
-        };
-        let pt_info_js = match &pt_info {
-            Some(info) => info.to_js_val(),
-            None => JsVal::object_pairs([
-                ("type", JsVal::String(p.confirm_type_id.clone())),
-                ("label", JsVal::String(p.confirm_type_id.clone())),
-                (
-                    "policy",
-                    stripped_policy.clone().unwrap_or(JsVal::Null),
-                ),
-                ("version", JsVal::Null),
-                ("snapshot", JsVal::object()),
-            ]),
-        };
-        let confirm_type_id = premise_type_of_confirm(&self.premise_by_type, &p.confirm_type_id);
-        let strategies_pairs: Vec<(String, JsVal)> = self
-            .strategy_engine
-            .strategies()
-            .iter()
-            .map(|s| {
-                (
-                    s.id.js_to_string(),
-                    if s.signal_gate.is_some() {
-                        strategy_jsval(s).prop("signalGate")
-                    } else {
-                        JsVal::Null
-                    },
-                )
-            })
-            .collect();
-        let confirm_leg_strategy = premise_confirm_leg_strategy(
-            confirm_type_id.as_deref(),
-            &self.premise_leg_ids,
-            &strategies_pairs,
-        );
-        let fire_price_bnb = match factors.prop("currentPriceBnb") {
-            JsVal::Number(n) if n.is_finite() && n > 0.0 => n,
-            _ => 0.0,
-        };
-        let fa_state = self.fa_state_jsval(token_address);
-        let ctx = GateLayerContext {
-            anchor_ms: None,
-            fire_price_bnb: Some(fire_price_bnb),
-            strategy_name: Some(PREMISE_CONFIRM_GATE_STRATEGY_NAME.to_string()),
-            signal_created_at: Some(now_ms),
-            point_type_policy: stripped_policy.clone().unwrap_or(JsVal::Null),
-            fire_factors: factors.clone(),
-            point_type_info: pt_info_js,
-        };
-        let gl = self.evaluate_gate_layer(
-            token_address,
-            &token,
-            &fa_state,
-            None,
-            &confirm_leg_strategy,
-            factors,
-            &ctx,
-        );
-        let still_present = self.ports.fa.get_entry_premise(token_address).is_some();
-        let outcome = if !still_present {
-            PremiseConfirmGateOutcome::None
-        } else {
-            match gl {
-                Err(_) => {
-                    self.log_warn("EntryPremise", PREMISE_EVAL_ERROR_LOG);
-                    PremiseConfirmGateOutcome::Error
-                }
-                Ok(gl) if gl.pass => {
-                    self.ports.fa.confirm_entry_premise(token_address, Some(now_ms));
-                    self.log_info("EntryPremise", PREMISE_CONFIRMED_GATE_LOG);
-                    PremiseConfirmGateOutcome::Confirmed
-                }
-                Ok(_) => {
-                    self.ports.fa.mark_entry_premise_failed(token_address);
-                    self.log_info("EntryPremise", PREMISE_FAIL_EXIT_LOG);
-                    PremiseConfirmGateOutcome::Failed
-                }
-            }
-        };
-        self.ports.fa.release_entry_premise_checking(token_address);
-        outcome
-    }
-
-    // ── unified gate-layer evaluation (§5.3) ──
-
-    #[allow(clippy::too_many_arguments)]
-    /// Wire the engine memory ring pull into injected `GateServices` (BP + cheat).
-    pub fn install_gate_pull_ticks(&mut self) {
-        if self.ports.gate_services.is_none() {
-            return;
-        }
-        let collectors = self.collectors_rc.clone();
-        let preferred = self.gate_pull_platform.clone();
-        let bp_pull: Box<dyn richer_analysis::buy_point::service::PullTicks> =
-            Box::new(EnginePullTicks {
-                collectors: collectors.clone(),
-                preferred_platform: preferred.clone(),
-            });
-        let cheat_pull: Box<dyn richer_analysis::cheat_service::types::PullTicksSource> =
-            Box::new(EnginePullTicks {
-                collectors,
-                preferred_platform: preferred,
-            });
-        if let Some(services) = self.ports.gate_services.as_mut() {
-            services.set_pull_ticks(Some(bp_pull));
-            services.set_cheat_pull_ticks(Some(cheat_pull));
-        }
-    }
-
-    pub fn evaluate_gate_layer(
-        &mut self,
-        token_address: &str,
-        token: &PoolToken,
-        fa_state: &JsVal,
-        signal_id: Option<&str>,
-        strategy: &JsVal,
-        _factors: &JsVal,
-        ctx: &GateLayerContext,
-    ) -> Result<GateLayerOutcome, String> {
-        let token_js = pool_token_to_jsval(token);
-        let exp_id = self.experiment_id.clone();
-        let act_enabled = self.act_front_gate_enabled;
-        let is_live = self.is_live();
-        let preferred = self.platform_for_token(token_address);
-        *self.gate_pull_platform.borrow_mut() = preferred;
-        let services = self
-            .ports
-            .gate_services
-            .as_mut()
-            .ok_or_else(|| "门层服务未注入".to_string())?;
-        let outcome_res = evaluate_gate_layer_pure(
-            &mut **services,
-            token_address,
-            &token_js,
-            fa_state,
-            signal_id,
-            strategy,
-            ctx,
-            &exp_id,
-            act_enabled,
-            is_live,
-        );
-        *self.gate_pull_platform.borrow_mut() = None;
-        let outcome = outcome_res?;
-        let enforced = crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
-            .map_err(|e| format!("gateLayerEnforcedGates 配置非法: {e}"))?;
-        let (mut outcome, enforced_hit) =
-            crate::r#abstract::gate_orchestrator::apply_enforced_gate_rules(
-                outcome,
-                &enforced,
-                &ctx.fire_factors,
-            )?;
-        if !enforced_hit
-            && matches!(
-                self.ws_merged.get("gateLayerObserveOnly"),
-                Some(serde_json::Value::Bool(true))
-            )
-        {
-            outcome = crate::r#abstract::gate_orchestrator::mark_gate_observe_only(outcome);
-        }
-        // effects in JS order: metadata queue → status failed → FA projection
-        if let (Some(sid), Some(meta)) = (signal_id, outcome.meta_update.as_ref()) {
-            self.queue_signal_metadata_write(sid, jsval_to_json(meta));
-        }
-        if let (Some(sid), Some(su)) = (signal_id, outcome.status_update.as_ref()) {
-            self.update_signal_status(sid, "failed", Some(&jsval_to_json(su)), None);
-        }
-        if let Some(proj) = outcome.fa_projection.as_ref() {
-            if !self
-                .ports
-                .fa
-                .set_factor_pre_buy_factors(token_address, &jsval_to_json(proj))
-            {
-                self.log_warn("GateLayer", "FA setFactorPreBuyFactors 失败");
-            }
-        }
-        let sym = token.symbol.clone().unwrap_or_default();
-        let gl_v = match outcome.gate_layer.prop("v") {
-            JsVal::String(s) => s,
-            _ => "GL2".to_string(),
-        };
-        let summary = if outcome.pass {
-            format!("🧮 因子过滤门层 {gl_v} | {sym} 放行")
-        } else {
-            let code = outcome.primary.prop("code").js_to_string();
-            format!("🧮 因子过滤门层 {gl_v} | {sym} 拒 {code}")
-        };
-        self.log_info("GateLayer", &summary);
-        Ok(outcome)
-    }
-
     // ── `_onFactorsUpdated` (§5.1) ──
 
     pub fn on_factors_updated(
@@ -581,7 +187,7 @@ impl AbstractEngine {
         // 生命周期累计可交易类别时长（秒，as-of；门层强制门豁免条件用；不来自 FA 因子表）
         let tradable_age_sec = self
             .token_lifecycle_tracker
-            .tradable_total_ms(token_address, now.round() as i64)
+            .tradable_total_ms(token_address, (now + 0.5).floor() as i64)
             .map(|ms| ms as f64 / 1000.0);
         let rsi_factors_owned = crate::factor_adapter::inject_synthetic_into_jsval(
             factors,
@@ -615,9 +221,6 @@ impl AbstractEngine {
                     self.ports
                         .fa
                         .set_buy_state(token_address, &buy_state, now);
-                    self.ports
-                        .fa
-                        .mark_bought_by_point_type(token_address, anchor.point_type.as_deref());
                     self.restore_anchors.shift_remove(token_address);
                     let msg = format!(
                         "重启持仓锚点落位 | {} 首价={} BNB（重启后首价近似；buyUsd={}）",
@@ -632,22 +235,7 @@ impl AbstractEngine {
 
         // 5. sell branch
         if token.status == "bought" && !self.buying_tokens.contains(token_address) {
-            let mut effective_factors = factors.clone();
-            if self.premise_enabled {
-                let verdict = self.premise_observe_for(token_address, &effective_factors, now);
-                match verdict {
-                    PremiseObserveVerdict::Holds => {
-                        let _ = self.premise_confirm_gate_for(token_address, &effective_factors, now);
-                        return;
-                    }
-                    PremiseObserveVerdict::Confirmed => {
-                        if let Some(f) = self.build_factors_jsval(token_address, now) {
-                            effective_factors = f;
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            let effective_factors = factors.clone();
             let hard_enabled = self.ws.sell_hard_exits_enabled;
             let fb_hit = {
                 let view: &mut dyn HardExitView = &mut *self.ports.fa;
@@ -786,20 +374,6 @@ impl AbstractEngine {
                     }
                 }
             }
-        }
-        // 6.3 FP retry takeover (expired also consumes the tick)
-        if self.fp_retry.pending_of(token_address).is_some()
-            && self.fp_retry.tick_check(token_address, now).is_some()
-        {
-            match self.fp_retry_tick(token_address, factors, now) {
-                FpRetryTickResult::Resume(resume) => {
-                    let mut opts = ResumeOpts::new();
-                    opts.resume = Some(resume);
-                    let _ = self.evaluate_buy_path(token_address, factors, tick, opts);
-                }
-                _ => {}
-            }
-            return;
         }
         // 6.4 per-tick trigger leg evaluation (default off)
         if self.ws.signal_gate_per_tick_eval {
@@ -993,8 +567,7 @@ impl AbstractEngine {
         if self.lifecycle_tradable_age_too_young(token_address, now) {
             return TradeOutcome::fail("可交易类别进入时长不足");
         }
-        let resume = opts.resume.as_ref();
-        let is_resume = resume.is_some();
+        let is_resume = false;
         // 1. init strategy execution map
         if token.strategy_executions.is_empty() {
             let ids: Vec<String> = self
@@ -1025,9 +598,7 @@ impl AbstractEngine {
             _ => None,
         };
         // 3. strategy evaluation
-        let strategy_js: JsVal = if let Some(r) = resume {
-            r.strategy.clone()
-        } else {
+        let strategy_js: JsVal = {
             let fr = self.with_lifecycle_token_type(
                 token_address,
                 factor_results_from_jsval(factors),
@@ -1063,26 +634,6 @@ impl AbstractEngine {
             JsVal::String(s) => s,
             _ => String::new(),
         };
-        // 4. premise leg yields (non-resume, premise enabled)
-        if !is_resume && self.premise_enabled {
-            let trigger_counts = &self.signal_source_trigger_counts;
-            let token_counts = trigger_counts.get(token_address);
-            let yields = premise_leg_yields(&strategy_id, &self.premise_leg_ids, &|id| {
-                token_counts.and_then(|m| m.get(id)).copied().unwrap_or(0)
-            });
-            if let Some(confirm_leg) = yields {
-                let msg = format!(
-                    "{} 前提腿让位 | 确认腿 {} 已对该票发过信号（被门拒也算）",
-                    token.symbol.clone().unwrap_or_else(|| token.token.clone()),
-                    confirm_leg
-                );
-                self.log_info("EntryPremise", &msg);
-                return TradeOutcome::fail(format!(
-                    "前提腿让位: 确认腿 {} 已对该票发过信号",
-                    confirm_leg
-                ));
-            }
-        }
         // 5. log
         {
             let price = match factors.prop("currentPrice") {
@@ -1136,9 +687,6 @@ impl AbstractEngine {
                 self.log_debug("BuyEval", &msg);
                 return TradeOutcome::fail(format!("买信号节流拦截: {}", reason));
             }
-            if self.premise_enabled {
-                self.premise_throttle_unanchor_for(&strategy_id, token_address, now);
-            }
         }
         // 10. price
         let latest_price = match factors.prop("currentPrice") {
@@ -1186,13 +734,7 @@ impl AbstractEngine {
             now,
         );
         // 13. save signal (non-resume)
-        let mut signal_id: Option<String> = resume.and_then(|r| {
-            if r.signal_id.is_empty() {
-                None
-            } else {
-                Some(r.signal_id.clone())
-            }
-        });
+        let mut signal_id: Option<String> = None;
         if !is_resume {
             if self.is_live() {
                 self.start_native_balance_prefetch(token_address);
@@ -1221,28 +763,10 @@ impl AbstractEngine {
                     v => v,
                 };
                 sgm.insert("maxTriggers".into(), jsval_to_json(&max_triggers));
-                sgm.insert(
-                    "cheatRecheck".into(),
-                    Value::Bool(matches!(sg.prop("cheatRecheck"), JsVal::Bool(true))),
-                );
-                let recheck = sg.prop("recheckCondition");
-                sgm.insert(
-                    "recheckCondition".into(),
-                    if recheck.js_truthy() {
-                        jsval_to_json(&recheck)
-                    } else {
-                        Value::Null
-                    },
-                );
-                let levels = sg.prop("bpPassLevels");
-                sgm.insert(
-                    "bpPassLevels".into(),
-                    if levels.js_truthy() {
-                        jsval_to_json(&levels)
-                    } else {
-                        serde_json::json!(["good", "neutral"])
-                    },
-                );
+                let cd = sg.prop("triggerCooldownSec");
+                if cd.js_truthy() {
+                    sgm.insert("triggerCooldownSec".into(), jsval_to_json(&cd));
+                }
                 meta.insert("signalGate".into(), Value::Object(sgm));
             }
             if let Some(Value::Object(f)) = &signal.factors {
@@ -1283,151 +807,54 @@ impl AbstractEngine {
                 }
             }
         }
-        // 14. gate chain (only signalGate legs)
-        let sg = strategy_js.prop("signalGate");
-        let mut t189_sbw_burst = false;
-        if sg.is_plain_object() {
-            let pt_info = self.classify_point_type_engine_at(factors, token_address);
-            let pt_js = match &pt_info {
-                Some(info) => info.to_js_val(),
-                None => JsVal::Undefined,
-            };
-            if pt_info.is_some() {
-                signal
-                    .metadata
-                    .insert("pointType".into(), jsval_to_json(&pt_js));
-            }
-            let lifecycle_meta = self.token_lifecycle_meta(token_address);
-            if let Some(lc) = &lifecycle_meta {
-                signal.metadata.insert("tokenLifecycle".into(), lc.clone());
-            }
-            if let (Some(info), Some(sid)) = (&pt_info, signal_id.as_deref()) {
-                let meta = jsval_to_json(&info.to_js_val());
-                let mut update = Map::new();
-                update.insert("pointType".into(), meta);
-                if let Some(lc) = &lifecycle_meta {
-                    update.insert("tokenLifecycle".into(), lc.clone());
-                }
-                if self.is_live() {
-                    self.queue_signal_metadata_write(sid, Value::Object(update));
-                } else {
-                    self.update_signal_metadata(sid, &Value::Object(update), None);
-                }
-            } else if let (Some(sid), Some(lc)) = (signal_id.as_deref(), &lifecycle_meta) {
-                let mut update = Map::new();
-                update.insert("tokenLifecycle".into(), lc.clone());
-                if self.is_live() {
-                    self.queue_signal_metadata_write(sid, Value::Object(update));
-                } else {
-                    self.update_signal_metadata(sid, &Value::Object(update), None);
-                }
-            }
-            if matches!(&pt_info, Some(info) if info.type_id == "normal") {
-                if !is_resume {
-                    self.sg_record_trigger(token_address, &strategy_id, self.now_ms());
-                }
-                let exec_status = "blocked";
-                let exec_reason = "未归入任何点位类型（丢弃不交易）";
-                signal
-                    .metadata
-                    .insert("execution_status".into(), Value::String(exec_status.into()));
-                signal
-                    .metadata
-                    .insert("execution_reason".into(), Value::String(exec_reason.into()));
-                if let Some(sid) = signal_id.as_deref() {
-                    let mut patch = Map::new();
-                    patch.insert("execution_status".into(), Value::String(exec_status.into()));
-                    patch.insert("execution_reason".into(), Value::String(exec_reason.into()));
-                    if self.is_live() {
-                        self.queue_signal_metadata_write(sid, Value::Object(patch));
+        // 14. 强制因子门（配置驱动 gateLayerEnforcedGates；所有买信号统一过门）
+        let t189_sbw_burst = false;
+        if strategy_js.prop("signalGate").is_plain_object() && !is_resume {
+            self.sg_record_trigger(token_address, &strategy_id, self.now_ms());
+        }
+        let rules = self.enforced_gate_rules.clone();
+        if !rules.is_empty() {
+            match evaluate_enforced_gates(&rules, factors, signal_id.as_deref()) {
+                Ok(out) => {
+                    if let (Some(sid), Some(meta)) =
+                        (signal_id.as_deref(), out.meta_update.as_ref())
+                    {
+                        self.queue_signal_metadata_write(sid, jsval_to_json(meta));
+                    }
+                    if let (Some(sid), Some(su)) =
+                        (signal_id.as_deref(), out.status_update.as_ref())
+                    {
+                        self.update_signal_status(sid, "failed", Some(&jsval_to_json(su)), None);
+                    }
+                    let sym = token.symbol.clone().unwrap_or_default();
+                    if out.pass {
+                        self.log_info(
+                            "EnforcedGates",
+                            &format!("🧮 强制因子门 | {} 放行", sym),
+                        );
                     } else {
-                        self.update_signal_metadata(sid, &Value::Object(patch), None);
+                        let code = out.hit_code.clone().unwrap_or_default();
+                        self.log_info(
+                            "EnforcedGates",
+                            &format!("🧮 强制因子门 | {} 拒 {}", sym, code),
+                        );
+                        return TradeOutcome::fail(
+                            out.reason.unwrap_or_else(|| "因子门拒买".to_string()),
+                        );
                     }
                 }
-                let msg = format!(
-                    "🚫 点位类型未捕捉，丢弃不交易 | {}",
-                    token
-                        .symbol
-                        .clone()
-                        .unwrap_or_else(|| token.token.chars().take(10).collect())
-                );
-                self.log_info("BuyEval", &msg);
-                return TradeOutcome::fail("未归入任何点位类型（丢弃不交易）");
-            }
-            let gate_observe_only = matches!(
-                self.ws_merged.get("gateLayerObserveOnly"),
-                Some(serde_json::Value::Bool(true))
-            );
-            let point_type_policy = if gate_observe_only {
-                crate::r#abstract::gate_orchestrator::observe_only_policy()
-            } else {
-                match &pt_info {
-                    Some(info) => info.policy.clone(),
-                    None => JsVal::Null,
-                }
-            };
-            let point_type_info_js = match &pt_info {
-                Some(info) => info.to_js_val(),
-                None => JsVal::Null,
-            };
-            if !self.unified_gate_layer {
-                self.log_error(&tag, "signalGate 腿需要 unified v2 门层（Gate 0 应已拦截）");
-                return TradeOutcome::fail("门层未启用（unified v2 必需）");
-            }
-            if !is_resume {
-                self.sg_record_trigger(token_address, &strategy_id, self.now_ms());
-            }
-            let gl: GateLayerOutcome = if let Some(gl) = resume.and_then(|r| r.gate_layer.clone())
-            {
-                gl
-            } else {
-                let fa_state = self.fa_state_jsval(token_address);
-                let ctx = GateLayerContext {
-                    anchor_ms: None,
-                    fire_price_bnb,
-                    strategy_name: Some(strategy_name.clone()),
-                    signal_created_at: Some(signal.timestamp_ms),
-                    point_type_policy,
-                    fire_factors: factors.clone(),
-                    point_type_info: point_type_info_js,
-                };
-                match self.evaluate_gate_layer(
-                    token_address,
-                    &token,
-                    &fa_state,
-                    signal_id.as_deref(),
-                    &strategy_js,
-                    factors,
-                    &ctx,
-                ) {
-                    Ok(gl) => gl,
-                    Err(e) => {
-                        let msg = format!("门层评估失败: {e}");
-                        self.log_error("GateLayer", &msg);
-                        return TradeOutcome::fail(msg);
+                Err(e) => {
+                    let msg = format!("因子门异常: {}", e);
+                    self.log_error("EnforcedGates", &msg);
+                    if let Some(sid) = signal_id.as_deref() {
+                        let patch = serde_json::json!({
+                            "message": format!("因子门异常: {}", e),
+                            "reason": format!("因子门异常: {}", e),
+                        });
+                        self.update_signal_status(sid, "failed", Some(&patch), None);
                     }
+                    return TradeOutcome::fail(format!("因子门异常: {}", e));
                 }
-            };
-            t189_sbw_burst = gl.t189_sbw_burst;
-            if !gl.pass {
-                let primary_gate_fp =
-                    matches!(gl.primary.prop("gate"), JsVal::String(ref s) if s == "fp");
-                if !is_resume && primary_gate_fp {
-                    self.fp_retry_on_reject(
-                        token_address,
-                        &strategy_js,
-                        signal_id.as_deref(),
-                        fire_price_bnb,
-                        Some(signal.timestamp_ms),
-                        &strategy_name,
-                    );
-                }
-                let reason = match gl.reason {
-                    JsVal::String(s) => s,
-                    JsVal::Undefined | JsVal::Null => "门层拒买".to_string(),
-                    v => v.js_to_string(),
-                };
-                return TradeOutcome::fail(reason);
             }
         }
         // 15-17. legacy preBuy / CD158 cheat / GMGN skipped (Gate 0 fields empty)
@@ -1527,27 +954,14 @@ impl AbstractEngine {
             self.ports
                 .fa
                 .set_buy_state(&token.token, &buy_state, now_fill);
-            let pt_type = signal
-                .metadata
-                .get("pointType")
-                .and_then(|p| p.get("type"))
-                .and_then(|t| t.as_str())
-                .map(|s| s.to_string());
             self.ports
                 .fa
-                .mark_bought_by_point_type(&token.token, pt_type.as_deref());
-            let activity_as_of = resume
-                .and_then(|r| r.signal_registered_at)
-                .filter(|v| v.is_finite())
-                .unwrap_or(signal.timestamp_ms);
+                .mark_bought_by_point_type(&token.token, None);
+            let activity_as_of = signal.timestamp_ms;
             self.ports
                 .fa
                 .mark_entry_activity(&token.token, activity_as_of);
-            self.ports.fa.mark_entry_weak_zhuang(
-                &token.token,
-                pt_type.as_deref() == Some("suspected_weak_zhuang"),
-            );
-            self.premise_arm_at_fill_for(&token.token, pt_type.as_deref(), now_fill);
+            self.ports.fa.mark_entry_weak_zhuang(&token.token, false);
             if matches!(strategy_js.prop("buyPhase"), JsVal::String(ref s) if s == "repeat") {
                 self.ports.fa.mark_rebought(&token.token);
             }

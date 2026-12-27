@@ -429,7 +429,6 @@ pub struct BuyAmountParams {
     pub per_card_bnb: Option<f64>,
     pub trade_amount: f64,
     pub balance: f64,
-    pub card_quota_ratio: f64,
 }
 
 fn decimal_from_f64(v: f64) -> Option<Decimal> {
@@ -462,18 +461,7 @@ pub fn calculate_buy_amount(
     if params.cards_enabled {
         let cards = signal_cards.unwrap_or(1.0);
         let per_card = params.per_card_bnb.unwrap_or(f64::NAN);
-        let amt = if params.card_quota_ratio == 1.0 {
-            decimal_mul_to_f64(per_card, cards, None)
-        } else {
-            decimal_mul_to_f64(per_card, cards, Some(params.card_quota_ratio))
-        };
-        if params.balance >= amt {
-            amt
-        } else {
-            0.0
-        }
-    } else if params.card_quota_ratio != 1.0 {
-        let amt = decimal_mul_to_f64(params.trade_amount, params.card_quota_ratio, None);
+        let amt = decimal_mul_to_f64(per_card, cards, None);
         if params.balance >= amt {
             amt
         } else {
@@ -484,32 +472,6 @@ pub fn calculate_buy_amount(
     } else {
         params.trade_amount
     }
-}
-
-/// `_isTpaGateActiveForLoad`: true iff pointType module enabled and some
-/// effective-active point type has `policy.tpaCheck === 'active'`.
-pub fn is_tpa_gate_active_for_load(
-    modules_point_type_on: bool,
-    active_by_id: Option<&[(String, bool)]>,
-    registry: &[richer_strategy::strategy::PointTypeEntry],
-) -> bool {
-    if !modules_point_type_on {
-        return false;
-    }
-    for t in registry {
-        let on = match active_by_id.and_then(|m| m.iter().find(|(k, _)| *k == t.id)) {
-            Some((_, v)) => *v,
-            None => richer_strategy::strategy::point_type::point_type_active_default(t),
-        };
-        if !on {
-            continue;
-        }
-        let tpa = t.policy.prop("tpaCheck");
-        if matches!(tpa, richer_strategy::JsVal::String(s) if s == "active") {
-            return true;
-        }
-    }
-    false
 }
 
 /// Build a JSON value matching the JS `filterTokenMetaByAddresses` input shape.

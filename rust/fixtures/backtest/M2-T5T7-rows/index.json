@@ -69,7 +69,7 @@
     {
       "id": "bt-t6-row-sell-gate-layer-001",
       "file": "bt-t6-row-sell-gate-layer-001.json",
-      "sha256": "c0daaee5cd12968ad89b002ac6618ff7e72d9823028556be7d79e175a68e07c2",
+      "sha256": "dc387a38ab6d9700477c8c7958b7dfe9c8528a4de52a4cd343d7234707f5094b",
       "slice": "M2-T5T7-rows",
       "expectMode": "exact",
       "coverage": {

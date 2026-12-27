@@ -5,9 +5,6 @@
 
 use indexmap::IndexMap;
 use richer_core::jsnum;
-use richer_core::fa_shared_constants::ACTIVITY_HOLD_DEFAULTS;
-use richer_strategy::strategy::{effective_sell_point_type_policy, sell_point_types, SELL_POINT_TYPE_VERSION};
-use crate::sell_point_classifier::to_ordered_map;
 use richer_strategy::JsVal;
 use serde_json::Value;
 
@@ -140,72 +137,10 @@ pub struct EngineInitOutcome {
     pub logs: Vec<String>,
 }
 
-fn policy_note(p: &JsVal) -> String {
-    let mut skip: Vec<String> = Vec::new();
-    if let JsVal::Object(entries) = p {
-        for (k, v) in entries.iter() {
-            if k != "spikeExempt" && matches!(v, JsVal::String(s) if s == "skip") {
-                skip.push(k.clone());
-            }
-        }
-    }
-    let spike_ex = if matches!(prop(p, "spikeExempt"), JsVal::String(ref s) if s == "active") {
-        "冲高落袋腿不受在场门拦".to_string()
-    } else {
-        String::new()
-    };
-    let quiet_dim = prop(p, "stallQuietHold");
-    let quiet = if quiet_dim.js_truthy() && !matches!(&quiet_dim, JsVal::String(s) if s == "skip") {
-        format!("断流过滤 {}", quiet_dim.js_json_stringify())
-    } else {
-        "断流过滤关".to_string()
-    };
-    let act_dim = prop(p, "activityHold");
-    let act_hold_on = if act_dim.js_truthy() && !matches!(&act_dim, JsVal::String(s) if s == "skip") {
-        let mut entries: Vec<(String, JsVal)> = vec![
-            (
-                "minActBnb30s".to_string(),
-                JsVal::Number(ACTIVITY_HOLD_DEFAULTS.min_act_bnb30s),
-            ),
-            (
-                "maxLossPct".to_string(),
-                JsVal::Number(ACTIVITY_HOLD_DEFAULTS.max_loss_pct),
-            ),
-        ];
-        spread_js_obj(&mut entries, &act_dim);
-        Some(JsVal::object_from(entries))
-    } else {
-        None
-    };
-    let act_hold = match act_hold_on {
-        Some(a) => format!(
-            "活跃度尚在不小亏离场（30s 成交≥{}B ∧ 浮盈 −{}%~0 时拦）",
-            str_of(&prop(&a, "minActBnb30s")),
-            str_of(&prop(&a, "maxLossPct"))
-        ),
-        None => String::new(),
-    };
-    let parts: Vec<String> = vec![
-        if skip.is_empty() {
-            "在场门全拦".to_string()
-        } else {
-            format!("不拦 {}", skip.join("/"))
-        },
-        quiet,
-        act_hold,
-        spike_ex,
-    ]
-    .into_iter()
-    .filter(|s| !s.is_empty())
-    .collect();
-    parts.join("；")
-}
-
 /// `_initFactorSellFilter(rawCfg)` pure contract (logging message returned as a single line).
 pub fn engine_init_factor_sell_filter(
     raw_cfg: Option<&JsVal>,
     experiment_id: &str,
-    policy_by_id: &JsVal,
 ) -> Result<EngineInitOutcome, JsThrowError> {
     match raw_cfg {
         None | Some(JsVal::Null) | Some(JsVal::Undefined) => {
@@ -241,24 +176,6 @@ pub fn engine_init_factor_sell_filter(
     let fh = prop(&cfg, "famousHold");
     let sh = prop(&cfg, "smartHold");
     let rh = prop(&cfg, "recoveryHold");
-    let sell_pt_line = {
-        let policy_om = to_ordered_map(policy_by_id);
-        let types: Vec<String> = sell_point_types()
-            .iter()
-            .map(|t| {
-                let eff = effective_sell_point_type_policy(t, policy_om.as_ref());
-                format!("{}[{}；{}]", t.id, t.note, policy_note(&eff))
-            })
-            .collect();
-        let mut s = types.join(" ");
-        if policy_by_id.js_truthy() {
-            s.push_str(&format!(
-                " ｜ 实验级 policy 覆盖: {}",
-                policy_by_id.js_json_stringify()
-            ));
-        }
-        s
-    };
     let sh_on = sh.js_truthy() && prop(&sh, "enabled").js_truthy();
     let sh_part = if sh_on {
         let unwound = prop(&sh, "unwoundReleasePct");
@@ -291,9 +208,7 @@ pub fn engine_init_factor_sell_filter(
         " 关".to_string()
     };
     let msg = format!(
-        "卖出点位类型 {}（按市值分档，判据=marketCap BNB）：{} | 因子卖出过滤门启用：famousHold（{}s 内大买 ∧ 60s 卖出 <{} → 拦截；或仍持仓 ∧ {}s 内任意新入场） | smartHold{} | recoveryHold{} | 过滤门层 {}（各门恒算，类型 policy 未激活的门只展示不拦；实验配置 famousHold.minProfitPct/almostLaunchPct 自 SPT2 起不参与门控）",
-        SELL_POINT_TYPE_VERSION,
-        sell_pt_line,
+        "卖出过滤门启用：famousHold（{}s 内大买 ∧ 60s 卖出 <{} → 拦截；或仍持仓 ∧ {}s 内任意新入场） | smartHold{} | recoveryHold{} | 过滤门层 {}（各门恒算，未启用门只展示不拦；实验配置 famousHold.minProfitPct/almostLaunchPct 自 SPT2 起不参与门控）",
         str_of(&prop(&fh, "maxSinceBuySec")),
         str_of(&prop(&fh, "sellReleaseBnb")),
         str_of(&prop(&fh, "releaseNoBuySec")),
@@ -316,7 +231,6 @@ pub struct PersistedInfo {
     pub rule: JsVal,
     pub now_ts: f64,
     pub has_gate_layer: bool,
-    pub has_point_type: bool,
     pub info_key_count: Option<usize>,
 }
 
@@ -357,8 +271,6 @@ fn own_key_count(v: &JsVal) -> Option<usize> {
 #[allow(clippy::too_many_arguments)]
 pub fn engine_factor_sell_filter_evaluate(
     cfg: Option<&JsVal>,
-    active_by_id: Option<&JsVal>,
-    policy_by_id: Option<&JsVal>,
     token: &JsVal,
     strategy: &JsVal,
     factors: &JsVal,
@@ -383,7 +295,7 @@ pub fn engine_factor_sell_filter_evaluate(
             persisted: None,
         };
     }
-    let res = judge_sell_gate_layer(cfg, Some(factors), Some(strategy), active_by_id, policy_by_id);
+    let res = judge_sell_gate_layer(cfg, Some(factors), Some(strategy));
     let res_val = res.to_jsval();
     let token_key = str_of(&prop(token, "token"));
     let leg_key = str_of(&prop(strategy, "id"));
@@ -497,7 +409,6 @@ pub fn engine_factor_sell_filter_evaluate(
         rule: JsVal::String(rule_s.to_string()),
         now_ts,
         has_gate_layer: prop(&res_val, "gateLayer").js_truthy(),
-        has_point_type: prop(&res_val, "pointType").js_truthy(),
         info_key_count,
     };
     EngineEvalOutcome {
@@ -607,10 +518,6 @@ pub fn build_blocked_signal_shape(
     };
     if stall_ctx.js_truthy() {
         md.push(("stallClose".to_string(), stall_ctx));
-    }
-    let pt = prop(res, "pointType");
-    if pt.js_truthy() {
-        md.push(("sellPointType".to_string(), pt));
     }
     let gl = prop(res, "gateLayer");
     if gl.js_truthy() {

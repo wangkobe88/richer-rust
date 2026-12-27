@@ -14,11 +14,9 @@
 
 pub use richer_supabase::{HttpRequest, SupabaseConfig};
 
-pub mod analysis_db;
 pub mod chain;
 pub mod curl_http;
 pub mod external_market;
-pub mod gate;
 pub mod postgrest;
 pub mod postgrest_repos;
 pub mod signer;
@@ -31,11 +29,6 @@ pub use curl_http::{
     build_curl_args, build_curl_config, check_curl_available, curl_config_quote,
     curl_failure_message, parse_curl_stdout, run_curl_raw, write_curl_config_file, CurlConfigFile,
     RawHttpResponse, RawHttpTransport, SafeCurlTransport,
-};
-pub use analysis_db::{AnalysisDbAdapter, PARTICIPANT_PROFILE_COLUMNS};
-pub use gate::{
-    build_production_gate_services, build_production_gate_services_with_db, GateModuleFlags,
-    ProdGateServicesFactory,
 };
 pub use postgrest::{
     build_count_head_request, build_mutation_request, build_select_request, clean_select_columns,

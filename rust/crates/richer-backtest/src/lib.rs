@@ -11,7 +11,6 @@ pub mod backtest_exec;
 pub mod backtest_runtime;
 pub mod backtest_io;
 pub mod config;
-pub mod coverage;
 pub mod data_sources;
 pub mod determinism;
 pub mod engine;

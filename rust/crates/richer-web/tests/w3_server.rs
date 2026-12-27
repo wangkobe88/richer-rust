@@ -169,8 +169,7 @@ fn http_request(
 fn valid_pack() -> Value {
     json!({
         "buyLegs": [{"condition": "tokenAgeSec >= 0"}],
-        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}],
-        "modules": {"cheatCheck": "v2", "actFrontGate": "v2", "buyPointCheck": "v2"}
+        "sellLegs": [{"condition": "profitPercent >= 100", "cards": "all", "bypassDebounce": true}]
     })
 }
 
@@ -202,30 +201,6 @@ fn loopback_w3_registries_crud_and_page() {
     let j = r.json();
     assert_eq!(j["data"][0]["id"], "pack-1");
     assert_eq!(j["data"][0]["usageCount"], 1);
-
-    let r = http_request(addr, "GET", "/api/strategy-library/module-versions", &[], None);
-    assert_eq!(r.status, 200);
-    assert_eq!(r.json()["data"]["cheatCheck"], json!(["v1", "v2"]));
-
-    let r = http_request(
-        addr,
-        "GET",
-        "/api/strategy-library/point-types?include=condition",
-        &[],
-        None,
-    );
-    assert_eq!(r.status, 200);
-    let j = r.json();
-    assert_eq!(j["data"]["version"], "PT333");
-    assert_eq!(j["data"]["types"].as_array().expect("types").len(), 14);
-    assert_eq!(j["data"]["types"][13]["condition"], Value::Null);
-
-    let r = http_request(addr, "GET", "/api/strategy-library/sell-point-types", &[], None);
-    assert_eq!(r.status, 200);
-    let j = r.json();
-    assert_eq!(j["data"]["version"], "SPT8");
-    assert_eq!(j["data"]["gates"][0]["policyKey"], Value::Null);
-    assert_eq!(j["data"]["lines"]["usdPerBnb"], 745);
 
     let r = http_request(addr, "GET", "/api/strategy-library/pack-1", &[], None);
     assert_eq!(r.status, 200);
@@ -304,24 +279,10 @@ fn loopback_w3_registries_crud_and_page() {
 
 #[test]
 fn loopback_w3_literal_precedence_and_quirks() {
-    let state = json!({
-        "strategy_library": [
-            lib_row("module-versions"), lib_row("point-types"), lib_row("sell-point-types")
-        ]
-    });
+    let state = json!({"strategy_library": [lib_row("pack-1")]});
     let errors = json!({"strategy_library.select": {"message": "boom", "code": "XX000"}});
-    let (server, db) = TestServer::start(state, errors, None, &[]);
+    let (server, _db) = TestServer::start(state, errors, None, &[]);
     let addr = server.addr;
-    // Literal routes win over :id and do not touch DB (even with a select error).
-    for path in [
-        "/api/strategy-library/module-versions",
-        "/api/strategy-library/point-types",
-        "/api/strategy-library/sell-point-types",
-    ] {
-        let r = http_request(addr, "GET", path, &[], None);
-        assert_eq!(r.status, 200, "{path}");
-    }
-    assert!(db.calls().is_empty());
     // GET :id maps DB error to 404; PUT maps select DB error to 500.
     let r = http_request(addr, "GET", "/api/strategy-library/x", &[], None);
     assert_eq!(r.status, 404);
@@ -385,7 +346,7 @@ fn loopback_w3_literal_precedence_and_quirks() {
     assert_eq!(r.status, 400);
     assert_eq!(
         r.json()["error"],
-        "definition 必填（策略包：buyLegs/sellLegs/burstCooldown/modules——断流卖出=T233 腿化卖腿）"
+        "definition 必填（策略包：buyLegs/sellLegs/burstCooldown）"
     );
     // Invalid JSON body → W1 body-parser 500 middleware.
     let r = http_request(
@@ -423,15 +384,6 @@ fn loopback_w3_auth_and_cors_reuse_middleware() {
     let r = http_request(addr, "GET", "/api/strategy-library?token=T", &[], None);
     assert_eq!(r.status, 200);
     assert_eq!(r.json()["success"], json!(true));
-    let r = http_request(
-        addr,
-        "GET",
-        "/api/strategy-library/point-types?token=T",
-        &[],
-        None,
-    );
-    assert_eq!(r.status, 200);
-    assert_eq!(r.json()["data"]["version"], "PT333");
     let r = http_request(
         addr,
         "OPTIONS",

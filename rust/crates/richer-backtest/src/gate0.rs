@@ -22,14 +22,10 @@
 //!   base `true` never trigger.
 //! - `preBuyCheckResult.reason` shared rules live in [`crate::prebuy`].
 
-use richer_strategy::strategy::gate0::{
-    collect_gate0_jev_module_violations, BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY,
-    GATE0_JEV_MODULES,
-};
 use richer_strategy::strategy::value::JsVal;
 use serde_json::{json, Value};
 
-pub const GATE0_ERROR_CODE: &str = BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY;
+pub const GATE0_ERROR_CODE: &str = "BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY";
 pub const GATE0_AGGREGATE_HEADER: &str = "[T-Gate0/B1] BACKTEST_GATE0_UNSUPPORTED_DEPENDENCY（Jev v1 module excluded by Gate 0 / 存在未迁移的 Gate 0 停用服务依赖）：";
 
 /// Seven fail-fast leg fields in fixed scan order (E3 then E4).
@@ -212,8 +208,6 @@ pub fn json_value_to_js_val(v: &crate::js_json::JsonValue) -> JsVal {
 /// Pack-level inputs for Gate 0.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gate0PackInput {
-    /// `definition.modules` (Undefined/absent allowed).
-    pub modules: JsVal,
     pub buy_legs: Vec<JsVal>,
     pub sell_legs: Vec<JsVal>,
 }
@@ -223,12 +217,10 @@ impl Gate0PackInput {
     pub fn from_definition(definition: Option<&JsVal>) -> Gate0PackInput {
         let Some(def) = definition else {
             return Gate0PackInput {
-                modules: JsVal::Undefined,
                 buy_legs: Vec::new(),
                 sell_legs: Vec::new(),
             };
         };
-        let modules = def.prop("modules");
         let legs = |key: &str| -> Vec<JsVal> {
             match def.prop(key) {
                 JsVal::Array(items) => items.as_ref().clone(),
@@ -236,7 +228,6 @@ impl Gate0PackInput {
             }
         };
         Gate0PackInput {
-            modules,
             buy_legs: legs("buyLegs"),
             sell_legs: legs("sellLegs"),
         }
@@ -488,92 +479,6 @@ fn scan_gang(config: &JsVal, platforms: Option<&[String]>, has_gang_token_meta: 
     out
 }
 
-fn scan_modules(pack: &Gate0PackInput) -> Vec<Gate0Violation> {
-    let mut out = Vec::new();
-    // E2: M3 helper (non-v2 present modules, object key order, no short-circuit).
-    for v in collect_gate0_jev_module_violations(&pack.modules) {
-        out.push(Gate0Violation {
-            kind: Gate0ViolationKind::JevModule,
-            field: None,
-            path: None,
-            leg_kind: None,
-            leg_index: None,
-            leg_id: None,
-            module: Some(v.module.clone()),
-            key: v.key.clone(),
-            value: Some(v.value.js_json_stringify()),
-            message: v.message,
-        });
-    }
-    // E2b unified-v2 completeness (new Lead ruling U1/U2/U3).
-    let has_any_gate_key = GATE0_JEV_MODULES
-        .iter()
-        .any(|m| object_has_own(&pack.modules, m));
-    let has_factor_check = object_has_own(&pack.modules, "factorCheck");
-    let has_signal_gate_leg = pack.buy_legs.iter().any(|leg| match object_get(leg, "signalGate") {
-        Some(v) => !is_nullish(v),
-        None => false,
-    });
-    for m in GATE0_JEV_MODULES {
-        let own = object_get(&pack.modules, m);
-        let missing = own.is_none();
-        let non_v2_present = own
-            .map(|v| !is_exact_string(v, "v2"))
-            .unwrap_or(false);
-        if has_any_gate_key || (!has_any_gate_key && (has_factor_check || has_signal_gate_leg)) {
-            if missing {
-                out.push(Gate0Violation {
-                    kind: Gate0ViolationKind::UnifiedModule,
-                    field: None,
-                    path: None,
-                    leg_kind: None,
-                    leg_index: None,
-                    leg_id: None,
-                    module: Some((*m).to_string()),
-                    key: None,
-                    value: None,
-                    message: format!(
-                        "策略包 modules.{m} 缺席（M5 仅迁 unified v2 门层：cheatCheck/actFrontGate/buyPointCheck 须全为 \"v2\"）"
-                    ),
-                });
-            } else if non_v2_present {
-                // Non-v2 present already reported by E2 helper; no duplicate missing entry.
-            }
-        }
-    }
-    if has_any_gate_key || (!has_any_gate_key && (has_factor_check || has_signal_gate_leg)) {
-        if !has_factor_check {
-            out.push(Gate0Violation {
-                kind: Gate0ViolationKind::UnifiedModule,
-                field: None,
-                path: None,
-                leg_kind: None,
-                leg_index: None,
-                leg_id: None,
-                module: Some("factorCheck".to_string()),
-                key: None,
-                value: None,
-                message: "策略包 modules.factorCheck 缺席（unified v2 门层需 factorCheck 启用）".to_string(),
-            });
-        }
-    }
-    if !has_any_gate_key && has_signal_gate_leg {
-        out.push(Gate0Violation {
-            kind: Gate0ViolationKind::UnifiedModule,
-            field: None,
-            path: None,
-            leg_kind: None,
-            leg_index: None,
-            leg_id: None,
-            module: None,
-            key: None,
-            value: None,
-            message: "策略包含 signalGate 买腿但 modules 未启用 unified v2 门层（cheatCheck/actFrontGate/buyPointCheck 须全为 \"v2\" 且 factorCheck 在场）".to_string(),
-        });
-    }
-    out
-}
-
 fn scan_legs(pack: &Gate0PackInput) -> Vec<Gate0Violation> {
     let mut out = Vec::new();
     for (leg_kind, legs) in [("buy", &pack.buy_legs), ("sell", &pack.sell_legs)] {
@@ -645,16 +550,6 @@ pub fn check_gate0_config(input: &Gate0Input) -> Result<(), Gate0Error> {
     to_gate0_result(collect_config_violations(input))
 }
 
-/// Phase 2 (fixed order ③④): pack `modules` E2 helper (M3, own-key order) ->
-/// E2b unified-v2 completeness (U1/U2/U3). Must run BEFORE `resolveModules`.
-pub fn check_gate0_modules(input: &Gate0Input) -> Result<(), Gate0Error> {
-    let mut violations = Vec::new();
-    if let Some(pack) = input.pack {
-        violations.extend(scan_modules(pack));
-    }
-    to_gate0_result(violations)
-}
-
 /// Phase 3 (fixed order ⑦): E3/E4 buyLegs/sellLegs seven legacy fields. Must
 /// run AFTER `resolveModules`/standard pack validation.
 pub fn check_gate0_legs(input: &Gate0Input) -> Result<(), Gate0Error> {
@@ -674,7 +569,6 @@ pub fn check_gate0_legs(input: &Gate0Input) -> Result<(), Gate0Error> {
 pub fn check_gate0(input: &Gate0Input) -> Result<(), Gate0Error> {
     let mut violations = collect_config_violations(input);
     if let Some(pack) = input.pack {
-        violations.extend(scan_modules(pack));
         violations.extend(scan_legs(pack));
     }
     to_gate0_result(violations)

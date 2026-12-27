@@ -1,12 +1,6 @@
 //! Sell gate layer decision core (`src/trading-engine/core/sell-gate-layer.js`, SG8).
 
-use richer_core::fa_shared_constants::{
-    is_entry_small_sell_bundle_exit_condition, is_market_maker_buy_type,
-};
-use richer_core::fa_pure_monitors::{
-    is_mm_shape_exempt_buy_type_value, mm_loss_drawdown_condition_matches,
-    mm_positive_type_condition_matches, MM_SHAPE_BROKEN_MIN_SEC,
-};
+use richer_core::fa_shared_constants::is_entry_small_sell_bundle_exit_condition;
 use richer_strategy::JsVal;
 use serde_json::Value;
 
@@ -15,7 +9,6 @@ use crate::factor_sell_filter::{
     DOWNTREND_CONFIRM_SEC, MM_LOSS_BROKEN_GAP64_PCT, MM_LOSS_BROKEN_IDLE_SEC,
 };
 use crate::jsutil::*;
-use crate::sell_point_classifier::classify_sell_point_type_core;
 use crate::sell_side::dip_bounce_exit::DIP_BOUNCE_EXIT_BUY_TYPE;
 use crate::sell_side::profit_lock_exit::{
     is_profit_lock_exit_condition, profit_lock_tier_basis, PROFIT_LOCK_HIGH_TIER_EXEMPT_MAX_AGE_SEC,
@@ -33,7 +26,6 @@ pub const SELL_GATE_CHAIN: [&str; 7] = [
     "activity_hold",
 ];
 pub const DOWNTREND_LEG_SIGNATURE_FACTOR: &str = "fallLegSec";
-pub const PROFIT_LOCK_FAMOUS_SMART_ENFORCED_BUY_TYPES: [&str; 1] = ["market_maker_late_pit"];
 pub const WEAK_ZHUANG_HEAT_MIN_ACT30_BNB: f64 = 0.19;
 
 #[derive(Debug, Clone, Copy)]
@@ -202,37 +194,16 @@ impl Activation {
     }
 }
 
-pub fn resolve_sell_gate_activation(policy: Option<&JsVal>) -> Activation {
-    let empty;
-    let p = match policy {
-        Some(v) if v.js_truthy() => v,
-        _ => {
-            empty = JsVal::object();
-            &empty
-        }
-    };
-    let state = |k: &str| -> &'static str {
-        if matches!(prop(p, k), JsVal::String(ref s) if s == "skip") {
-            "skip"
-        } else {
-            "active"
-        }
-    };
-    let obj_state = |k: &str| -> &'static str {
-        let v = prop(p, k);
-        if v.js_truthy() && !matches!(&v, JsVal::String(s) if s == "skip") {
-            "active"
-        } else {
-            "skip"
-        }
-    };
+pub fn resolve_sell_gate_activation() -> Activation {
+    // 脱离 pointType 后的默认激活集：名人在场/聪明钱/机器在场/低位回涨门
+    // 按实验配置（factorSellFilter）决定实际启停；断流过滤 / 活跃度门缺省关。
     Activation {
-        famous_hold: state("famousHold"),
-        smart_hold: state("smartHold"),
-        machine_hold: state("machineHold"),
-        recovery_hold: state("recoveryHold"),
-        stall_quiet_hold: obj_state("stallQuietHold"),
-        activity_hold: obj_state("activityHold"),
+        famous_hold: "active",
+        smart_hold: "active",
+        machine_hold: "active",
+        recovery_hold: "active",
+        stall_quiet_hold: "skip",
+        activity_hold: "skip",
     }
 }
 
@@ -391,7 +362,6 @@ pub fn evaluate_sell_gate_arms(
     cfg: Option<&JsVal>,
     factors: Option<&JsVal>,
     leg: Option<&JsVal>,
-    policy: Option<&JsVal>,
 ) -> Arms {
     let cfg_owned;
     let cfg = match cfg {
@@ -470,10 +440,7 @@ pub fn evaluate_sell_gate_arms(
         JsVal::Null
     };
     let spike_leg = cond.map(spike_leg_signature).unwrap_or(false);
-    let policy_truthy = policy.map(|p| p.js_truthy()).unwrap_or(false);
-    let spike_trim_exempt = spike_leg
-        && policy_truthy
-        && matches!(policy.map(|p| prop(p, "spikeExempt")), Some(JsVal::String(s)) if s == "active");
+    let spike_trim_exempt = false;
 
     let profit_lock_leg = cond.map(is_profit_lock_exit_condition).unwrap_or(false);
     let profit_lock_tier_mcap = if profit_lock_leg {
@@ -498,43 +465,13 @@ pub fn evaluate_sell_gate_arms(
             .map(|v| v >= PROFIT_LOCK_HIGH_TIER_MIN_MCAP && profit_lock_age_within)
             .unwrap_or(false);
     let profit_lock_exempt = profit_lock_low_tier_exempt || profit_lock_high_tier_exempt;
-    let bought_ptype_is_enforced = matches!(
-        &bought_ptype,
-        JsVal::String(s) if PROFIT_LOCK_FAMOUS_SMART_ENFORCED_BUY_TYPES.contains(&s.as_str())
-    );
-    let profit_lock_fs_exempt =
-        profit_lock_low_tier_exempt || (profit_lock_high_tier_exempt && !bought_ptype_is_enforced);
-    let dip_bounce_exit_leg = match cond {
-        Some(t) => {
-            t.contains(&format!(
-                "boughtByPointType == '{}' AND",
-                DIP_BOUNCE_EXIT_BUY_TYPE
-            )) && t.contains("drawdownFromHighestSinceLastBuy")
-        }
-        None => false,
-    };
+    let profit_lock_fs_exempt = profit_lock_exempt;
+    let dip_bounce_exit_leg = false;
     let entry_small_sell_bundle_exit_leg =
         matches!(cond, Some(t) if is_entry_small_sell_bundle_exit_condition(t));
 
-    let mm_loss_broken_exempt = matches!(&bought_ptype, JsVal::String(s) if is_market_maker_buy_type(s))
-        && matches!(&pp, JsVal::Number(n) if n.is_finite() && *n < 0.0)
-        && (matches!(&gap64, JsVal::Number(n) if n.is_finite() && *n < MM_LOSS_BROKEN_GAP64_PCT)
-            || matches!(&idle_sub, JsVal::Number(n) if n.is_finite() && *n >= MM_LOSS_BROKEN_IDLE_SEC));
-    let mm_shape_bought_ok = match &bought_ptype {
-        JsVal::String(s) => is_mm_shape_exempt_buy_type_value(&Value::String(s.clone())),
-        _ => false,
-    };
-    let mm_shape_leg_ok = match cond {
-        Some(t) if !t.is_empty() => {
-            mm_positive_type_condition_matches(t) && mm_loss_drawdown_condition_matches(t)
-        }
-        _ => false,
-    };
-    let mm_shape_broken_long_exempt = mm_shape_bought_ok
-        && as_finite(&mm_shape_broken_sec)
-            .map(|v| v >= MM_SHAPE_BROKEN_MIN_SEC)
-            .unwrap_or(false)
-        && mm_shape_leg_ok;
+    let mm_loss_broken_exempt = false;
+    let mm_shape_broken_long_exempt = false;
     let downtrend_confirmed_exempt = matches!(&pp, JsVal::Number(n) if n.is_finite() && *n <= 0.0)
         && matches!(&fall_sec, JsVal::Number(n) if n.is_finite() && *n >= DOWNTREND_CONFIRM_SEC)
         && matches!(&fall_depth, JsVal::Number(n) if n.is_finite() && *n >= DOWNTREND_CONFIRM_DEPTH_PCT);
@@ -682,11 +619,7 @@ pub fn evaluate_sell_gate_arms(
     };
 
     // stall_quiet_hold
-    let quiet_dim = if policy_truthy {
-        policy.map(|p| prop(p, "stallQuietHold")).unwrap_or(JsVal::Undefined)
-    } else {
-        JsVal::Undefined
-    };
+    let quiet_dim = JsVal::Undefined;
     let quiet_policy: JsVal = if quiet_dim.is_nullish() {
         JsVal::Null
     } else if matches!(&quiet_dim, JsVal::String(s) if s == "skip") {
@@ -724,11 +657,7 @@ pub fn evaluate_sell_gate_arms(
         });
 
     // activity_hold
-    let act_dim = if policy_truthy {
-        policy.map(|p| prop(p, "activityHold")).unwrap_or(JsVal::Undefined)
-    } else {
-        JsVal::Undefined
-    };
+    let act_dim = JsVal::Undefined;
     let act_policy: JsVal = if act_dim.is_nullish() {
         JsVal::Null
     } else if matches!(&act_dim, JsVal::String(s) if s == "skip") {
@@ -886,15 +815,8 @@ pub fn row_value(id: &str, cfg: Option<&JsVal>, arms: &Arms) -> String {
                 fmt_val(&e_famous_circ),
                 fmt_val(&e_since_any),
             );
-            let exempt_type = match &e_bought {
-                JsVal::String(s) => is_mm_shape_exempt_buy_type_value(&Value::String(s.clone())),
-                _ => false,
-            };
-            if exempt_type && is_num_v(&e_mm_shape_broken) {
-                format!("{} · 破位时长={}s", base, fmt_val(&e_mm_shape_broken))
-            } else {
-                base
-            }
+            let _ = e_mm_shape_broken;
+            base
         }
         "smart_hold" => {
             let mut s = format!(
@@ -1271,11 +1193,10 @@ pub fn decide_sell_gate_layer(
     cfg: Option<&JsVal>,
     factors: Option<&JsVal>,
     leg: Option<&JsVal>,
-    policy: Option<&JsVal>,
 ) -> SellGateDecision {
     let cfg_val = cfg.unwrap_or(&JsVal::Null);
-    let activation = resolve_sell_gate_activation(policy);
-    let arms = evaluate_sell_gate_arms(cfg, factors, leg, policy);
+    let activation = resolve_sell_gate_activation();
+    let arms = evaluate_sell_gate_arms(cfg, factors, leg);
     let has_cfg = cfg_val.js_truthy() && prop(cfg_val, "famousHold").js_truthy();
     let policy_on = |gate_id: &str| -> bool {
         match gate_def_for_row(gate_id).policy_key {
@@ -1468,21 +1389,11 @@ pub fn summarize_sell_gate_layer_value(rows: &JsVal) -> JsVal {
     ])
 }
 
-/// `buildSellGateLayerSection(dec, pointType)` from a JS-value decision object.
-pub fn build_sell_gate_layer_section_from_jsval(dec: &JsVal, point_type: &JsVal) -> JsVal {
-    let spt = if point_type.js_truthy() {
-        JsVal::object_pairs([
-            ("type", prop(point_type, "type")),
-            ("label", prop(point_type, "label")),
-            ("version", prop(point_type, "version")),
-        ])
-    } else {
-        JsVal::Null
-    };
+/// `buildSellGateLayerSection(dec)` from a JS-value decision object.
+pub fn build_sell_gate_layer_section_from_jsval(dec: &JsVal) -> JsVal {
     JsVal::object_pairs([
         ("v", JsVal::str(SELL_GATE_LAYER_VERSION)),
         ("pass", JsVal::Bool(matches!(prop(dec, "pass"), JsVal::Bool(true)))),
-        ("sellPointType", spt),
         ("activation", prop(dec, "activation")),
         ("summary", prop(dec, "summary")),
         ("primary", prop(dec, "primary")),
@@ -1490,21 +1401,11 @@ pub fn build_sell_gate_layer_section_from_jsval(dec: &JsVal, point_type: &JsVal)
     ])
 }
 
-/// `buildSellGateLayerSection(dec, pointType)`.
-pub fn build_sell_gate_layer_section_val(dec: &SellGateDecision, point_type: &JsVal) -> JsVal {
-    let spt = if point_type.js_truthy() {
-        JsVal::object_pairs([
-            ("type", prop(point_type, "type")),
-            ("label", prop(point_type, "label")),
-            ("version", prop(point_type, "version")),
-        ])
-    } else {
-        JsVal::Null
-    };
+/// `buildSellGateLayerSection(dec)`.
+pub fn build_sell_gate_layer_section_val(dec: &SellGateDecision) -> JsVal {
     JsVal::object_pairs([
         ("v", JsVal::str(SELL_GATE_LAYER_VERSION)),
         ("pass", JsVal::Bool(dec.pass)),
-        ("sellPointType", spt),
         ("activation", dec.activation.to_jsval()),
         ("summary", dec.summary.to_jsval()),
         (
@@ -1530,7 +1431,6 @@ pub struct JudgeSellGateLayerResult {
     pub blocked: bool,
     pub rule: Option<&'static str>,
     pub info: JsVal,
-    pub point_type: JsVal,
     pub gate_layer: JsVal,
 }
 
@@ -1546,7 +1446,6 @@ impl JudgeSellGateLayerResult {
                 },
             ),
             ("info", self.info.clone()),
-            ("pointType", self.point_type.clone()),
             ("gateLayer", self.gate_layer.clone()),
         ])
     }
@@ -1555,13 +1454,11 @@ impl JudgeSellGateLayerResult {
     }
 }
 
-/// `judgeSellGateLayer(cfg, factors, leg, activeById = null, policyById = null)`.
+/// `judgeSellGateLayer(cfg, factors, leg)`.
 pub fn judge_sell_gate_layer(
     cfg: Option<&JsVal>,
     factors: Option<&JsVal>,
     leg: Option<&JsVal>,
-    active_by_id: Option<&JsVal>,
-    policy_by_id: Option<&JsVal>,
 ) -> JudgeSellGateLayerResult {
     let null_v = JsVal::Null;
     let factors_v = factors.unwrap_or(&null_v);
@@ -1577,48 +1474,31 @@ pub fn judge_sell_gate_layer(
             blocked: false,
             rule: None,
             info: legacy.info,
-            point_type: JsVal::Null,
             gate_layer: JsVal::Null,
         };
     }
-    let point_type = if fh_truthy {
-        classify_sell_point_type_core(
-            factors_v,
-            active_by_id.unwrap_or(&null_v),
-            policy_by_id.unwrap_or(&null_v),
-        )
-    } else {
-        JsVal::Null
-    };
-    let policy_val = if point_type.js_truthy() {
-        prop(&point_type, "policy")
-    } else {
-        JsVal::Null
-    };
-    let dec = decide_sell_gate_layer(cfg, factors, leg, Some(&policy_val));
-    let section = build_sell_gate_layer_section_val(&dec, &point_type);
+    let dec = decide_sell_gate_layer(cfg, factors, leg);
+    let section = build_sell_gate_layer_section_val(&dec);
     JudgeSellGateLayerResult {
         blocked: !dec.pass,
         rule: dec.rule,
         info: legacy.info,
-        point_type,
         gate_layer: section,
     }
 }
 
 // ───────────────────────── Value-level entry points ─────────────────────────
 
-pub fn resolve_sell_gate_activation_value(policy: &JsVal) -> Value {
-    jval(&resolve_sell_gate_activation(Some(policy)).to_jsval())
+pub fn resolve_sell_gate_activation_value() -> Value {
+    jval(&resolve_sell_gate_activation().to_jsval())
 }
 
 pub fn evaluate_sell_gate_arms_value(
     cfg: &JsVal,
     factors: &JsVal,
     leg: &JsVal,
-    policy: &JsVal,
 ) -> Value {
-    let arms = evaluate_sell_gate_arms(Some(cfg), Some(factors), Some(leg), Some(policy));
+    let arms = evaluate_sell_gate_arms(Some(cfg), Some(factors), Some(leg));
     jval(&arms.to_jsval())
 }
 
@@ -1626,8 +1506,7 @@ pub fn decide_sell_gate_layer_value(input: &JsVal) -> Value {
     let cfg = prop(input, "cfg");
     let factors = prop(input, "factors");
     let leg = prop(input, "leg");
-    let policy = prop(input, "policy");
-    let dec = decide_sell_gate_layer(Some(&cfg), Some(&factors), Some(&leg), Some(&policy));
+    let dec = decide_sell_gate_layer(Some(&cfg), Some(&factors), Some(&leg));
     jval(&dec.to_jsval())
 }
 
@@ -1635,16 +1514,8 @@ pub fn judge_sell_gate_layer_value(
     cfg: &JsVal,
     factors: &JsVal,
     leg: &JsVal,
-    active_by_id: &JsVal,
-    policy_by_id: &JsVal,
 ) -> Value {
-    let res = judge_sell_gate_layer(
-        Some(cfg),
-        Some(factors),
-        Some(leg),
-        Some(active_by_id),
-        Some(policy_by_id),
-    );
+    let res = judge_sell_gate_layer(Some(cfg), Some(factors), Some(leg));
     res.to_value()
 }
 
@@ -1718,9 +1589,6 @@ pub fn persist_blocked_signal_shape(
     ];
     if stall_ctx.js_truthy() {
         md.push(("stallClose".to_string(), jval(stall_ctx)));
-    }
-    if prop(res, "pointType").js_truthy() {
-        md.push(("sellPointType".to_string(), jval(&prop(res, "pointType"))));
     }
     if prop(res, "gateLayer").js_truthy() {
         md.push(("sellGateLayer".to_string(), jval(&prop(res, "gateLayer"))));

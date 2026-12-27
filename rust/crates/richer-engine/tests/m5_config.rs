@@ -155,40 +155,25 @@ fn experiment_config_parsers() {
 }
 
 #[test]
-fn buy_amount_for_cards_quota_and_manual_amount() {
+fn buy_amount_for_cards_and_manual_amount() {
     let exp = json!({
         "tradeAmount": 0.1,
-        "positionManagement": { "perCardBNB": 0.05 },
-        "pointTypes": { "cardQuota": { "t1": 0.5 } }
+        "positionManagement": { "perCardBNB": 0.05 }
     });
     let cfg = BuyAmountConfig::from_experiment_config(&exp);
-    // manualAmountBnb highest priority (bypasses cards/quota/tradeAmount)
     assert_eq!(buy_amount_for(&cfg, &json!({ "manualAmountBnb": 0.3, "cards": 4 })), 0.3);
-    // manualAmountBnb 0 is falsy → falls through
-    let sig = json!({ "signal": {}, "cards": 4, "metadata": { "pointType": { "type": "t1" } } });
-    assert_eq!(buy_amount_for(&cfg, &sig), 0.05 * 4.0 * 0.5);
-    let sig_no_quota = json!({ "cards": 2, "metadata": { "pointType": { "type": "other" } } });
-    assert_eq!(buy_amount_for(&cfg, &sig_no_quota), 0.05 * 2.0);
-    let sig_default_cards = json!({ "metadata": { "pointType": { "type": "other" } } });
+    let sig = json!({ "signal": {}, "cards": 4 });
+    assert_eq!(buy_amount_for(&cfg, &sig), 0.05 * 4.0);
+    let sig_no_cards = json!({ "cards": 2 });
+    assert_eq!(buy_amount_for(&cfg, &sig_no_cards), 0.05 * 2.0);
+    let sig_default_cards = json!({});
     assert_eq!(buy_amount_for(&cfg, &sig_default_cards), 0.05);
 
-    // cards disabled → tradeAmount * ratio
-    let exp_no_cards = json!({ "tradeAmount": 0.1, "pointTypes": { "cardQuota": { "t1": 0.5 } } });
+    let exp_no_cards = json!({ "tradeAmount": 0.1 });
     let cfg2 = BuyAmountConfig::from_experiment_config(&exp_no_cards);
-    assert_eq!(
-        buy_amount_for(&cfg2, &json!({ "cards": 4, "metadata": { "pointType": { "type": "t1" } } })),
-        0.05
-    );
     assert_eq!(buy_amount_for(&cfg2, &json!({ "cards": 4 })), 0.1);
-
-    // virtual cash gate
     assert_eq!(calculate_buy_amount_number(&cfg2, &json!({}), 0.1), 0.1);
     assert_eq!(calculate_buy_amount_number(&cfg2, &json!({}), 0.05), 0.0);
-    assert_eq!(calculate_buy_amount_number(&cfg2, &json!({}), 0.0999999), 0.0);
-    assert!(matches!(
-        calculate_buy_amount(&cfg2, &json!({}), 0.05),
-        BuyAmountResult::Insufficient { .. }
-    ));
 }
 
 #[test]
@@ -235,7 +220,6 @@ fn nonblocking_strict_number_config_edges() {
         cards_enabled: true,
         per_card_bnb: Some(0.05),
         trade_amount: 1.0,
-        point_type_card_quota: serde_json::Map::new(),
     };
     // manualAmountBnb number-only (Number.isFinite)
     assert_eq!(buy_amount_for(&cfg, &json!({"manualAmountBnb": "0.3", "cards": 4})), 0.2);

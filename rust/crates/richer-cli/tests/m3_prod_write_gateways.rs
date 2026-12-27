@@ -14,14 +14,13 @@ use std::sync::{Arc, Mutex};
 
 use richer_analysis::jsutil::prop;
 use richer_analysis::strategy_library::StrategyLibraryRepo;
-use richer_cli::backtest_token_case::BtcGateway;
 use richer_cli::build_token_profiles::{
     run_with_opts as run_build_token_profiles, BuildEnv, TokenProfileGateway,
 };
 use richer_cli::clone_experiment::{run_clone_experiment, CloneEnv};
 use richer_cli::exp_tools::{run_exp_window, ExpWindowEnv};
 use richer_cli::prod_gateways::{
-    ProdBtcGateway, ProdCloneGateway, ProdExpWindowGateway, ProdStrategyLibraryRepo, ProdStore,
+    ProdCloneGateway, ProdExpWindowGateway, ProdStrategyLibraryRepo, ProdStore,
 };
 use richer_cli::strategy_tools::{deploy_pack, StrategyToolEnv};
 use richer_core::{Clock, FixedClock};
@@ -109,7 +108,6 @@ fn clone_pack_row() -> Value {
         "definition": {
             "buyLegs": [{"priority": 1, "condition": "tokenAgeSec >= 15"}],
             "sellLegs": [{"priority": 0, "condition": "profitPercent > 100", "cards": 1}],
-            "modules": {"pointType": "v1", "cheatCheck": "v2"}
         }
     })
 }
@@ -289,7 +287,6 @@ fn clone_loopback_live_executor_and_reuse_wallet() {
         "definition": {
             "buyLegs": [{"priority": 1, "condition": "tokenAgeSec >= 15"}],
             "sellLegs": [{"priority": 0, "condition": "profitPercent > 100", "cards": 1}],
-            "modules": {"pointType": "v1"}
         }
     });
     let server = FakePostgrest::start({
@@ -503,8 +500,7 @@ fn clone_loopback_case_collection_maybe_single_and_missing_pack() {
                         "definition": {
                             "buyLegs": [{"priority": 1, "condition": "tokenAgeSec >= 15"}],
                             "sellLegs": [],
-                            "modules": {"pointType": "v1"}
-                        }
+                                        }
                     })
                     .to_string(),
                 );
@@ -608,7 +604,6 @@ fn minimal_pack_def() -> Value {
             "cards": 1,
             "sellDebounce": {"debounceMs": 1000, "minTicks": 1, "maxWaitMs": 60000}
         }],
-        "modules": {}
     })
 }
 
@@ -796,7 +791,7 @@ fn strategy_repo_loopback_read_write_and_version_upsert() {
     let bad_payload = jsv(&json!({
         "name": "bad",
         "description": "",
-        "definition": {"buyLegs": [], "sellLegs": [], "modules": {}}
+        "definition": {"buyLegs": [], "sellLegs": []}
     }));
     let err_bad = repo.create(&bad_payload).unwrap_err();
     assert!(err_bad.contains("buyLegs 必须是非空数组"), "{}", err_bad);
@@ -972,206 +967,6 @@ fn strategy_deploy_cli_library_loopback_commit() {
 }
 
 // ───────────────────────────── backtest-token-case create ─────────────────────────────
-
-#[test]
-fn btc_create_validation_error_and_single_object_response() {
-    let server = FakePostgrest::start(|req| match req.path.as_str() {
-        "/rest/v1/experiments" => {
-            if req.method != "POST"
-                || req.query_get("on_conflict") != Some("id")
-                || req.query_get("select") != Some("*")
-                || req.header("prefer")
-                    != Some("resolution=merge-duplicates, return=representation")
-                || req.header("accept") != Some("application/vnd.pgrst.object+json")
-            {
-                return ServerResponse::json(400, r#"{"message":"tampered upsert"}"#);
-            }
-            let body = json_body(req);
-            // Return the inserted row as a JSON object (PostgREST single shape).
-            ServerResponse::json(200, body.to_string())
-        }
-        _ => ServerResponse::json(404, r#"{"message":"nf"}"#),
-    });
-    let mut gw = ProdBtcGateway::new(server.store());
-    // validation failure (kline_type) happens before any HTTP request.
-    let bad_cfg = jsv(&json!({
-        "name": "bt-case",
-        "description": "d",
-        "kline_type": "2m",
-        "backtest": {"startTime": "a", "endTime": "b", "signalGateReal": true},
-        "strategyId": "pack-id"
-    }));
-    let err = gw.create_experiment(&bad_cfg).unwrap_err();
-    assert_eq!(
-        err,
-        "实验数据验证失败: klineType must be one of: 1m, 5m, 15m, 30m, 1h, 4h, 1d"
-    );
-    assert!(server.requests().is_empty(), "validation error must not hit HTTP");
-
-    // valid config -> one POST with toDatabaseFormat payload, returns {id}.
-    let cfg = jsv(&json!({
-        "name": "bt-case-0xaaaaaa-pack-v1门链",
-        "description": "单 case 门链回测",
-        "backtest": {"startTime": "2026-01-01T00:00:00.000Z", "endTime": "2026-01-01T00:30:00.000Z", "signalGateReal": true, "tokenAddresses": ["0xa"]},
-        "strategyId": "pack-id",
-        "fourmemeWs": {"buySignalMaxPerToken": 2}
-    }));
-    let container = gw.create_experiment(&cfg).expect("create");
-    let id = prop(&container, "id").js_to_string();
-    assert_eq!(id.len(), 36);
-    let reqs = server.requests();
-    assert_eq!(reqs.len(), 1);
-    let post = &reqs[0];
-    assert_eq!(post.method, "POST");
-    let body = json_body(post);
-    assert_eq!(body["experiment_name"], "bt-case-0xaaaaaa-pack-v1门链");
-    assert_eq!(body["experiment_description"], "单 case 门链回测");
-    assert_eq!(body["trading_mode"], "backtest");
-    assert_eq!(body["status"], "initializing");
-    assert_eq!(body["strategy_type"], "fourmeme_earlyreturn");
-    assert_eq!(body["blockchain"], "bsc");
-    assert_eq!(body["kline_type"], "1m");
-    assert_eq!(body["id"], id);
-    assert_eq!(body["config"]["strategyId"], "pack-id");
-    assert_eq!(body["stats"], Value::Null);
-    assert_service_auth(post, TEST_SERVICE_KEY);
-
-    // DB upsert failure is swallowed like JS `save()` (container still returned).
-    let fail_server = FakePostgrest::start(|_| {
-        ServerResponse::json(500, r#"{"message":"db down"}"#)
-    });
-    let mut gw_fail = ProdBtcGateway::new(fail_server.store());
-    let container_fail = gw_fail.create_experiment(&cfg).expect("save error swallowed");
-    assert_eq!(prop(&container_fail, "id").js_to_string().len(), 36);
-    assert_eq!(fail_server.requests().len(), 1);
-}
-
-#[test]
-fn btc_create_missing_env_fails_loud_before_validation() {
-    // JS ExperimentFactory.getInstance() constructs dbManager.getClient()
-    // before createFromConfig -> missing/anon-only env fails loud (not swallowed).
-    let mut gw_missing = ProdBtcGateway::new(ProdStore::from_pairs(&[]));
-    let err = gw_missing.create_experiment(&JsVal::object()).unwrap_err();
-    assert!(err.contains("数据库配置错误"), "{}", err);
-    assert!(err.contains("SUPABASE_URL 未设置"), "{}", err);
-
-    let mut gw_anon = ProdBtcGateway::new(ProdStore::from_pairs(&[
-        ("SUPABASE_URL", "http://127.0.0.1:9"),
-        ("SUPABASE_ANON_KEY", "anon-must-not-be-used"),
-    ]));
-    let err_anon = gw_anon.create_experiment(&JsVal::object()).unwrap_err();
-    assert!(err_anon.contains("SUPABASE_SERVICE_KEY 未设置"), "{}", err_anon);
-    assert!(!err_anon.contains("anon-must-not-be-used"));
-}
-
-#[test]
-fn btc_cli_binary_create_commit_loopback() {
-    let server = FakePostgrest::start(|req| match req.path.as_str() {
-        "/rest/v1/experiments" => match req.method.as_str() {
-            "GET" => {
-                if req.query_get("select") == Some("id,experiment_name,config")
-                    && req.query_get("id") == Some("eq.exp-src")
-                    && req.query_get("limit") == Some("1")
-                {
-                    return ServerResponse::rows(&[json!({
-                        "id": "exp-src",
-                        "experiment_name": "Base",
-                        "config": {
-                            "strategyId": "11111111-1111-1111-1111-111111111111",
-                            "backtest": {"signalGateReal": true, "sourceExperimentId": "src-1"},
-                            "fourmemeWs": {"buySignalMaxPerToken": 1}
-                        }
-                    })]);
-                }
-                ServerResponse::json(400, r#"{"message":"tampered exp get"}"#)
-            }
-            "POST" => {
-                if req.query_get("on_conflict") != Some("id")
-                    || req.query_get("select") != Some("*")
-                {
-                    return ServerResponse::json(400, r#"{"message":"tampered exp insert"}"#);
-                }
-                let body = json_body(req);
-                assert_eq!(body["trading_mode"], "backtest");
-                assert_eq!(body["status"], "initializing");
-                assert_eq!(body["config"]["backtest"]["tokenAddresses"], json!(["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]));
-                assert_eq!(body["config"]["backtest"]["signalGateReal"], true);
-                assert_eq!(body["config"]["fourmemeWs"]["buySignalMaxPerToken"], 2);
-                ServerResponse::json(200, body.to_string())
-            }
-            _ => ServerResponse::json(405, r#"{"message":"method"}"#),
-        },
-        "/rest/v1/wss_events" => {
-            if req.query_get("select") == Some("block_time")
-                && req.query_get("kind") == Some("eq.token_create")
-                && req.query_get("token_address")
-                    == Some("eq.0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-                && req.query_get("order") == Some("block_time.asc")
-                && req.query_get("limit") == Some("1")
-            {
-                return ServerResponse::rows(&[json!({"block_time": "2026-01-01T00:00:00.000Z"})]);
-            }
-            ServerResponse::json(400, r#"{"message":"tampered events"}"#)
-        }
-        "/rest/v1/strategy_library" => {
-            if req.query_get("select") == Some("id,name,version,definition,updated_at")
-                && req.query_get("name") == Some("eq.trading-standard-v1")
-                && req.query_get("limit") == Some("1")
-            {
-                return ServerResponse::rows(&[json!({
-                    "id": "11111111-1111-1111-1111-111111111111",
-                    "name": "trading-standard-v1",
-                    "version": 7,
-                    "definition": {
-                        "buyLegs": [{"priority": 1, "condition": "tokenAgeSec >= 15"}, {"priority": 2, "condition": "tradeCount >= 1"}],
-                        "sellLegs": [{"priority": 0, "condition": "profitPercent > 100"}],
-                        "modules": {"cheatCheck": "v2", "buyPointCheck": "v2"}
-                    },
-                    "updated_at": "2026-01-01T00:00:00Z"
-                })]);
-            }
-            ServerResponse::json(400, r#"{"message":"tampered lib"}"#)
-        }
-        _ => ServerResponse::json(404, r#"{"message":"nf"}"#),
-    });
-    let work = tmp_dir("btc-cli-create");
-    let out = Command::new(env!("CARGO_BIN_EXE_richer-cli"))
-        .args([
-            "backtest-token-case",
-            "--src",
-            "exp-src",
-            "--token",
-            "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "--commit",
-        ])
-        .current_dir(&work)
-        .env("SUPABASE_URL", &server.addr)
-        .env("SUPABASE_SERVICE_KEY", TEST_SERVICE_KEY)
-        .env_remove("SUPABASE_ANON_KEY")
-        .output()
-        .expect("spawn richer-cli btc create");
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-    assert_eq!(out.status.code(), Some(0), "stdout={} stderr={}", stdout, stderr);
-    let line = stdout
-        .lines()
-        .find(|l| l.starts_with("NEW_EXP_ID="))
-        .expect("NEW_EXP_ID line");
-    let new_id = line.trim_start_matches("NEW_EXP_ID=");
-    assert_eq!(new_id.len(), 36);
-    assert!(stdout.contains(&format!("--run {}", new_id)), "{}", stdout);
-    assert!(!stdout.contains(TEST_SERVICE_KEY) && !stderr.contains(TEST_SERVICE_KEY));
-    let reqs = server.requests();
-    assert!(reqs.iter().all(|r| r.method != "DELETE")); // never starts/deletes
-    let post = reqs
-        .iter()
-        .find(|r| r.method == "POST" && r.path == "/rest/v1/experiments")
-        .expect("insert request");
-    let body = json_body(post);
-    assert_eq!(body["id"], new_id);
-    all_requests_auth(&reqs);
-    let _ = fs::remove_dir_all(&work);
-}
 
 // ───────────────────────────── QA N items ─────────────────────────────
 
@@ -1399,31 +1194,6 @@ fn n6_btp_tick_and_upsert_batches_stay_at_or_below_100() {
     assert_eq!(seen_upserts, vec![100, 50], "token_profiles upsert batches ≤100");
     assert!(seen_batches.iter().all(|n| *n <= 100));
     assert!(seen_upserts.iter().all(|n| *n <= 100));
-}
-
-#[test]
-fn btc_create_never_launches_engine_or_writes_live() {
-    // Guard: production create path only issues POST experiments (no DELETE/PATCH).
-    let methods = Arc::new(Mutex::new(Vec::new()));
-    let methods_h = methods.clone();
-    let server = FakePostgrest::start(move |req| {
-        methods_h
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push((req.method.clone(), req.path.clone()));
-        match req.path.as_str() {
-            "/rest/v1/experiments" => {
-                let body = json_body(req);
-                ServerResponse::json(200, body.to_string())
-            }
-            _ => ServerResponse::json(404, r#"{"message":"nf"}"#),
-        }
-    });
-    let mut gw = ProdBtcGateway::new(server.store());
-    let cfg = jsv(&json!({"name": "x", "description": "y", "backtest": {}}));
-    gw.create_experiment(&cfg).unwrap();
-    let seen = methods.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    assert_eq!(seen, vec![("POST".to_string(), "/rest/v1/experiments".to_string())]);
 }
 
 #[test]

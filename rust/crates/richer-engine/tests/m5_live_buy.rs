@@ -61,52 +61,39 @@ fn amount_zero_short_circuits_without_trader_call_or_streak() {
 }
 
 #[test]
-fn cards_quota_math_metadata_and_ledgers() {
+fn cards_math_metadata_and_ledgers() {
     let mut w = live_world(json!({"positionManagement": {"perCardBNB": 0.05}}));
-    w.engine
-        .buy_amount_cfg
-        .point_type_card_quota
-        .insert("market_maker_regular_pit".into(), json!(0.5));
-    let mut sig = buy_signal("0xaaa", 1.5, Some(json!(4)), None, w.clock.now());
-    sig.metadata.insert(
-        "pointType".into(),
-        json!({"type": "market_maker_regular_pit"}),
-    );
+    let sig = buy_signal("0xaaa", 1.5, Some(json!(4)), None, w.clock.now());
     let out = w
         .engine
         .execute_buy_live(&sig, Some("sig-cards"), &json!({"loopCount": 1}))
         .unwrap();
     assert!(out.success, "{out:?}");
-    assert_eq!(out.price_usd, Some(0.3));
-    assert_eq!(out.price_bnb, Some(0.001));
-    // amount = 0.05 * 4 * 0.5 = 0.1 BNB
+    assert_eq!(out.price_usd, Some(0.6));
+    assert_eq!(out.price_bnb, Some(0.002));
+    // amount = 0.05 * 4 = 0.2 BNB
     let calls = w.live.lock().unwrap().buy_calls("fourmeme");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "0xaaa");
-    assert_eq!(calls[0].1, "100000000000000000");
+    assert_eq!(calls[0].1, "200000000000000000");
     assert_eq!(calls[0].2.slippage_tolerance, 5.0);
     assert_eq!(calls[0].2.max_gas_price, 10.0);
     assert_eq!(calls[0].2.min_out_ratio, 0.5);
-    assert_eq!(calls[0].2.expected_token_out, Some(20.0));
+    assert_eq!(calls[0].2.expected_token_out, Some(40.0));
     assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&4));
     let rl = w.engine.round_ledger.get("0xaaa").unwrap();
-    assert_eq!(rl.buy_usd, 30.0);
+    assert_eq!(rl.buy_usd, 60.0);
     let rows = w.trades.0.borrow();
     let row = &rows.inserted[0];
     assert_eq!(row["trade_direction"], "buy");
     assert_eq!(row["is_virtual_trade"], false);
     assert_eq!(row["success"], true);
-    assert_eq!(row["input_amount"], "0.1");
+    assert_eq!(row["input_amount"], "0.2");
     assert_eq!(row["output_amount"], "100");
-    assert_eq!(row["unit_price"], "0.3");
+    assert_eq!(row["unit_price"], "0.6");
     assert_eq!(row["signal_id"], "sig-cards");
     assert_eq!(row["metadata"]["loopCount"], 1);
-    assert_eq!(row["metadata"]["pointType"], "market_maker_regular_pit");
-    assert_eq!(
-        row["metadata"]["pointTypeCardQuota"],
-        json!({"type": "market_maker_regular_pit", "ratio": 0.5, "legCards": 4})
-    );
-    assert_eq!(row["metadata"]["amountInBnb"], "0.1");
+    assert_eq!(row["metadata"]["amountInBnb"], "0.2");
     assert_eq!(row["metadata"]["bnbUsd"], 300.0);
     assert_eq!(
         row["metadata"]["cardTrade"],
@@ -115,7 +102,7 @@ fn cards_quota_math_metadata_and_ledgers() {
     assert_eq!(row["metadata"]["txHash"], "0xtx-buy");
     assert_eq!(row["metadata"]["protocol"], "FourMeme TokenManager2");
     assert_eq!(row["metadata"]["method"], "buyTokenAMAP");
-    assert!(w.logger.contains("✅ live 买入成交 | SYM tx=0xtx-buy 得 100 @ 3.0000e-1 USD"));
+    assert!(w.logger.contains("✅ live 买入成交 | SYM tx=0xtx-buy 得 100 @ 6.0000e-1 USD"));
 }
 
 #[test]

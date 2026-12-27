@@ -11,28 +11,7 @@ use richer_engine::r#abstract::live::adapters::prod::{PgFilter, SelectSpec};
 use richer_strategy::JsVal;
 
 use super::ProdStore;
-use crate::exp_tools::{ExpTypesGateway, ExpWindowGateway};
-
-pub struct ProdExpTypesGateway {
-    store: ProdStore,
-}
-
-impl ProdExpTypesGateway {
-    pub fn new(store: ProdStore) -> Self {
-        Self { store }
-    }
-}
-
-impl ExpTypesGateway for ProdExpTypesGateway {
-    fn experiment_row(&mut self, id: &str) -> Result<Option<JsVal>, String> {
-        let spec = SelectSpec::new()
-            .columns("id,experiment_name,config")
-            .eq("id", id)
-            .limit(1);
-        let rows = self.store.select_rows("experiments", &spec)?;
-        Ok(rows.into_iter().next())
-    }
-}
+use crate::exp_tools::ExpWindowGateway;
 
 pub struct ProdExpWindowGateway {
     store: ProdStore,

@@ -210,15 +210,6 @@ fn w6_fs() -> (Arc<dyn WebFs>, WebRoots) {
         root.join("config/rosters/smartmoney-accum.json"),
         r#"{"snapshots":2,"sources":{"smartmoney":{"0xAA":{"twitter":"tw"}}}}"#.as_bytes().to_vec(),
     );
-    mem.insert_dir(root.join("scripts/buy-point/sets"));
-    mem.insert_file(
-        root.join("scripts/buy-point/sets/s1.json"),
-        r#"{"points":[{"tokenAddress":"0xAAA","id":1},{"tokenAddress":"0xBBB","id":2}],"counts":{"tokens":2},"builtAt":"2026-12-01T00:00:00.000Z"}"#.as_bytes().to_vec(),
-    );
-    mem.insert_file(
-        root.join("scripts/buy-point/sets/s1-signals.json"),
-        r#"{"marks":{"0xaaa":[{"anchor":"t1"}]}}"#.as_bytes().to_vec(),
-    );
     (Arc::new(mem), WebRoots::from_repo_root(root))
 }
 
@@ -320,19 +311,6 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(arb["data"]["wallets"], json!([W1]));
     assert_eq!(arb["data"]["profiles"][W1]["tags"], json!(["arbitrager"]));
     assert_eq!(arb["data"]["profiles"][W1]["realizedProfitUsd"], 4.5);
-
-    // buy point sets.
-    let r = http_request(addr, "GET", "/api/buy-point-sets", &[], None);
-    assert_eq!(r.status, 200);
-    assert_eq!(r.json()["data"][0]["name"], "s1");
-    assert_eq!(r.json()["data"][0]["points"], 2);
-    let r = http_request(addr, "GET", "/api/buy-point-set?set=s1&token=0xaaa", &[], None);
-    assert_eq!(r.status, 200);
-    assert_eq!(r.json()["data"]["points"], json!([{"tokenAddress": "0xAAA", "id": 1}]));
-    assert_eq!(r.json()["data"]["signals"], json!([{"anchor": "t1"}]));
-    let r = http_request(addr, "GET", "/api/buy-point-set?set=../evil", &[], None);
-    assert_eq!(r.status, 400);
-    assert_eq!(r.json()["error"], "set 名非法: ../evil");
 
     // trader trades (inline legacy: trader_address + block_time desc).
     let r = http_request(addr, "GET", &format!("/api/trader/{W1}/trades"), &[], None);

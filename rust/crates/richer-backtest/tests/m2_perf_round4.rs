@@ -561,8 +561,6 @@ mod terminal_drain {
             stop_loss_enabled: false,
             stop_loss_scan_ms: None,
             burst_cooldown_enabled: false,
-            premise_enabled: false,
-            premise_fail_exit_active: false,
             sell_hard_exits_enabled: false,
             write_buffer_enabled,
             signal_debounce_ms: 200.0,

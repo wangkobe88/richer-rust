@@ -774,7 +774,7 @@ fn pages_real_repo_bytes_and_disabled_x_pages() {
             .expect("template file");
         assert_eq!(resp.body, expected, "template bytes for {path}");
     }
-    assert_eq!(PAGE_ROUTES.len(), 27);
+    assert_eq!(PAGE_ROUTES.len(), 25);
     assert_eq!(DISABLED_PAGES.len(), 5);
     for (pattern, _) in DISABLED_PAGES {
         let path = pattern.replace(":id", "abc");

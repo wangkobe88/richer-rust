@@ -21,7 +21,6 @@ const FILES: &[(&str, usize)] = &[
     ("rosters_famous.json", 7),
     ("rosters_smart_money.json", 5),
     ("rosters_arb_bot.json", 4),
-    ("buy_point_sets.json", 16),
     ("trader_trades.json", 8),
     ("gmgn_profiles.json", 4),
 ];
@@ -58,7 +57,7 @@ fn w6_http_fixtures_parity() {
             }
         }
     }
-    assert_eq!(total, 78, "expected 78 W6 HTTP fixture cases");
+    assert_eq!(total, 62, "expected 62 W6 HTTP fixture cases");
     assert!(
         failures.is_empty(),
         "W6 parity failures ({}):\n{}",

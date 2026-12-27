@@ -22,12 +22,11 @@ use richer_fa::types::{
 use richer_strategy::strategy::value::JsVal;
 use serde_json::{json, Map, Value};
 
-use richer_engine::r#abstract::gate_orchestrator::GateServices;
 use richer_engine::r#abstract::hard_exit::HardExitView;
 pub use richer_engine::r#abstract::scans::{GraduationInfo, NewTokenInfo};
 use richer_engine::r#abstract::lifecycle::{
     AbstractEngine, EngineFa, EngineMode, EnginePorts, EngineStatus, ExperimentInit,
-    ExternalWatchInfo, FaTokenSnapshot, PointTypeRuntime, StatsProvider,
+    ExternalWatchInfo, FaTokenSnapshot, StatsProvider,
 };
 use richer_engine::r#abstract::premise::PremiseState;
 use richer_engine::r#abstract::signals::{CardTrade, EngineSignal, TradeOutcome};
@@ -1080,119 +1079,6 @@ impl ExternalMarketWatcher for FakeExternalWatcher {
 }
 
 #[derive(Default)]
-pub struct GateScript {
-    pub calls: Vec<String>,
-    pub prepare_ok: bool,
-    pub fp_responses: VecDeque<JsVal>,
-    pub af_response: Option<JsVal>,
-    pub cheat_response: Option<JsVal>,
-    pub tpa_response: Option<JsVal>,
-    pub bp_response: Option<JsVal>,
-    pub has_tpa: bool,
-}
-
-#[derive(Clone)]
-pub struct FakeGateServices(pub Rc<RefCell<GateScript>>);
-
-impl FakeGateServices {
-    pub fn new() -> Self {
-        let mut s = GateScript::default();
-        s.prepare_ok = true;
-        s.has_tpa = true;
-        Self(Rc::new(RefCell::new(s)))
-    }
-    pub fn all_pass() -> Self {
-        let mut s = GateScript::default();
-        s.prepare_ok = true;
-        s.has_tpa = true;
-        s.fp_responses = VecDeque::from(vec![jsv(json!({
-            "status": "assessed", "pass": true, "version": "FP183",
-            "pvp": null, "arms": [], "trace": null, "gates": [], "observe": null
-        }))]);
-        s.af_response = Some(jsv(json!({"status":"assessed","act":"mid","sbw":"none"})));
-        s.cheat_response = Some(jsv(json!({"status":"analyzed","grade":"healthy"})));
-        s.tpa_response = Some(jsv(json!({"status":"assessed","pass":true})));
-        s.bp_response = Some(jsv(json!({"status":"assessed","assessment":{"bucket":"neutral"}})));
-        Self(Rc::new(RefCell::new(s)))
-    }
-    pub fn set_fp_responses(&self, list: Vec<Value>) {
-        self.0.borrow_mut().fp_responses =
-            list.into_iter().map(|v| jsv(v)).collect();
-    }
-}
-
-impl GateServices for FakeGateServices {
-    fn prepare_gate_layer(&mut self, _token: &str, _meta: &JsVal, _ctx: &JsVal, _opts: &JsVal) -> JsVal {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("prepare".into());
-        jsv(json!({"ok": st.prepare_ok, "pull": {"anchorTickCount": 12, "capped": false, "partial": false}}))
-    }
-    fn evaluate_factor_pre_buy(
-        &mut self,
-        _token: &str,
-        _meta: &JsVal,
-        _ctx: &JsVal,
-        _opts: &JsVal,
-    ) -> Result<JsVal, String> {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("fp".into());
-        if let Some(r) = st.fp_responses.pop_front() {
-            Ok(r)
-        } else {
-            Ok(jsv(json!({
-                "status": "assessed", "pass": true, "version": "FP183",
-                "pvp": null, "arms": [], "trace": null, "gates": [], "observe": null
-            })))
-        }
-    }
-    fn evaluate_act_front(&mut self, _token: &str, _meta: &JsVal, _ctx: &JsVal, _opts: &JsVal) -> JsVal {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("af".into());
-        st.af_response
-            .clone()
-            .unwrap_or_else(|| jsv(json!({"status":"assessed","act":"mid","sbw":"none"})))
-    }
-    fn gate_buy_point(
-        &mut self,
-        _token: &str,
-        _arg1: &JsVal,
-        _arg2: &JsVal,
-        _arg3: &JsVal,
-    ) -> Result<JsVal, String> {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("cheat".into());
-        Ok(st
-            .cheat_response
-            .clone()
-            .unwrap_or_else(|| jsv(json!({"status":"analyzed","grade":"healthy"}))))
-    }
-    fn tpa_evaluate(&mut self, _input: &JsVal) -> Result<JsVal, String> {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("tpa".into());
-        Ok(st
-            .tpa_response
-            .clone()
-            .unwrap_or_else(|| jsv(json!({"status":"assessed","pass":true}))))
-    }
-    fn evaluate_factor_bp(
-        &mut self,
-        _prep: &JsVal,
-        _ctx: &JsVal,
-        _opts: &JsVal,
-    ) -> Result<JsVal, String> {
-        let mut st = self.0.borrow_mut();
-        st.calls.push("bp".into());
-        Ok(st
-            .bp_response
-            .clone()
-            .unwrap_or_else(|| jsv(json!({"status":"assessed","assessment":{"bucket":"neutral"}}))))
-    }
-    fn has_tpa_service(&self) -> bool {
-        self.0.borrow().has_tpa
-    }
-}
-
-#[derive(Default)]
 pub struct StatsProviderState {
     pub calls: Vec<String>,
     pub fail: Option<String>,
@@ -1904,13 +1790,7 @@ pub fn unified_pack(buy_legs: Value, sell_legs: Value) -> Value {
         "version": 1,
         "definition": {
             "buyLegs": buy_legs,
-            "sellLegs": sell_legs,
-            "modules": {
-                "cheatCheck": "v2",
-                "actFrontGate": "v2",
-                "buyPointCheck": "v2",
-                "factorCheck": "v1"
-            }
+            "sellLegs": sell_legs
         }
     })
 }
@@ -1970,7 +1850,6 @@ pub struct World {
     pub alerts: Rc<RefCell<Vec<(String, String)>>>,
     pub stops: StopLog,
     pub event_writer_events: Rc<RefCell<Vec<(String, String, Value)>>>,
-    pub gate: FakeGateServices,
     pub stats: FakeStatsProvider,
     pub collector_bnb: Rc<Cell<f64>>,
     pub collector_last_msg: Rc<Cell<Option<f64>>>,
@@ -1994,7 +1873,6 @@ pub struct World {
 pub struct WorldOpts {
     pub mode: EngineMode,
     pub start_ms: f64,
-    pub with_gate: bool,
     pub with_external: bool,
     pub with_observation_repo: bool,
     pub with_collector: bool,
@@ -2006,7 +1884,6 @@ impl Default for WorldOpts {
         Self {
             mode: EngineMode::Virtual,
             start_ms: 1_700_000_000_000.0,
-            with_gate: true,
             with_external: false,
             with_observation_repo: false,
             with_collector: false,
@@ -2035,7 +1912,6 @@ impl World {
         let alerts = Rc::new(RefCell::new(Vec::new()));
         let stops = StopLog(Rc::new(RefCell::new(Vec::new())));
         let event_writer_events = Rc::new(RefCell::new(Vec::new()));
-        let gate = FakeGateServices::all_pass();
         let stats = FakeStatsProvider(Rc::new(RefCell::new(StatsProviderState::default())));
         let collector_bnb = Rc::new(Cell::new(0.0));
         let collector_last_msg = Rc::new(Cell::new(None));
@@ -2086,9 +1962,6 @@ impl World {
         if opts.mode.is_live() {
             ports.price_oracle = Some(Box::new(FakePriceOracle(oracle.clone())));
         }
-        if opts.with_gate {
-            ports.gate_services = Some(Box::new(gate.clone()));
-        }
         if opts.with_observation_repo {
             ports.observation_repo = Some(Box::new(FakeObservationRepo(observations.clone())));
         }
@@ -2138,7 +2011,6 @@ impl World {
             alerts,
             stops,
             event_writer_events,
-            gate,
             stats,
             collector_bnb,
             collector_last_msg,
@@ -2454,10 +2326,6 @@ pub fn dummy_burst_config() -> BurstCooldownConfig {
         check2_sec: 30.0,
         check2_min_absorb_bnb: 0.05,
     }
-}
-
-pub fn dummy_point_types() -> PointTypeRuntime {
-    PointTypeRuntime::default()
 }
 
 pub fn dummy_buy_signal() -> BuySignalThrottle {

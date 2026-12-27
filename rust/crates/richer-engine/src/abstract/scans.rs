@@ -12,7 +12,6 @@ use crate::js_format::js_to_fixed;
 use crate::material_id::extract_narrative_material_id;
 use crate::r#abstract::hard_exit::{is_stall_sell_leg, stop_loss_hit};
 use crate::r#abstract::lifecycle::{jsval_to_json, AbstractEngine};
-use crate::r#abstract::premise::{PremiseConfirmGateOutcome, PremiseObserveVerdict};
 use crate::r#abstract::sell_path::jsval_number;
 
 #[derive(Debug, Clone, Default)]
@@ -314,53 +313,6 @@ impl AbstractEngine {
                         Value::Object(burst_info),
                     );
                 }
-            }
-        }
-    }
-
-    /// `_scanPremiseExit(nowMs)` (§4.4).
-    pub fn scan_premise_exit(&mut self, now_ms: f64) {
-        if !self.premise_enabled || !self.premise_fail_exit_active {
-            return;
-        }
-        let holdings = self.get_all_holdings();
-        for holding in holdings {
-            let token_address = holding.token_address.clone();
-            if token_address.is_empty() {
-                continue;
-            }
-            let p = match self.ports.fa.get_entry_premise(&token_address) {
-                Some(p) if !p.confirmed => p,
-                _ => continue,
-            };
-            let _ = p;
-            if self.selling_tokens.contains(&token_address)
-                || self.buying_tokens.contains(&token_address)
-            {
-                continue;
-            }
-            match self.get_token(&token_address) {
-                Some(t) if t.status == "bought" => {}
-                _ => continue,
-            }
-            let factors = match self.build_factors_jsval(&token_address, now_ms) {
-                Some(f) => f,
-                None => continue,
-            };
-            let verdict = self.premise_observe_for(&token_address, &factors, now_ms);
-            match verdict {
-                PremiseObserveVerdict::Due => {
-                    let _ = self.evaluate_sell_path(&token_address, &factors, None);
-                }
-                PremiseObserveVerdict::Holds => {
-                    let out = self.premise_confirm_gate_for(&token_address, &factors, now_ms);
-                    if out == PremiseConfirmGateOutcome::Failed {
-                        if let Some(f2) = self.build_factors_jsval(&token_address, now_ms) {
-                            let _ = self.evaluate_sell_path(&token_address, &f2, None);
-                        }
-                    }
-                }
-                _ => {}
             }
         }
     }

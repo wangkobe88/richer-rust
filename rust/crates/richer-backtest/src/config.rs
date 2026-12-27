@@ -112,7 +112,6 @@ pub struct BacktestConfig {
     pub block_clock: bool,
     pub block_interval_ms: Option<f64>,
     pub strip_sender_address: bool,
-    pub tpa_gate: JsonValue,
     pub factor_sell_filter: Option<JsonValue>,
     pub write_buffer_enabled: bool,
     pub initial_balance: JsonValue,
@@ -401,10 +400,6 @@ pub fn parse_backtest_config(
         _ => None,
     };
     let stop_loss = ParsedStopLoss::parse(experiment_config.get("stopLoss"));
-    let tpa_gate = match experiment_config.get("tpaGate") {
-        Some(v) if v.truthy() => v.clone(),
-        _ => JsonValue::Object(Vec::new()),
-    };
     let factor_sell_filter = ws_config.get("factorSellFilter").cloned().filter(|v| !v.is_nullish());
 
     // Throttle / debounce (engine fallbacks when keys absent).
@@ -484,7 +479,6 @@ pub fn parse_backtest_config(
         block_clock,
         block_interval_ms,
         strip_sender_address: strict_true(bt.get("stripSenderAddress")),
-        tpa_gate,
         factor_sell_filter,
         write_buffer_enabled: not_false(bt.get("writeBufferEnabled")),
         initial_balance,

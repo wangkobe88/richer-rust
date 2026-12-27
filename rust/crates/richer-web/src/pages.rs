@@ -40,8 +40,6 @@ pub const PAGE_ROUTES: &[PageRoute] = &[
     PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/trades" }, template: "experiment_trades.html", slice: "W2" },
     PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/tokens" }, template: "experiment_tokens.html", slice: "W2" },
     PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/token-returns" }, template: "experiment_token_returns.html", slice: "W2" },
-    PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/position-analysis" }, template: "experiment_position_analysis.html", slice: "W2" },
-    PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/cheat-analysis" }, template: "experiment_cheat_analysis.html", slice: "W2" },
     PageRoute { pattern: PagePattern::ParamSuffix { prefix: "/experiment/", suffix: "/hourly-stats" }, template: "experiment_hourly_stats.html", slice: "W7" },
     PageRoute { pattern: PagePattern::Static("/token-detail"), template: "token_detail.html", slice: "U" },
     PageRoute { pattern: PagePattern::Static("/token-ticks"), template: "token_ticks.html", slice: "W6" },

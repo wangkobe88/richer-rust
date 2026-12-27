@@ -1397,8 +1397,6 @@ fn production_ports_factory_dry_run_zero_io_and_real_collector_host_wiring() {
     assert!(ports.wss_event_repo.is_some());
     assert!(ports.fresh_wallet_loader.is_some());
     assert!(ports.fa_roster_loader.is_some(), "FA roster loader port must be wired");
-    assert!(ports.gate_services.is_none());
-    assert!(ports.gate_services_factory.is_some());
     assert!(ports.live_trader_factory.is_some());
     assert!(ports.price_oracle.is_some());
     assert!(ports.chain_rpc.is_some());

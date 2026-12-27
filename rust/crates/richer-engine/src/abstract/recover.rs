@@ -19,14 +19,12 @@ pub struct HeldTokenRestore {
     pub token_address: String,
     pub buy_price_usd: f64,
     pub buy_time_ms: f64,
-    pub point_type: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 struct LastBuy {
     price: f64,
     time_ms: f64,
-    point_type: Option<String>,
 }
 
 fn get_any<'a>(row: &'a Value, camel: &str, snake: &str) -> Option<&'a Value> {
@@ -136,18 +134,11 @@ impl AbstractEngine {
             let token_amount = js_number_of(token_amount_val);
             let token_price = js_number_of(unit_price_val);
             if is_buy {
-                let point_type = trade
-                    .get("metadata")
-                    .and_then(|m| m.get("pointType"))
-                    .and_then(|p| p.get("type"))
-                    .and_then(|t| t.as_str())
-                    .map(|s| s.to_string());
                 last_buy_by_token.insert(
                     token_address.clone(),
                     LastBuy {
                         price: token_price,
                         time_ms: row_created_ms(trade),
-                        point_type,
                     },
                 );
             }
@@ -246,7 +237,6 @@ impl AbstractEngine {
                         token_address: addr_lower.clone(),
                         buy_price_usd: price,
                         buy_time_ms: time_ms,
-                        point_type: last.point_type.clone(),
                     });
                 }
             }
@@ -414,7 +404,6 @@ impl AbstractEngine {
                 RestoreAnchor {
                     buy_price_usd: bpu,
                     buy_time,
-                    point_type: h.point_type.clone(),
                 },
             );
         }
@@ -601,17 +590,10 @@ impl AbstractEngine {
                     Some(b) if b.time_ms.is_finite() && b.time_ms != 0.0 => b.time_ms,
                     _ => now,
                 };
-                let point_type = last_buy
-                    .as_ref()
-                    .and_then(|b| b.metadata.as_ref())
-                    .and_then(|m| m.get("pointType"))
-                    .and_then(|p| p.as_str())
-                    .map(|s| s.to_string());
                 held.push(HeldTokenRestore {
                     token_address: token_address.clone(),
                     buy_price_usd,
                     buy_time_ms,
-                    point_type,
                 });
             }
             self.restore_held_token_pool_state(&held);

@@ -82,9 +82,7 @@
                 </div>
                 <p class="text-xs text-gray-500">
                     读旧实验 config：strategiesConfig 腿 → buyLegs/sellLegs；顶层 stallClose 激活 → 注入标准断流卖腿（T233
-                    腿化；stallMs 等旧参数不复刻，可在卖腿编辑器改条件）；burstCooldown → 机制段；
-                    fourmemeWs 门链旗（cheatCheck.enabled/actFrontGate.enabled/buyPointCheck.enabled+factorCheck.enabled）
-                    → modules（勾过的模块落 v1）。确认后保存成策略包条目。
+                    腿化；stallMs 等旧参数不复刻，可在卖腿编辑器改条件）；burstCooldown → 机制段。确认后保存成策略包条目。
                 </p>
             </div>
 
@@ -107,13 +105,6 @@
                         <input type="text" id="lib-description" placeholder="人读说明（可选）"
                                class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
                     </div>
-                </div>
-
-                <!-- 检测模块（键在场=启用；版本键经代码注册表解析） -->
-                <div class="border border-gray-200 rounded-lg p-3">
-                    <h3 class="text-sm font-semibold text-gray-700 mb-2">检测模块（勾选=启用；版本=代码代次）</h3>
-                    <div id="lib-modules" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
-                    <p class="text-xs text-gray-500 mt-1">四个都不勾=全关（纯盘面裸跑）；版本清单来自代码注册表（/module-versions）</p>
                 </div>
 
                 <!-- 冷盘卖出（归包）+ 断流卖出说明（T233 已腿化=卖腿） -->
@@ -196,8 +187,6 @@
         let allItems = [];              // 列表缓存（编辑回填用）
         let formBuyLegs = [];           // 买腿原始 JSON（保真基底，表单字段覆盖）
         let formSellLegs = [];          // 卖腿原始 JSON
-        let moduleVersions = {};        // GET /module-versions（{模块名:[版本键]}}）
-        const MODULE_LABELS = { factorCheck: '因子过滤(FP)', cheatCheck: 'Jev作弊门', actFrontGate: 'AF1活跃度门', buyPointCheck: 'BP买点' };
 
         const $ = (id) => document.getElementById(id);
 
@@ -213,18 +202,6 @@
                 renderList();
             } catch (e) {
                 $('lib-list-loading').textContent = `加载失败: ${e.message}`;
-            }
-        }
-
-        async function loadModuleVersions() {
-            try {
-                const res = await fetch('/api/strategy-library/module-versions');
-                const result = await res.json();
-                if (!result.success) throw new Error(result.error || '接口返回失败');
-                moduleVersions = result.data || {};
-                renderModuleRows({});
-            } catch (e) {
-                $('lib-modules').innerHTML = `<p class="text-xs text-red-400">版本清单加载失败: ${e.message}</p>`;
             }
         }
 
@@ -313,9 +290,6 @@
                 const def = item.definition || {};
                 const buyLegs = def.buyLegs || [];
                 const sellLegs = def.sellLegs || [];
-                const modBadges = Object.keys(MODULE_LABELS).map((k) => (def.modules || {})[k]
-                    ? `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">${MODULE_LABELS[k]}:${def.modules[k]}</span>`
-                    : `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-400">${MODULE_LABELS[k]}:关</span>`).join(' ');
                 const hasStallLeg = (def.sellLegs || []).some((l) => (l.condition || '').includes('idleSecSinceLastSubstantialTick'));
                 const mechBits = [];
                 mechBits.push(def.stallClose ? '断流 旧段(已退役)' : (hasStallLeg ? '断流腿 on' : '断流腿 off'));
@@ -332,7 +306,7 @@
                                 <span class="text-xs text-gray-500">v${item.version} · 被 ${item.usageCount} 个实验引用 · 更新 ${new Date(item.updated_at).toLocaleString()}</span>
                             </div>
                             ${item.description ? `<div class="text-sm text-gray-500 mt-1">${escapeHtml(item.description)}</div>` : ''}
-                            <div class="mt-1.5 flex items-center gap-1 flex-wrap">${modBadges}
+                            <div class="mt-1.5 flex items-center gap-1 flex-wrap">
                                 <span class="text-xs text-gray-500 ml-1">${mechBits.join(' ｜ ')}</span></div>
                             ${packSellDebounceLineHtml(sellLegs)}
                             <details class="mt-2">
@@ -369,7 +343,6 @@
             formSellLegs = [];
             renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
             renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
-            renderModuleRows({});
             resetMechForm();
             showForm('新建策略包');
         }
@@ -391,7 +364,6 @@
             formSellLegs = (def.sellLegs || []).map(l => ({ ...l }));
             renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
             renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
-            renderModuleRows(def.modules || {});
             fillMechForm(def);
             showForm(`编辑：${full.name}（v${full.version}）`);
         }
@@ -409,36 +381,6 @@
                     ['lib-bc-cf', 'check2ConfirmSec'], ['lib-bc-c2', 'check2Sec'], ['lib-bc-a2', 'check2MinAbsorbBnb']];
                 for (const [elId, k] of map) if (Number.isFinite(def.burstCooldown[k])) $(elId).value = def.burstCooldown[k];
             }
-        }
-
-        function renderModuleRows(selected) {
-            const box = $('lib-modules');
-            box.innerHTML = '';
-            for (const [name, versions] of Object.entries(moduleVersions)) {
-                const div = document.createElement('div');
-                div.className = 'flex items-center gap-2';
-                const sel = selected[name] || '';
-                div.innerHTML = `
-                    <label class="flex items-center gap-1.5 text-xs text-gray-700 min-w-0">
-                        <input type="checkbox" data-mod="${name}" ${sel ? 'checked' : ''} class="w-4 h-4 rounded">
-                        ${MODULE_LABELS[name] || name}
-                    </label>
-                    <select data-modver="${name}" class="ml-auto px-1.5 py-1 border border-gray-300 rounded-md text-xs">
-                        ${(versions || ['v1']).map(v => `<option value="${v}" ${v === sel ? 'selected' : ''}>${v}</option>`).join('')}
-                    </select>`;
-                box.appendChild(div);
-            }
-        }
-
-        function collectModules() {
-            const out = {};
-            for (const cb of document.querySelectorAll('#lib-modules input[data-mod]')) {
-                if (!cb.checked) continue;
-                const name = cb.dataset.mod;
-                const sel = document.querySelector(`#lib-modules select[data-modver="${name}"]`);
-                out[name] = sel ? sel.value : 'v1';
-            }
-            return out;
         }
 
         function collectMechSections() {
@@ -597,11 +539,6 @@
                                 <input type="text" data-k="gmgnCheckCondition" value="${escapeAttr(leg.gmgnCheckCondition || '')}" placeholder="留空=不检查"
                                        class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
                             </div>
-                            <div>
-                                <label class="block text-xs font-medium text-gray-900 mb-0.5">作弊盘检查条件（CD158：GMGN 前最后一层买条件）</label>
-                                <input type="text" data-k="cheatCheckCondition" value="${escapeAttr(leg.cheatCheckCondition || '')}" placeholder="留空=不走作弊门"
-                                       class="w-full px-2 py-1.5 border border-gray-300 rounded-md text-xs">
-                            </div>
                         </div>
                     </details>`;
                 row.querySelector('button').addEventListener('click', () => {
@@ -686,7 +623,7 @@
                     }
                 }
 
-                for (const k of ['preBuyCheckCondition', 'repeatBuyCheckCondition', 'narrativeCallCondition', 'narrativeTriggerCondition', 'gmgnCheckCondition', 'cheatCheckCondition']) {
+                for (const k of ['preBuyCheckCondition', 'repeatBuyCheckCondition', 'narrativeCallCondition', 'narrativeTriggerCondition', 'gmgnCheckCondition']) {
                     const el = get(k);
                     if (!el) continue;
                     const v = el.value.trim();
@@ -707,7 +644,6 @@
                     buyLegs: collectFormLegs('lib-buy-legs', formBuyLegs),
                     sellLegs: collectFormLegs('lib-sell-legs', formSellLegs),
                     ...collectMechSections(),
-                    modules: collectModules(),
                 };
                 // T263 保存预检：每条卖腿必须显式配置去抖（引擎级缺省已退役）——一次点名全部不合规腿
                 if (SD()) {
@@ -815,13 +751,7 @@
                         condition: '(idleSecSinceLastSubstantialTick >= 90 AND currentVsLaunchPct <= 10) OR (idleSecSinceLastSubstantialTick >= 55 AND (currentVsLaunchPct > 10 OR currentVsLaunchPct IS NULL))',
                     });
                 }
-                // 机制段直迁；门链旗 → modules（勾过=启用 v1）
-                const ws = config.fourmemeWs || config.flapWs || config.gangWs || {};
-                const modules = {};
-                if (ws.cheatCheck?.enabled === true) modules.cheatCheck = 'v1';
-                if (ws.cheatCheck?.actFrontGate?.enabled === true) modules.actFrontGate = 'v1';
-                if (ws.buyPointCheck?.enabled === true) modules.buyPointCheck = 'v1';
-                if (ws.buyPointCheck?.factorCheck?.enabled === true) modules.factorCheck = 'v1';
+                // 机制段直迁（门链旗不再迁入包：pointType 时代模块已删除）
                 // 填表单
                 $('lib-id').value = '';
                 $('lib-expected-version').value = '';
@@ -832,7 +762,6 @@
                 formSellLegs = sellLegs;
                 renderFormLegs('lib-buy-legs', formBuyLegs, 'buy');
                 renderFormLegs('lib-sell-legs', formSellLegs, 'sell');
-                renderModuleRows(modules);
                 fillMechForm({ burstCooldown: config.burstCooldown });
                 showForm(`从旧实验迁移（确认后保存成策略包）`);
             } catch (e) {
@@ -887,7 +816,6 @@
         });
         $('btn-load-experiment-legs').addEventListener('click', importExperimentAsPack);
 
-        loadModuleVersions();
         loadList();
     </script>
 </body>

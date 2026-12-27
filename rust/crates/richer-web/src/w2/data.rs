@@ -1,5 +1,4 @@
-//! W2 experiment data read/write routes (signals/trades/tokens/portfolio/
-//! cheat-detections/judge/point-types).
+//! W2 experiment data read/write routes (signals/trades/tokens/portfolio/judge).
 
 use serde_json::{Map, Value};
 
@@ -22,12 +21,6 @@ fn pi_or(v: Option<Value>, default: f64) -> f64 {
     }
 }
 
-fn truthy_query(v: Option<Value>) -> Option<Value> {
-    v.filter(js::truthy)
-}
-
-/// 解析 `addresses` 查询参数（逗号分隔字符串，或重复 `addresses=a&addresses=b`
-/// 的多值数组）。去空白/空项；无有效地址 → None（不过滤，旧行为不变）。
 fn parse_addresses_param(v: Option<Value>) -> Option<Vec<Value>> {
     let mut out: Vec<Value> = Vec::new();
     let push_str = |s: &str, out: &mut Vec<Value>| {
@@ -80,150 +73,6 @@ pub fn get_trades(state: &WebAppState, req: &Request, id: &str) -> Response {
     };
     let svc = DataService::new(state);
     super::json_response(200, &svc.get_formatted_trades(id, &options))
-}
-
-pub fn post_signal_point_types(state: &WebAppState, req: &Request, id: &str) -> Response {
-    let signal_ids = super::body_prop_value(req, "signalIds");
-    let arr = match &signal_ids {
-        Some(Value::Array(items)) => items,
-        _ => {
-            return super::error_json_with(
-                400,
-                "signalIds 须为信号 ID（uuid）数组",
-                vec![("data", Value::Array(Vec::new()))],
-            );
-        }
-    };
-    if !arr.iter().all(is_signal_id) {
-        return super::error_json_with(
-            400,
-            "signalIds 须为信号 ID（uuid）数组",
-            vec![("data", Value::Array(Vec::new()))],
-        );
-    }
-    let svc = DataService::new(state);
-    match svc.get_signal_point_types(id, arr) {
-        Ok(data) => {
-            let count = data.len();
-            let mut map = Map::new();
-            map.insert("success".to_string(), Value::Bool(true));
-            map.insert("data".to_string(), Value::Array(data));
-            map.insert("count".to_string(), Value::from(count));
-            super::json_response(200, &Value::Object(map))
-        }
-        Err(err) => super::error_json_with(
-            500,
-            &err.message,
-            vec![("data", Value::Array(Vec::new()))],
-        ),
-    }
-}
-
-fn non_null(v: Option<&Value>) -> Value {
-    match v {
-        Some(Value::Null) | None => Value::Null,
-        Some(x) => x.clone(),
-    }
-}
-
-fn opt_or_null(md: Option<&Value>, key: &str) -> Value {
-    match js::prop(md, key) {
-        Some(Value::Null) | None => Value::Null,
-        Some(x) => x.clone(),
-    }
-}
-
-pub fn get_cheat_detections(state: &WebAppState, req: &Request, id: &str) -> Response {
-    let mut q = Query::select(
-        "cheat_detection",
-        "token_address,platform,verdict,fail_reason,analyzed_at,snapshot_digest",
-    )
-    .eq_str("source_experiment_id", id)
-    .order("analyzed_at", false)
-    .limit(10000);
-    if let Some(ta) = truthy_query(super::qv(req, "tokenAddress")) {
-        q = q.eq("token_address", ta);
-    }
-    let rows = match repo::rows(state.db.as_ref(), q) {
-        Ok(r) => r,
-        Err(err) => {
-            return super::error_json_with(
-                500,
-                &err.message,
-                vec![("data", Value::Array(Vec::new()))],
-            );
-        }
-    };
-    let mapped: Vec<Value> = rows
-        .iter()
-        .map(|r| {
-            let d = r.get("snapshot_digest");
-            let d_obj = d.filter(|v| js::truthy(v));
-            let mut m = Map::new();
-            if let Some(v) = r.get("token_address") {
-                m.insert("token_address".to_string(), v.clone());
-            }
-            let platform = match r.get("platform") {
-                Some(x) if js::truthy(x) => x.clone(),
-                _ => Value::Null,
-            };
-            let verdict = match r.get("verdict") {
-                Some(x) if js::truthy(x) => x.clone(),
-                _ => Value::Null,
-            };
-            let fail_reason = match r.get("fail_reason") {
-                Some(x) if js::truthy(x) => x.clone(),
-                _ => Value::Null,
-            };
-            m.insert("platform".to_string(), platform);
-            m.insert("verdict".to_string(), verdict);
-            m.insert("fail_reason".to_string(), fail_reason);
-            if let Some(v) = r.get("analyzed_at") {
-                m.insert("analyzed_at".to_string(), v.clone());
-            }
-            m.insert("grade".to_string(), opt_or_null(d_obj, "grade"));
-            m.insert("grade_reasons".to_string(), opt_or_null(d_obj, "gradeReasons"));
-            m.insert("grade_version".to_string(), opt_or_null(d_obj, "gradeVersion"));
-            m.insert("tick_count".to_string(), opt_or_null(d_obj, "tickCount"));
-            let capped = matches!(
-                js::prop(d_obj, "capped"),
-                Some(Value::Bool(true))
-            );
-            m.insert("capped".to_string(), Value::Bool(capped));
-            m.insert("buy_bnb".to_string(), opt_or_null(d_obj, "buyBnb"));
-            m.insert("sell_bnb".to_string(), opt_or_null(d_obj, "sellBnb"));
-            m.insert("phenomena".to_string(), opt_or_null(d_obj, "phenomena"));
-            m.insert("ext_levels".to_string(), opt_or_null(d_obj, "extLevels"));
-            m.insert(
-                "activity_level".to_string(),
-                opt_or_null(d_obj, "activityLevel"),
-            );
-            m.insert(
-                "bundled_dominance".to_string(),
-                opt_or_null(d_obj, "bundledDominance"),
-            );
-            m.insert(
-                "abnormal_behavior".to_string(),
-                opt_or_null(d_obj, "abnormalBehavior"),
-            );
-            m.insert("participation".to_string(), opt_or_null(d_obj, "participation"));
-            m.insert("anchors".to_string(), opt_or_null(d_obj, "anchors"));
-            m.insert("activity".to_string(), opt_or_null(d_obj, "activity"));
-            m.insert("famous".to_string(), opt_or_null(d_obj, "famous"));
-            m.insert(
-                "anchor_sell_count".to_string(),
-                opt_or_null(d_obj, "anchorSellCount"),
-            );
-            let _ = non_null(None);
-            Value::Object(m)
-        })
-        .collect();
-    let count = mapped.len();
-    let mut map = Map::new();
-    map.insert("success".to_string(), Value::Bool(true));
-    map.insert("data".to_string(), Value::Array(mapped));
-    map.insert("count".to_string(), Value::from(count));
-    super::json_response(200, &Value::Object(map))
 }
 
 pub fn get_rejection_stats(state: &WebAppState, id: &str) -> Response {

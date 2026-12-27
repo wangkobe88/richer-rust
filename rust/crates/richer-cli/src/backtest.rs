@@ -18,9 +18,7 @@ use richer_backtest::engine::{
     validate_pack_standard, BacktestEngine, BacktestEngineOptions, BACKTEST_UNIMPLEMENTED_CODE,
     BACKTEST_UNIMPLEMENTED_MESSAGE,
 };
-use richer_backtest::gate0::{
-    check_gate0_config, check_gate0_legs, check_gate0_modules, json_value_to_js_val, Gate0Input,
-};
+use richer_backtest::gate0::{check_gate0_config, check_gate0_legs, json_value_to_js_val, Gate0Input};
 use richer_backtest::js_json::JsonValue;
 use richer_strategy::PackRow;
 
@@ -392,9 +390,6 @@ impl BacktestEngineRun for SkeletonEngine {
                 platforms: None,
                 has_gang_token_meta: false,
             };
-            // ③④: E2 non-v2 + E2b unified-v2 completeness (before resolveModules).
-            check_gate0_modules(&gate_input)
-                .map_err(|e| EngineStartError::new(&e.code, e.message))?;
             // ⑤⑥: standard validation (`resolveModules`/`assertModuleKey` +
             // pointType/sell-leg/leg-binding checks) BEFORE E3/E4, using the
             // real strategy_library row + real experiment id (B7) so error
@@ -418,11 +413,10 @@ impl BacktestEngineRun for SkeletonEngine {
                     definition: row.definition.clone(),
                 }),
                 pack_error: None,
-                module_versions: richer_strategy::strategy::ModuleVersionProvider::baseline(),
                 fa_keys: richer_strategy::FactorKeySets::baseline().fa,
                 resolved_at,
             };
-            let r = richer_strategy::resolve_strategy_pack_strict(&cfg_js, &experiment_id_js, &deps)
+            let r = richer_strategy::resolve_strategy_pack(&cfg_js, &experiment_id_js, &deps)
                 .map_err(|e| EngineStartError::new("BACKTEST_STRATEGY_PACK_INVALID", format!("{}", e)))?;
             Some(r)
         } else {
@@ -431,11 +425,10 @@ impl BacktestEngineRun for SkeletonEngine {
             let deps = richer_strategy::PackResolveDeps {
                 pack_row: None,
                 pack_error: None,
-                module_versions: richer_strategy::strategy::ModuleVersionProvider::baseline(),
                 fa_keys: richer_strategy::FactorKeySets::baseline().fa,
                 resolved_at: String::new(),
             };
-            let r = richer_strategy::resolve_strategy_pack_strict(&cfg_js, &experiment_id_js, &deps)
+            let r = richer_strategy::resolve_strategy_pack(&cfg_js, &experiment_id_js, &deps)
                 .map_err(|e| EngineStartError::new("BACKTEST_STRATEGY_PACK_INVALID", format!("{}", e)))?;
             if r.early_return {
                 return Err(EngineStartError::new(

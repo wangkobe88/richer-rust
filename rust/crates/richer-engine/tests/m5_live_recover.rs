@@ -130,7 +130,6 @@ fn live_restore_replays_sorted_trades_with_weighted_book_cards_and_anchor() {
     let anchor = w.engine.restore_anchors.get("0xaaa").unwrap();
     assert_eq!(anchor.buy_price_usd, 1.75);
     assert_eq!(anchor.buy_time, 1_767_225_605_000.0);
-    assert_eq!(anchor.point_type.as_deref(), Some("market_maker_regular_pit"));
     {
         let fa = w.fa.borrow();
         let (tok, info) = fa.registered.iter().find(|(t, _)| t == "0xaaa").unwrap();

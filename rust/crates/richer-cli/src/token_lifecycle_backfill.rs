@@ -19,7 +19,7 @@ use richer_engine::traits::TokenLifecycleRepo;
 use richer_fa::types::{FaTick, ProcessOptions, TokenInfo};
 use richer_fa::{FaConfig, FactorAggregator, SharedFaState};
 use richer_strategy::strategy::token_lifecycle::{
-    compile_token_lifecycle_config, validate_token_type_refs_against, LifecycleSegmentBuilder,
+    compile_token_lifecycle_config, LifecycleSegmentBuilder,
     LifecycleSegment, TokenLifecycleTracker,
 };
 use serde_json::{json, Value};
@@ -174,11 +174,6 @@ fn run(args: &[String]) -> Result<i32, String> {
         .collect();
     let cfg = compile_token_lifecycle_config(&lifecycle_raw, Some(&known_keys))?
         .ok_or("tokenLifecycle 配置为关闭")?;
-    for t in richer_strategy::strategy::point_types() {
-        if let Some(expr) = &t.condition_v2 {
-            validate_token_type_refs_against(&cfg, &t.id, expr)?;
-        }
-    }
 
     // 2. token_create → 派生 meta
     let create_row = store
