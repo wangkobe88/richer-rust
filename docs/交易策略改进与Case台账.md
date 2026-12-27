@@ -14150,3 +14150,18 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
     - **完整性**：10/10 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v35 | 买20/卖21 腿` / `trading-standard-rsi-v1-ttl12 v1 | 买20/卖21 腿`。
   - **v35 vs v34（famous 条款效果，同 default.json 8 类，v34 为 `rsi-tldef-w*` 340 票/72.65%/+0.180592/1.934/9.34%）**：票 −44（340→296）、胜率 +1.00pt、净额 +0.002190、成本 −0.220、ROI +1.32pt（9.34→10.66%）；famous 约束把无 famous 买过的 popular 票挡掉。
   - **结论/状态**：v35 为新主包（热门币买腿 famousLifetimeBuyN>=1 直接落定）；**12s 门槛 A/B 无实质效应**（仅影响 1 笔，净额 −0.00056、ROI +0.02pt），**不落定**（若需保留改由买入条件表达，已证明可在买腿条件落地；当前 default.json 无 minTradableAgeSec，运行时 = 0）。10 个 A/B 实验行留档不删。
+
+
+- **2026-12-27 主包 v36：连续可交易 12s 门槛落买入腿 `tradableAgeSec >= 12`（等价旧 `minTradableAgeSec=12`）+ 五窗复跑**
+  - **根因复盘（v35 296票/73.65%/ROI10.66% vs 旧 cl22 185票/77.84%/ROI15.69%）**：新增 111 票不是 `zhuang_self_play` 放行（旧前一段类别 other 93 / zhuang_self_play 8 / popular 6 / early 4）；是旧内嵌配置 `minTradableAgeSec=12`（**连续**处于可交易类别满 12s）在改读 default.json 后变 0 关闭 → 新 v35 383 笔成交买点中 179 笔连续可交易 `<12s`（旧 cl22 218 笔中 0 笔）；新-only 111 票 ROI 仅 4.90%（popular 58 票 7.17% / suspected 41 票 0.05%），共同票另多 54 笔早买（53 笔 `<12s`，44 票）致 7 票赢→亏。上条 `ttl12` A/B 用的是累计 `tradableTotalSec`（非连续），109/111 新票累计早已 ≥12s，故只挡 1 笔，不适用旧门槛。
+  - **改动（`3c75972`）**：`richer-core` 新增派生合成键 `tradableAgeSec`（当前连续处于可交易类别集合时长，秒，as-of；离开集合清零/Null，与累计 `tradableTotalSec` 区分）；实时 `on_factors_updated` + `build_factors_jsval`（顺带补齐后者 `tradableTotalSec` 注入）注入；回测 `do_evaluate_buy_path` / triggerOnly 重建 / cheap 预筛（含 old_fr）注入；主包 `trading-standard-rsi-v1` **全部 20 条买腿**追加 `tradableAgeSec >= 12`（只落买入腿，不改 tokenType 识别；`rsi_pack_spec` 锁定）。用户裁定不做 A/B，直接落买入腿跑五窗验证。DB 部署 **v35 → v36**。
+  - **五窗（`rsi-v36-w*-20261227`，clone `t478b-base-w*`，182 HEAD `3c75972`，`BACKTEST_TICK_CACHE_FROZEN=1`，default.json md5 `c9b3ece1beb09aadf7e5568e14d0f71c` 8 类，classifier `TL-d40de53dddb2`）**：
+    - w0 `fffca1d4`：58 票 / 75.86%（44 胜）/ +0.061561 / 成本 0.314 / ROI 19.61%
+    - w1 `9ee3eaf0`：40 / 80.00%（32）/ +0.034735 / 0.202 / 17.20%
+    - w2 `ca7525ad`：26 / 73.08%（19）/ +0.012817 / 0.142 / 9.03%
+    - w3 `5e08d73d`：41 / 78.05%（32）/ +0.032471 / 0.242 / 13.42%
+    - wp `70240609`：22 / 77.27%（17）/ +0.012736 / 0.100 / 12.74%
+    **五窗合计 187 票 / 144 胜（77.01%）/ 净额 +0.154319 BNB / 成本 1.000 / ROI 15.43%**。
+  - **对比**：vs 旧 cl22（185 / 144 / 77.84% / +0.155941 / 0.994 / 15.69%）：票 +2、胜率 −0.84pt、净额 −0.001622、成本 +0.006、ROI −0.26pt（基本恢复旧水平；余差来自 default 8 类边界变化：strong actTotalBnb / popular 30s 热度 / 无 hot+zhuang）；vs v35（296 / 218 / 73.65% / +0.182782 / 1.714 / 10.66%）：票 −109、胜率 +3.36pt、净额 −0.028463、成本 −0.714、ROI **+4.77pt**。
+  - **门槛执行核对**：五窗成交买点按 lifecycle 段核算连续可交易时长 min 12.1 / 12.8 / 13.2 / 12.3 / 12.0s，`<12s` = 0；完整性 5/5 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v36 | 买20/卖21 腿`。
+  - **状态**：主包 v36 落定（DB 已部署）；虚拟实验 `2522ffe9` 进程仍为旧内存版本，待切换重启后生效。
