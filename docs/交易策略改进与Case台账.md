@@ -14191,3 +14191,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **依据**：五窗 A/B（`rsi-splitref-w*`，187 票 / 143 胜（76.47%）/ +0.156985 BNB / 成本 0.997 / ROI 15.75%）vs v36 基线（187 / 144（77.01%）/ +0.154319 / 1.000 / 15.43%）：净额 **+0.002666**、ROI **+0.31pt**、成本 −0.003、胜率 −0.53pt（w3 少 1 胜）；纯拆分臂 `split` 五窗与 v36 逐位一致（拆分结构零行为变化）。
   - **182 部署**：主树快进到 `9694231`；`strategy deploy --pack-file config/strategy-packs/trading-standard-rsi-v1.json --commit` **v36 → v37**（库条目 id `f68d2da1-a226-484c-b2fc-875f5a3f6d73`；回读 buy 20 / sell 23、三条 RSI 卖腿在库、旧 `rsiUptrendExhaust` 不在、`hardStopLoss.cumulativeLossLockPct=-22` 保留）。
   - **状态**：主包 v37 已落定并部署；运行中虚拟实验 `e79cfddc`（virtual-rsi-v15-v36-20261227）进程仍为旧内存 v36，引用实验重启后生效（未重启，待用户裁定是否切换新虚拟实验）。
+
+- **2026-12-27 虚拟实验切换 v37（用户裁定「好，虚拟实验也切换」）**
+  - **旧实验停止**：`e79cfddc-9893-48b4-8c90-89a76ef46f22`（`virtual-rsi-v15-v36-20261227`，v36 内存版；运行期间 1 回合 / 2 信号 / 2 成交 / +0.000294 BNB（买 0.003 → 卖 0.003294，ROI 9.8%））SIGTERM 优雅停止（3s 退出，日志「优雅停止完成」，`finalStatus=stopped`、`stoppedBySignal=SIGTERM`，DB `stopped`、`stopped_at=2026-12-27T14:50:10Z`；留行不删）。
+  - **新虚拟实验**：**`88f698d7-a462-4af5-a192-038e605631c1`**（`virtual-rsi-v16-v37-20261227`）= clone 自 e79cfddc（`--mode virtual --pack trading-standard-rsi-v1 --per-card-bnb 0.001`，config 与旧实验仅 `name` 不同；strategyId=`f68d2da1`；四强制门 `max_block_buy_circ_high / wash_wallet_cluster / notorious_wallet_supply_high / famous_holder_just_bought` 保留）→ 182 `./rust/target/release/richer-cli run-engine -e 88f698d7-... --force` 启动（PID 2952306，日志 `logs/virtual-rsi-v16-v37-20261227.log`）。
+  - **启动验证**：横幅 `策略包=trading-standard-rsi-v1 v37 (f68d2da1) | 买腿=20 卖腿=23 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`；DB `status=running`、`started_at=2026-12-27T14:50:26Z`；日志 WARN/ERROR=0；双 collector 订阅确认 / TokenCreate 启动回填完成。
