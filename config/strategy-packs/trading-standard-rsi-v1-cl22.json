@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-cl22",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒（c12a7c6 后 entryWeakZhuangShape 恒 0）却抢占单腿评估槽/误清在途确认窗的 weakZhuang* 死检测腿（卖 25→21 腿）。 2026-12-27 落定企稳支/小反弹支拆分成两条买入策略（20 买腿；五窗 A/B 187 票/78.61%/+0.1573/ROI 15.03% vs v25 282/73.76%/+0.1801/11.54%；引擎 3e468b8 口径）：企稳支=rb<5 ∧ chg5<=0 ∧ -25<chg5 ∧ sellStreakBlocks<=1 ∧ rsiLife<=35(低位放宽48) ∧ 下跌腿 fallLegSec>=5；小反弹支=reboundFromPostPeakLowPct 5~15 ∧ priceVsPrevBlockClosePct (0,2.5] ∧ rsiLife>rsiLifePrev ∧ RSI<=35(低位48)；上升腿 cards=8 / 下跌腿 cards=3；合并当前 T478 卖腿 21 条。 2026-12-27 agy P2-2 A/B 臂：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损 ≤-22% 后禁再买，防同票连续回合抄底）。",
+  "description": "trading-standard-rsi-v1 的 A/B 臂：hardStopLoss 加 cumulativeLossLockPct=-22。",
   "version": 1,
   "definition": {
     "buyLegs": [
