@@ -6,8 +6,9 @@
 //! - dry-run performs GET/HEAD only (zero DELETE/POST/PATCH);
 //! - `--commit` requires preconditions (ticks=0, all backtest/stopped, archive
 //!   id set matches) before any DELETE;
-//! - child rows are deleted before the experiment row, with exact select=id
-//!   returning shape and `Prefer: return=representation`;
+//! - experiment row is deleted directly first (DB ON DELETE CASCADE children);
+//!   exact select=id returning shape and `Prefer: return=representation`;
+//!   timeout fallback deletes children per-table before re-deleting row;
 //! - archive md5 / readback files written; no secret leaks.
 
 mod support;
@@ -229,6 +230,10 @@ fn handle_cleanup_request(
                 let before = st.experiments.len();
                 st.experiments.retain(|r| r["id"] != id.as_str());
                 let deleted = if st.experiments.len() != before {
+                    // 模拟数据库 ON DELETE CASCADE：删实验行连带清子表
+                    st.signals.retain(|r| r["experiment_id"] != id.as_str());
+                    st.trades.retain(|r| r["experiment_id"] != id.as_str());
+                    st.tokens.retain(|r| r["experiment_id"] != id.as_str());
                     vec![json!({"id": id})]
                 } else {
                     Vec::new()
@@ -561,20 +566,17 @@ fn exp_cleanup_commit_loopback_archive_child_delete_readback() {
         .position(|r| r.method == "DELETE")
         .expect("a DELETE");
     assert!(archive_get < first_delete, "archive before any DELETE");
-    let sig_del = reqs
-        .iter()
-        .position(|r| r.method == "DELETE" && r.path == "/rest/v1/strategy_signals")
-        .expect("signal delete");
     let exp_del = reqs
         .iter()
         .position(|r| r.method == "DELETE" && r.path == "/rest/v1/experiments")
         .expect("experiment delete");
-    assert!(sig_del < exp_del, "children deleted before experiment row");
-    let sd = &reqs[sig_del];
-    assert_eq!(sd.query_get("experiment_id"), Some("eq.e1"));
-    assert_eq!(sd.query_get("id"), Some("in.(s1,s2)"));
-    assert_eq!(sd.query_get("select"), Some("id"));
-    assert_eq!(sd.header("prefer"), Some("return=representation"));
+    // 直接删实验优先：成功时不再逐表 DELETE（子表由 DB CASCADE 清理）
+    assert!(
+        reqs.iter()
+            .filter(|r| r.method == "DELETE")
+            .all(|r| r.path == "/rest/v1/experiments"),
+        "direct delete path should not issue child-table DELETEs"
+    );
     let ed = &reqs[exp_del];
     assert_eq!(ed.query_get("id"), Some("eq.e1"));
     assert_eq!(ed.query_get("select"), Some("id"));

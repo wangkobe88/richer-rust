@@ -1229,56 +1229,99 @@ fn delete_one(ctx: &mut Ctx<'_>, x: &JsVal) -> Result<JsVal, String> {
     let eid = id_str(x);
     let id8 = utf16_slice(&eid, 0, 8);
     let mut stats: Vec<(String, JsVal)> = Vec::new();
-    for (table, default_batch) in CHILDREN {
-        let db = default_batch as f64;
-        let batch = if ctx.opts.batch < db { ctx.opts.batch } else { db };
-        let mut n: u64 = 0;
-        let mut guard = 0usize;
-        loop {
-            guard += 1;
-            if guard > 100000 {
-                break;
+    let mut fell_back = false;
+
+    // 1) 先直接删除实验行：依赖数据库 ON DELETE CASCADE 清理子表（单次尝试，
+    //    不先做 5 轮退避重试——超时/瞬时错误立即回退逐表删除，避免大事务超时拖慢）。
+    let label_del = format!("experiments delete {}", id8);
+    match ctx.env.gateway.as_mut().experiment_delete(&eid) {
+        Ok(d) => {
+            if d.is_empty() {
+                let label_ver = format!("experiments verify {}", id8);
+                let c = ctx.db_call(&label_ver, |gw| gw.experiment_by_id(&eid, "id"))?;
+                if c.is_some() {
+                    return Err("实验行未删除（仍存在）".to_string());
+                }
+            } else if d.len() != 1 {
+                return Err(format!("experiments delete 返回 {} 行", d.len()));
             }
-            let label_sel = format!("{} select {}", table, id8);
-            let s = ctx.db_call(&label_sel, |gw| {
-                gw.child_select_ids(table, &eid, SELECT_PAGE)
-            })?;
-            if s.is_empty() {
-                break;
+            return Ok(JsVal::object_from(vec![
+                ("id".to_string(), JsVal::str(eid)),
+                ("name".to_string(), prop(x, "experiment_name")),
+                ("stats".to_string(), JsVal::object_from(stats)),
+            ]));
+        }
+        Err(err) => {
+            let msg = match err {
+                DbErr::Response(raw) => format!("{}: {}", label_del, raw),
+                DbErr::Thrown(raw) => raw,
+            };
+            if !is_transient_error_message(&msg) {
+                return Err(msg);
             }
-            let ids: Vec<String> = s.iter().map(id_str).collect();
-            let chunks = chunk_array(&ids, batch);
-            for (ci, ch) in chunks.iter().enumerate() {
-                let label_del = format!("{} delete {} #{}", table, id8, ci);
-                let d = ctx.db_call(&label_del, |gw| {
-                    gw.child_delete_ids(table, &eid, ch)
+            fell_back = true;
+            let line = format!(
+                "  ↳ {} 直接删实验超时/失败，回退逐表删除：{}",
+                id8,
+                utf16_slice(&msg, 0, 120)
+            );
+            ctx.log(&line);
+        }
+    }
+
+    // 2) 回退路径：逐表分批删子表后再删实验行（幂等，可接住直接删超时/半途状态）。
+    if fell_back {
+        for (table, default_batch) in CHILDREN {
+            let db = default_batch as f64;
+            let batch = if ctx.opts.batch < db { ctx.opts.batch } else { db };
+            let mut n: u64 = 0;
+            let mut guard = 0usize;
+            loop {
+                guard += 1;
+                if guard > 100000 {
+                    break;
+                }
+                let label_sel = format!("{} select {}", table, id8);
+                let s = ctx.db_call(&label_sel, |gw| {
+                    gw.child_select_ids(table, &eid, SELECT_PAGE)
                 })?;
-                let got = d.len();
-                n += got as u64;
-                if got != ch.len() {
-                    let line = format!(
-                        "  ⚠ {} {} 批删除返回 {}/{}（已重试/可重入，回读兜底）",
-                        table,
-                        id8,
-                        got,
-                        ch.len()
-                    );
-                    ctx.log(&line);
+                if s.is_empty() {
+                    break;
+                }
+                let ids: Vec<String> = s.iter().map(id_str).collect();
+                let chunks = chunk_array(&ids, batch);
+                for (ci, ch) in chunks.iter().enumerate() {
+                    let label_del = format!("{} delete {} #{}", table, id8, ci);
+                    let d = ctx.db_call(&label_del, |gw| {
+                        gw.child_delete_ids(table, &eid, ch)
+                    })?;
+                    let got = d.len();
+                    n += got as u64;
+                    if got != ch.len() {
+                        let line = format!(
+                            "  ⚠ {} {} 批删除返回 {}/{}（已重试/可重入，回读兜底）",
+                            table,
+                            id8,
+                            got,
+                            ch.len()
+                        );
+                        ctx.log(&line);
+                    }
                 }
             }
+            stats.push((table.to_string(), JsVal::Number(n as f64)));
         }
-        stats.push((table.to_string(), JsVal::Number(n as f64)));
-    }
-    let label_del = format!("experiments delete {}", id8);
-    let d = ctx.db_call(&label_del, |gw| gw.experiment_delete(&eid))?;
-    if d.is_empty() {
-        let label_ver = format!("experiments verify {}", id8);
-        let c = ctx.db_call(&label_ver, |gw| gw.experiment_by_id(&eid, "id"))?;
-        if c.is_some() {
-            return Err("实验行未删除（仍存在）".to_string());
+        let label_del = format!("experiments delete {}", id8);
+        let d = ctx.db_call(&label_del, |gw| gw.experiment_delete(&eid))?;
+        if d.is_empty() {
+            let label_ver = format!("experiments verify {}", id8);
+            let c = ctx.db_call(&label_ver, |gw| gw.experiment_by_id(&eid, "id"))?;
+            if c.is_some() {
+                return Err("实验行未删除（仍存在）".to_string());
+            }
+        } else if d.len() != 1 {
+            return Err(format!("experiments delete 返回 {} 行", d.len()));
         }
-    } else if d.len() != 1 {
-        return Err(format!("experiments delete 返回 {} 行", d.len()));
     }
     Ok(JsVal::object_from(vec![
         ("id".to_string(), JsVal::str(eid)),

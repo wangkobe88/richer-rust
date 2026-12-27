@@ -348,32 +348,54 @@ async function main() {
 
     async function deleteOne(x) {
         const eid = x.id;
-        const stats = {};
+        const id8 = eid.slice(0, 8);
+        let stats = {};
+        // 1) 先直接删除实验行（DB ON DELETE CASCADE 清子表；单次尝试，不先做重试）
+        try {
+            const res = await limit(() => db.from('experiments').delete().eq('id', eid).select('id'));
+            if (res && res.error) {
+                const raw = res.error.message || res.error.code || JSON.stringify(res.error);
+                throw new Error(`experiments delete ${id8}: ${raw}`);
+            }
+            const d = res.data || [];
+            if (!d.length) {
+                const c = await dbCall(`experiments verify ${id8}`, () => db.from('experiments').select('id').eq('id', eid).limit(1));
+                if ((c.data || []).length) throw new Error('实验行未删除（仍存在）');
+            } else if (d.length !== 1) {
+                throw new Error(`experiments delete 返回 ${d.length} 行`);
+            }
+            return { id: eid, name: x.experiment_name, stats };
+        } catch (e) {
+            const msg = String(e && e.message || e);
+            if (!isTransientError(msg)) throw e;
+            log(`  ↳ ${id8} 直接删实验超时/失败，回退逐表删除：${msg.slice(0, 120)}`);
+        }
+        // 2) 回退：逐表分批删子表后再删实验行（幂等，可接住直接删超时/半途状态）
         await Promise.all(CHILDREN.map(async ([table, defaultBatch]) => {
             const batch = Math.min(opts.batch, defaultBatch);
             let n = 0;
             for (let guard = 0; guard < 100000; guard++) {
-                const s = await dbCall(`${table} select ${eid.slice(0, 8)}`, () =>
+                const s = await dbCall(`${table} select ${id8}`, () =>
                     db.from(table).select('id').eq('experiment_id', eid).limit(SELECT_PAGE));
                 const rows = s.data || [];
                 if (!rows.length) break;
                 const ids = rows.map((r) => r.id);
                 await Promise.all(chunkArray(ids, batch).map((ch, ci) =>
-                    dbCall(`${table} delete ${eid.slice(0, 8)} #${ci}`, () =>
+                    dbCall(`${table} delete ${id8} #${ci}`, () =>
                         db.from(table).delete().eq('experiment_id', eid).in('id', ch).select('id')
                     ).then((d) => {
                         const got = (d.data || []).length;
                         n += got;
-                        if (got !== ch.length) log(`  ⚠ ${table} ${eid.slice(0, 8)} 批删除返回 ${got}/${ch.length}（已重试/可重入，回读兜底）`);
+                        if (got !== ch.length) log(`  ⚠ ${table} ${id8} 批删除返回 ${got}/${ch.length}（已重试/可重入，回读兜底）`);
                     })
                 ));
             }
             stats[table] = n;
         }));
-        const d = await dbCall(`experiments delete ${eid.slice(0, 8)}`, () =>
+        const d = await dbCall(`experiments delete ${id8}`, () =>
             db.from('experiments').delete().eq('id', eid).select('id'));
         if (!d.data || d.data.length === 0) {
-            const c = await dbCall(`experiments verify ${eid.slice(0, 8)}`, () => db.from('experiments').select('id').eq('id', eid).limit(1));
+            const c = await dbCall(`experiments verify ${id8}`, () => db.from('experiments').select('id').eq('id', eid).limit(1));
             if ((c.data || []).length) throw new Error('实验行未删除（仍存在）');
         } else if (d.data.length !== 1) {
             throw new Error(`experiments delete 返回 ${d.data.length} 行`);

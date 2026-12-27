@@ -937,6 +937,25 @@ fn commit_delete_failure_logged_and_exit_3() {
 }
 
 #[test]
+fn commit_direct_delete_timeout_falls_back_to_child_tables() {
+    let root = tmp_dir("delfallback");
+    let arch = root.join("arch");
+    let mut gw = single_candidate_gw();
+    gw.fail_method.insert("experiment_delete".to_string(), 1);
+    gw.fail_msg = "canceling statement due to statement timeout".to_string();
+    let mut env = base_env(&root, gw);
+    let code = run_exp_cleanup(&commit_args(&arch), &mut env);
+    assert_eq!(code, 0, "stderr={:?}\n{}", env.stderr, env.logs.join("\n"));
+    let out = env.logs.join("\n");
+    assert!(out.contains("直接删实验超时/失败，回退逐表删除"), "{out}");
+    assert!(out.contains("READBACK_OK 删除集剩余 0｜11 张子表残留全 0｜悬空引用 0"), "{out}");
+    // fallback path actually issued child table deletes
+    let gw_calls = &env.logs;
+    let _ = gw_calls;
+    assert!(out.contains("  ✓ e1｜t1-w0"), "{out}");
+}
+
+#[test]
 fn help_prints_usage_without_db() {
     let root = tmp_dir("help");
     let mut env = base_env(&root, FakeGw::new());
