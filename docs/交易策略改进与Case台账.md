@@ -14165,3 +14165,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **对比**：vs 旧 cl22（185 / 144 / 77.84% / +0.155941 / 0.994 / 15.69%）：票 +2、胜率 −0.84pt、净额 −0.001622、成本 +0.006、ROI −0.26pt（基本恢复旧水平；余差来自 default 8 类边界变化：strong actTotalBnb / popular 30s 热度 / 无 hot+zhuang）；vs v35（296 / 218 / 73.65% / +0.182782 / 1.714 / 10.66%）：票 −109、胜率 +3.36pt、净额 −0.028463、成本 −0.714、ROI **+4.77pt**。
   - **门槛执行核对**：五窗成交买点按 lifecycle 段核算连续可交易时长 min 12.1 / 12.8 / 13.2 / 12.3 / 12.0s，`<12s` = 0；完整性 5/5 `ERROR=0 / 落库失败=0 / 因子门异常=0`，无强平；横幅 `trading-standard-rsi-v1 v36 | 买20/卖21 腿`。
   - **状态**：主包 v36 落定（DB 已部署）；虚拟实验 `2522ffe9` 进程仍为旧内存版本，待切换重启后生效。
+
+
+- **2026-12-27 虚拟实验切换 v36（用户裁定「落 V36，虚拟实验也切换」）**
+  - **切换**：旧 `2522ffe9-4c1f-4059-8e6a-72f6680b5f19`（`virtual-rsi-v14-cl22-20261227`，v34 内存版；停止前 signals=5 / trades=5 / 1 票 1 胜 / +0.000255 BNB / ROI 8.51%）SIGTERM 优雅停止（`finalStatus=stopped`、`stoppedBySignal=SIGTERM`，DB `stopped`、`stopped_at=2026-12-27T14:14:04Z`；留行不删）。
+  - **新虚拟实验**：**`e79cfddc-9893-48b4-8c90-89a76ef46f22`**（`virtual-rsi-v15-v36-20261227`）= clone 自 2522ffe9（`--mode virtual --pack trading-standard-rsi-v1 --per-card-bnb 0.001`，config 仅 name/description 差；perCardBNB=0.001；四强制门 `max_block_buy_circ_high / wash_wallet_cluster / notorious_wallet_supply_high / famous_holder_just_bought` 保留；config.tokenLifecycle 开关保留，类别定义运行时读 `config/token-lifecycle/default.json` 8 类）→ 182 `./rust/target/release/richer-cli run-engine -e e79cfddc-... --force` 启动（PID 2844052，日志 `logs/virtual-rsi-v15-v36-20261227.log`）。
+  - **启动验证**：横幅 `策略包=trading-standard-rsi-v1 v36 (f68d2da1) | 买腿=20 卖腿=21 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`；DB `status=running`、`started_at=2026-12-27T14:14:21Z`；日志 `ERROR=0`；双 collector 订阅/TokenCreate 回填/QuoteSet 加载正常。
