@@ -1442,22 +1442,40 @@ impl AbstractEngine {
             crate::r#abstract::strategy_pack::cumulative_loss_lock_pct(&strategy_config);
 
         // FA preFilter (default on)
+        // 任一买腿无 age 约束 ⇒ 并集无界 ⇒ 整包不启用 preFilter（否则该腿会在区间外被静默断供）。
         if !matches!(self.ws_merged.get("faPreFilter"), Some(Value::Bool(false))) {
             let mut ranges = Vec::new();
+            let mut unbounded = false;
             for leg in &buy_legs {
-                if let Some(cond) = leg.prop("condition").as_str() {
-                    if let Some(ar) = ConditionEvaluator::extract_buy_range_from_condition(
+                let cond_owned: Option<String> =
+                    leg.prop("condition").as_str().map(|s| s.to_string());
+                let extracted = match cond_owned.as_deref() {
+                    Some(cond) => ConditionEvaluator::extract_buy_range_from_condition(
                         richer_strategy::condition_evaluator::ConditionInput::Str(cond),
-                    ) {
-                        ranges.push(richer_fa::prefilter::AgeRange::from_number_bounds(
-                            ar.min_age_minutes.unwrap_or(f64::NEG_INFINITY),
-                            ar.max_age_minutes.unwrap_or(f64::INFINITY),
-                        ));
+                    ),
+                    None => None,
+                };
+                match extracted {
+                    Some(ar) => ranges.push(richer_fa::prefilter::AgeRange::from_number_bounds(
+                        ar.min_age_minutes.unwrap_or(f64::NEG_INFINITY),
+                        ar.max_age_minutes.unwrap_or(f64::INFINITY),
+                    )),
+                    None => {
+                        unbounded = true;
+                        break;
                     }
                 }
             }
+            if unbounded {
+                ranges.clear();
+            }
             if ranges.is_empty() {
-                self.log_info(&tag, "FA preFilter 开启但无可提取 age 区间（不启用）");
+                let msg = if unbounded {
+                    "FA preFilter 开启但存在无 age 约束的买腿（并集无界）→ 不启用"
+                } else {
+                    "FA preFilter 开启但无可提取 age 区间（不启用）"
+                };
+                self.log_info(&tag, msg);
             } else {
                 let msg = format!("FA preFilter 已启用（{} 个 age 区间）", ranges.len());
                 self.ports.fa.set_pre_filter(Some(ranges));

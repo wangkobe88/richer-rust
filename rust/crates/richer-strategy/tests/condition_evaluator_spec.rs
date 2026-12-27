@@ -1767,6 +1767,38 @@ fn deep_flat_chains_do_not_overflow() {
 }
 
 #[test]
+fn union_buy_age_ranges_unbounded_when_any_leg_lacks_age() {
+    // 全部买腿都有 age 约束 → Some 并集
+    let all_bounded = ConditionEvaluator::union_buy_age_ranges_from_strs([
+        "age >= 0.2 AND age <= 0.75",
+        "tokenAgeSec >= 6 AND tokenAgeSec <= 30",
+    ]);
+    assert_eq!(all_bounded, Some(vec![
+        AgeRange::new(Some(0.2), Some(0.75)),
+        AgeRange::new(Some(0.1), Some(0.5)),
+    ]));
+    // 任一买腿无 age 约束（基线腿用 tradableAgeSec）→ None（整包不启用 preFilter）
+    let mixed = ConditionEvaluator::union_buy_age_ranges_from_strs([
+        "tokenType == \"popular\" AND tradableAgeSec >= 12",
+        "tokenAgeSec >= 10 AND tokenAgeSec <= 45",
+    ]);
+    assert_eq!(mixed, None);
+    // OR 顶层含非 age 子句 → 该腿无区间 → None
+    assert_eq!(
+        ConditionEvaluator::union_buy_age_ranges_from_strs([
+            "tokenAgeSec <= 45 OR priceVsPrevBlockClosePct > 0"
+        ]),
+        None
+    );
+    // 无买腿 → Some(empty)（调用方按空区间不启用）
+    let empty: [&str; 0] = [];
+    assert_eq!(
+        ConditionEvaluator::union_buy_age_ranges_from_strs(empty),
+        Some(vec![])
+    );
+}
+
+#[test]
 fn numeric_helpers_public_exports() {
     assert_eq!(js_parse_float_str("12abc"), 12.0);
     assert_eq!(js_number_parse_str("0x10"), 16.0);

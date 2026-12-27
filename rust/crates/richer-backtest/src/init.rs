@@ -244,21 +244,24 @@ pub fn build_backtest_strategy_bundle(
     let cum_loss_lock_pct = cumulative_loss_lock_pct(&strategy_config);
 
     // FA preFilter (default on): from loaded buy-leg AST, union ranges.
+    // 任一买腿无 age 约束 ⇒ 并集无界 ⇒ 整包不启用 preFilter（否则该腿会在区间外被静默断供）。
     let mut pre_filter_ranges: Vec<FaAgeRange> = Vec::new();
     if fa_pre_filter {
         for s in strategy_engine.strategies() {
             if !s.is_buy() {
                 continue;
             }
-            if let Some(ar) =
-                ConditionEvaluator::extract_buy_range_from_condition(ConditionInput::Ast(
-                    s.condition.as_ref(),
-                ))
-            {
-                pre_filter_ranges.push(FaAgeRange::from_number_bounds(
+            match ConditionEvaluator::extract_buy_range_from_condition(ConditionInput::Ast(
+                s.condition.as_ref(),
+            )) {
+                Some(ar) => pre_filter_ranges.push(FaAgeRange::from_number_bounds(
                     ar.min_age_minutes.unwrap_or(f64::NEG_INFINITY),
                     ar.max_age_minutes.unwrap_or(f64::INFINITY),
-                ));
+                )),
+                None => {
+                    pre_filter_ranges.clear();
+                    break;
+                }
             }
         }
     }

@@ -1377,6 +1377,44 @@ impl ConditionEvaluator {
         let ast = Ast::from_js_value(node);
         Self::walk_buy_range(&ast)
     }
+
+    /// FA preFilter 整包并集提取（`Ast` 输入）。
+    /// 返回 `None` 表示至少一条买腿无法提取 age 区间（无 age 子句 / OR 混非 age 子句 / 语法错误）
+    /// → 按 [a,b] ∪ (-∞,+∞) = (-∞,+∞) 语义，调用方**必须不启用 preFilter**；
+    /// 只有全部买腿都有 age 区间约束时才返回 `Some`（无买腿时为空 Vec）。
+    pub fn union_buy_age_ranges_from_asts<'a, I>(asts: I) -> Option<Vec<AgeRange>>
+    where
+        I: IntoIterator<Item = &'a Ast>,
+    {
+        let mut ranges = Vec::new();
+        for ast in asts {
+            match Self::walk_buy_range(ast) {
+                Some(ar) => ranges.push(ar),
+                None => return None,
+            }
+        }
+        Some(ranges)
+    }
+
+    /// 同 [`Self::union_buy_age_ranges_from_asts`]，输入为条件原文。
+    /// 空串/解析失败同样视为无区间约束（`None`）。
+    pub fn union_buy_age_ranges_from_strs<'a, I>(conditions: I) -> Option<Vec<AgeRange>>
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
+        let mut ranges = Vec::new();
+        for s in conditions {
+            let ev = ConditionEvaluator::new();
+            match ev.parse_condition(s) {
+                Ok(ast) => match Self::walk_buy_range(&ast) {
+                    Some(ar) => ranges.push(ar),
+                    None => return None,
+                },
+                Err(_) => return None,
+            }
+        }
+        Some(ranges)
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
