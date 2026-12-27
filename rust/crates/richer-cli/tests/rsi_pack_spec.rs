@@ -130,4 +130,16 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("weakZhuang")),
         "不应残留恒被门拒的 weakZhuang* 死检测腿"
     );
+    // 2026-12-27 T478 落定：hardStopLoss 腿 cumulativeLossLockPct=-22（单票累计亏损≤-22% 禁止再买）
+    let stop = sell_legs
+        .iter()
+        .find(|l| l["id"] == "hardStopLoss")
+        .expect("hardStopLoss 卖腿");
+    assert_eq!(stop["cumulativeLossLockPct"], serde_json::json!(-22));
+    assert!(
+        sell_legs
+            .iter()
+            .all(|l| l["id"] == "hardStopLoss" || l.get("cumulativeLossLockPct").is_none()),
+        "仅 hardStopLoss 带 cumulativeLossLockPct"
+    );
 }
