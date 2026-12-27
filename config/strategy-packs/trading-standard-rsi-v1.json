@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。",
+  "description": "RSI 策略 v4：买入 5 类（强/后段/普通/弱形态做市、热门；market_maker_early 停止交易——不装配买臂），每类独立买入臂（缩量企稳/底背离 + 小反弹两形态）；买入条件含过滤：uniqueTraderCount >= 21、tailBuyBnb4s >= 0.0099、tailBuyShare4s(或 null) >= 0.00667；卖出=原标准包止损臂 + RSI 上涨缩量滞涨/反转卖腿；统一 v2 门层（实验配置 gateLayerObserveOnly=true 观察模式 + gateLayerEnforcedGates 强制因子门 maxBlockBuyCircPct > 62.8 拦截）；v10 删除尖刺上涨-冲高落袋1卡（spikeUpTrim）；买入条件追加 fallLegMaxDrop3sPct(或 null) <= 26.23 与 dipTriggerDropPct >= -23.68、max10sDropPct < 65（不接急跌）。 2026-12-27 四窗 A/B：删除平高点回撤锁利 5 腿（profitLockExitMega/Ultra/High/Mid/Low，卖 30→25 腿），走 RSI + 其余止损腿。 2026-12-27 分臂（包 v24）：按 FA fallLegSec 拆为上升腿/下跌腿双买臂（每类 2 腿，10 买腿）；上升腿 cards 4→8（加量），下跌腿 cards 4→3（缩量）且追加质量过滤 smartCopyWalletCircPct<=0（下跌腿内 smart 持筹为正 = 6.4% ROI vs 无持筹 14.2%）。 2026-12-27 v25：按用户裁定去掉下跌腿 smartCopyWalletCircPct 质量过滤（只保留 fallLegSec 分臂：上升 cards=8 / 下跌 cards=3）。 2026-12-27 v30：在 v25 分臂基线上新增第 26 卖腿 outTradableTypeExit（outOfTradableSec >= 15，跌出可交易类型持续 15s 全清）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -537,6 +537,18 @@
         "cooldownSec": 10,
         "bypassDebounce": true,
         "description": "卖出（不走止损）：持续上涨后缩量滞涨（利润 ≥8%、10 交易块涨 ≥6%、量能收缩 ≤60%、当前块买盘 ≤0.2 BNB、RSI 高位 ≥60）或缩量反转（利润 ≥6% / ≥15% 档，量能收缩、价格较上块收盘下跌且 RSI 回落）→ 立即全清。"
+      },
+      {
+        "id": "outTradableTypeExit",
+        "name": "跌出可交易类型-持续15s全清",
+        "action": "sell",
+        "priority": 0,
+        "condition": "outOfTradableSec >= 15",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "跌出可交易类型卖腿（v30）：当前 tokenType 跌出可交易类别集合（策略包买腿引用集合）并连续保持非可交易 ≥15s → 立即全清；outOfTradableSec 由生命周期 tracker 注入（离开可交易集合起表、重新进入清零；当前可交易/从未进入/未记录 = null，裸比较恒 false 不触发）。"
       }
     ]
   }
