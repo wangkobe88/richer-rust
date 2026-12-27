@@ -14282,3 +14282,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **交付**：`config/strategy-packs/trading-standard-rsi-v1.json` 买 24/卖 23；`rust/crates/richer-cli/tests/rsi_pack_spec.rs` 同步（24 腿断言 + 前 20 腿契约不变 + 新 4 腿逐句锁定；`cargo test -p richer-cli --test rsi_pack_spec --offline` 1/1 通过）；`docs/当前最优买卖策略.md` 顶部补 v38 快照；commit `b81306d`。
   - **182 部署**：主树快进到 `b81306d`（二进制已于 `5a89aa1` 代码重建并 w0 零漂移复核一致）；`strategy deploy --pack-file config/strategy-packs/trading-standard-rsi-v1.json --commit` **v37 → v38**（库条目 id `f68d2da1-a226-484c-b2fc-875f5a3f6d73`；回读 version=38 / buy 24 / sell 23 / 新 4 腿字段与条件在库）。
   - **未动项**：虚拟实验 `88f698d7`（virtual-rsi-v16-v37）进程仍运行旧内存 v37（未重启未切换，用户此前「先不改虚拟实验」）；实盘未动。引用实验/虚拟实验重启后加载 v38 生效。
+
+- **2026-12-27 虚拟实验切换 v38（用户裁定「更新虚拟实验策略（新建一个）」）**
+  - **旧实验停止**：`88f698d7-a462-4af5-a192-038e605631c1`（`virtual-rsi-v16-v37-20261227`，v37 内存版；停止前 signals=11 / trades=10 成功 / 0 失败）SIGTERM 优雅停止（进程 2952306 退出；日志「优雅停止完成」「引擎已停止」，`finalStatus=stopped`、`stoppedBySignal=SIGTERM`；DB `status=stopped`、`stopped_at=2026-12-27T23:41:28Z`；留行不删）。
+  - **新虚拟实验**：**`337a7ed3-4070-4d34-bf53-316f3b2c9423`**（`virtual-rsi-v17-v38-20261227`）= clone 自 88f698d7（`--mode virtual --pack trading-standard-rsi-v1 --per-card-bnb 0.001`；config 与旧实验逐键一致仅 `name` 差异；strategyId=`f68d2da1-a226-484c-b2fc-875f5a3f6d73` 库 v38；perCardBNB=0.001）→ 182 `./rust/target/release/richer-cli run-engine -e 337a7ed3-... --force` 启动（PID 4029062，日志 `logs/virtual-rsi-v17-v38-20261227.log`；182 主树 `b81306d`，二进制为 `148dc87/5a89aa1` 代码版含 preFilter/注入/tokenCards 修复）。
+  - **启动验证**：横幅 `策略包=trading-standard-rsi-v1 v38 (f68d2da1-a226-484c-b2fc-875f5a3f6d73) | 买腿=24 卖腿=23 | 卡牌=true perCardBNB=0.001`；DB `status=running`、`started_at=2026-12-27T23:41:34Z`；日志 `ERROR=0`；collector 正常入池新代币（DMR / SLATE / 龙国首富等）。
