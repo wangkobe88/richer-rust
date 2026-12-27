@@ -132,8 +132,35 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert_eq!(priorities, (20..=39).collect::<Vec<i64>>());
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     // 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒的 weakZhuang* 死检测腿（卖 25→21）
+    // 2026-12-27 主包 v37：RSI 卖腿 rsiUptrendExhaust 拆为 3 条独立卖腿（+2 → 卖 23 腿）并落 splitref 分支A/C 修正
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    assert_eq!(sell_legs.len(), 21, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除");
+    assert_eq!(sell_legs.len(), 23, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除；RSI 卖腿拆 3 条（卖 21→23）");
+    assert!(
+        sell_legs.iter().all(|l| l["id"] != "rsiUptrendExhaust"),
+        "旧合并 RSI 卖腿 rsiUptrendExhaust 应已被拆分替换"
+    );
+    let stall = sell_legs.iter().find(|l| l["id"] == "rsiExhaustStall").expect("rsiExhaustStall");
+    assert_eq!(stall["priority"], serde_json::json!(10));
+    let stall_c = stall["condition"].as_str().expect("stall condition");
+    assert!(stall_c.contains("curBlockSellSharePct >= 50"), "分支A 须用相对口径 curBlockSellSharePct >= 50: {stall_c}");
+    assert!(!stall_c.contains("curBlockBuyBnb"), "分支A 不再用绝对口径 curBlockBuyBnb: {stall_c}");
+    assert!(stall_c.contains("rsiLife >= 60"), "分支A 须带 rsiLife >= 60: {stall_c}");
+    let rev = sell_legs.iter().find(|l| l["id"] == "rsiExhaustReversal").expect("rsiExhaustReversal");
+    assert_eq!(rev["priority"], serde_json::json!(11));
+    let rev_c = rev["condition"].as_str().expect("rev condition");
+    assert!(rev_c.contains("profitPercent >= 6 AND tradedBlkChg10Pct >= 4"), "分支B 条件: {rev_c}");
+    assert!(rev_c.contains("priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev"), "分支B 条件: {rev_c}");
+    let late = sell_legs.iter().find(|l| l["id"] == "rsiExhaustLateReversal").expect("rsiExhaustLateReversal");
+    assert_eq!(late["priority"], serde_json::json!(12));
+    let late_c = late["condition"].as_str().expect("late condition");
+    assert!(late_c.contains("profitPercent >= 15 AND tradedBlkChg10Pct >= 4"), "分支C 须补上涨前提 tradedBlkChg10Pct >= 4: {late_c}");
+    assert!(late_c.contains("blockVolShrinkPct <= 70"), "分支C 条件: {late_c}");
+    for l in [stall, rev, late] {
+        assert_eq!(l["action"], serde_json::json!("sell"));
+        assert_eq!(l["cards"], serde_json::json!("all"));
+        assert_eq!(l["cooldownSec"], serde_json::json!(10));
+        assert_eq!(l["bypassDebounce"], serde_json::json!(true));
+    }
     assert!(
         sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("profitLockExit")),
         "不应残留 profitLockExit 卖腿"
