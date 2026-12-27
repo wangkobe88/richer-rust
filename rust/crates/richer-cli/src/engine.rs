@@ -992,6 +992,9 @@ fn resolve_rpc_url(env: &dyn EnvConfig) -> String {
 pub struct ProductionPortsFactory {
     pub store: PostgrestStore,
     pub base_root: Value,
+    /// tokenLifecycle 默认类别定义文件（缺省 `${base_config_dir}/token-lifecycle/default.json`）；
+    /// 实验 config.tokenLifecycle 开启时读取，实验内嵌 classes 忽略。
+    pub token_lifecycle_default_path: std::path::PathBuf,
     pub env: StdEnvConfig,
     pub dry_run: bool,
     pub timer: SharedRealTimer,
@@ -1015,6 +1018,12 @@ impl EnginePortsFactory for ProductionPortsFactory {
         // `gate_services_factory` below), so `GateModuleFlags` come from the
         // real pack `modules` (never all-false defaults) and construction stays
         // zero-I/O.
+        let token_lifecycle_default =
+            crate::token_lifecycle_config::resolve_runtime_token_lifecycle_from_file(
+                &config,
+                &self.token_lifecycle_default_path,
+            )
+            .map_err(|e| format!("代币生命周期分类配置非法: {e}"))?;
         let ws_merged = merged_ws_config(&self.base_root, kind.ws_section(), Some(&config));
 
         let fa_cfg_value = json!({
@@ -1206,6 +1215,7 @@ impl EnginePortsFactory for ProductionPortsFactory {
         ports.strategy_pack_repo = Some(Box::new(self.store.clone()));
         ports.signal_repo = Some(Box::new(self.store.clone()));
         ports.lifecycle_repo = Some(Box::new(self.store.clone()));
+        ports.token_lifecycle_default = Some(token_lifecycle_default);
         ports.trade_repo = Some(Box::new(self.store.clone()));
         ports.token_repo = Some(Box::new(self.store.clone()));
         ports.experiment_repo = Some(Box::new(self.store.clone()));
@@ -1285,16 +1295,21 @@ pub fn run_cli_subcommand_with(args: &[String], virtual_only: bool) -> i32 {
     if parsed.test_mode && !parsed.status && !parsed.dry_run {
         // Test mode still allows virtual/dry-run; live is refused inside run().
     }
-    let base_root = if parsed.status {
+    let (base_root, token_lifecycle_default_path) = if parsed.status {
         // --status is read-only and never needs the engine base config.
-        Value::Object(Map::new())
+        (
+            Value::Object(Map::new()),
+            std::path::PathBuf::from(crate::token_lifecycle_config::DEFAULT_TOKEN_LIFECYCLE_REL_PATH),
+        )
     } else {
         let base_path = parsed
             .base_config_path
             .clone()
             .unwrap_or_else(|| "config/default.json".to_string());
+        let lc_path =
+            crate::token_lifecycle_config::token_lifecycle_path_for_base_config(&base_path);
         match load_prod_base_config(&base_path) {
-            Ok(v) => v,
+            Ok(v) => (v, lc_path),
             Err(e) => {
                 output.stderr(&format!("\n❌ 启动失败: {e}\n\n"));
                 return EXIT_STARTUP_FAILED;
@@ -1312,6 +1327,7 @@ pub fn run_cli_subcommand_with(args: &[String], virtual_only: bool) -> i32 {
     let factory = ProductionPortsFactory {
         store: store.clone(),
         base_root,
+        token_lifecycle_default_path,
         env,
         dry_run: parsed.dry_run,
         timer: timer.clone(),

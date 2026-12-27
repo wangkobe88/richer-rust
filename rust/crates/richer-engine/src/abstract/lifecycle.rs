@@ -26,8 +26,8 @@ use richer_strategy::js_value::FactorResults;
 use richer_strategy::strategy::value::JsVal;
 use richer_strategy::strategy::{get_available_factor_ids_from, ResolvedStrategyPack, StrategyEngine};
 use richer_strategy::strategy::token_lifecycle::{
-    compile_token_lifecycle_config, LifecycleSegment, LifecycleSegmentBuilder,
-    TokenLifecycleConfig, TokenLifecycleTracker,
+    compile_token_lifecycle_config, resolve_runtime_token_lifecycle, LifecycleSegment,
+    LifecycleSegmentBuilder, TokenLifecycleConfig, TokenLifecycleTracker,
 };
 
 /// 生命周期段落库批大小（避免逐区块/逐 token 同步写库）。
@@ -397,6 +397,9 @@ pub struct EnginePorts {
     pub signal_repo: Option<Box<dyn SignalRepo>>,
     /// 生命周期分类段持久化（可选旁路；未注入时只内存分类不落表）。
     pub lifecycle_repo: Option<Box<dyn crate::traits::TokenLifecycleRepo>>,
+    /// tokenLifecycle 默认类别定义（由调用方从 `config/token-lifecycle/default.json`
+    /// 读入注入；实验 config.tokenLifecycle 只作开关，内嵌 classes 忽略）。
+    pub token_lifecycle_default: Option<Value>,
     pub trade_repo: Option<Box<dyn TradeRepo>>,
     pub token_repo: Option<Box<dyn TokenRepo>>,
     pub experiment_repo: Option<Box<dyn ExperimentRepo>>,
@@ -444,6 +447,7 @@ impl EnginePorts {
             strategy_pack_repo: None,
             signal_repo: None,
             lifecycle_repo: None,
+            token_lifecycle_default: None,
             trade_repo: None,
             token_repo: None,
             experiment_repo: None,
@@ -540,7 +544,8 @@ pub struct AbstractEngine {
     pub strategy_resolved: Option<JsVal>,
     /// 实验配置 `fourmemeWs.gateLayerEnforcedGates` 解析产物（强制因子门规则）。
     pub enforced_gate_rules: Vec<crate::r#abstract::gate_orchestrator::EnforcedGateRule>,
-    /// 代币生命周期分类：实验 config.tokenLifecycle 解析产物（无配置=关闭）。
+    /// 代币生命周期分类：默认类别定义（config/token-lifecycle/default.json）解析产物
+    /// （实验 config.tokenLifecycle 只作开关；关闭=None）。
     pub token_lifecycle_config: Option<TokenLifecycleConfig>,
     pub token_lifecycle_tracker: TokenLifecycleTracker,
     pub token_lifecycle_segments: LifecycleSegmentBuilder,
@@ -1169,13 +1174,14 @@ impl AbstractEngine {
         self.strategy_definition = resolved.definition.clone();
         let pack = resolved.pack;
         self.strategy_resolved = pack.strategy_resolved.clone();
-        // 代币生命周期分类配置（实验级 config.tokenLifecycle；缺段=关闭）。
+        // 代币生命周期分类配置：类别定义单一真相源 = 注入的默认配置
+        // （config/token-lifecycle/default.json）；实验 config.tokenLifecycle 只作开关。
         // 已知因子键集来自基线可用因子集；未知因子/未定义 tokenType 引用启动 fail-fast。
-        let lifecycle_raw = self
-            .experiment_config
-            .get("tokenLifecycle")
-            .cloned()
-            .unwrap_or(Value::Null);
+        let lifecycle_raw = resolve_runtime_token_lifecycle(
+            &self.experiment_config,
+            self.ports.token_lifecycle_default.as_ref(),
+        )
+        .map_err(EngineError::new)?;
         let known_keys: HashSet<String> = richer_strategy::FactorKeySets::baseline()
             .fa
             .iter()

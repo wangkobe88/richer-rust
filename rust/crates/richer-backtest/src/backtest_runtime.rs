@@ -396,7 +396,8 @@ pub struct BacktestRuntime {
     elig_cache: std::cell::RefCell<HashMap<String, EligTokenCache>>,
     pub buy_skipped_cheap: u64,
     pub buy_signal_rows: u64,
-    /// 代币生命周期分类（实验 config.tokenLifecycle；None=关闭）。
+    /// 代币生命周期分类（类别定义来自 config/token-lifecycle/default.json；
+    /// 实验 config.tokenLifecycle 只作开关；None=关闭）。
     lifecycle_config: Option<TokenLifecycleConfig>,
     lifecycle_tracker: TokenLifecycleTracker,
     lifecycle_segments: LifecycleSegmentBuilder,
@@ -481,7 +482,8 @@ impl BacktestRuntime {
         })
     }
 
-    /// 装载实验级代币生命周期分类配置（`config.tokenLifecycle`）；未知因子或
+    /// 装载代币生命周期分类配置（调用方按实验开关 + 默认
+    /// `config/token-lifecycle/default.json` 解析后传入）；未知因子或
     /// 点位判据引用未定义类别时启动 fail-fast。
     pub fn set_token_lifecycle_config(&mut self, raw: &Value) -> Result<(), String> {
         let known_keys: HashSet<String> = richer_strategy::FactorKeySets::baseline()

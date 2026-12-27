@@ -5,7 +5,8 @@
 //!   richer-cli token-lifecycle-backfill --experiment <id> --token <addr>
 //!        [--config <lifecycle.json>] [--from ISO --to ISO] [--commit]
 //!
-//! 分类定义来源：`--config` 文件 > 实验 `config.tokenLifecycle`。
+//! 分类定义来源：`--config` 文件（显式覆盖）> `config/token-lifecycle/default.json`
+//! （运行时单一真相源；实验 config.tokenLifecycle 内嵌 classes 不再使用）。
 //! 回放走与 BacktestEngine 同款链上真序与 FA.processTick；区块 N 的类别在进入 N 时
 //! 用截至 N-1 的因子快照确定（首块用首笔 tick 后已知因子播种，同引擎）。
 
@@ -140,12 +141,12 @@ fn run(args: &[String]) -> Result<i32, String> {
     let store = PostgrestStore::from_env_concurrent(&env)
         .map_err(|e| format!("DB 配置错误: {e}"))?;
 
-    // 1. 实验配置
-    let exp_row = store
+    // 1. 实验存在性校验 + 分类定义（--config 显式覆盖 > config/token-lifecycle/default.json）
+    let _exp_row = store
         .select_single(
             "experiments",
             &SelectSpec::new()
-                .columns("id,config")
+                .columns("id")
                 .eq("id", experiment_id)
                 .limit(1),
         )
@@ -157,11 +158,11 @@ fn run(args: &[String]) -> Result<i32, String> {
                 .map_err(|e| format!("读取分类配置失败 {path}: {e}"))?;
             serde_json::from_str(&text).map_err(|e| format!("分类配置 JSON 解析失败: {e}"))?
         }
-        None => exp_row
-            .get("config")
-            .and_then(|c| c.get("tokenLifecycle"))
-            .cloned()
-            .ok_or("实验 config.tokenLifecycle 不存在，且未提供 --config")?,
+        None => crate::token_lifecycle_config::load_default_token_lifecycle_config(
+            std::path::Path::new(
+                crate::token_lifecycle_config::DEFAULT_TOKEN_LIFECYCLE_REL_PATH,
+            ),
+        )?,
     };
 
     let known_keys: std::collections::HashSet<String> = richer_strategy::FactorKeySets::baseline()

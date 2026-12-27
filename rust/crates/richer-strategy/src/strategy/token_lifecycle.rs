@@ -165,6 +165,39 @@ fn parse_expr(
     Ok((refs.into_iter().collect(), plan))
 }
 
+/// 实验 `config.tokenLifecycle` 仅作开关：缺失 / null / false / `{enabled:false}` = 关闭；
+/// 其余对象形态 = 开启（类别定义一律来自 `config/token-lifecycle/default.json`）。
+/// 非法形状 fail-fast（不再静默关闭）。
+pub fn experiment_token_lifecycle_enabled(experiment_config: &Value) -> Result<bool, String> {
+    match experiment_config.get("tokenLifecycle") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => Ok(false),
+        Some(Value::Object(obj)) => match obj.get("enabled") {
+            None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(true),
+            Some(Value::Bool(false)) => Ok(false),
+            Some(_) => Err("tokenLifecycle.enabled 必须是布尔值".into()),
+        },
+        Some(_) => Err("实验 config.tokenLifecycle 必须是对象或 false".into()),
+    }
+}
+
+/// 解析运行期生效的 tokenLifecycle 配置：实验 config 只决定开关，类别定义
+/// 永远取 `default_config`（来自 `config/token-lifecycle/default.json`）——
+/// 实验内嵌的 classes 一律忽略，防止 clone 链把旧实验类别（hot/zhuang_self_play 等）
+/// 一路带下去。关闭时返回 `Value::Null`；开启但默认配置缺失/非对象 fail-fast。
+pub fn resolve_runtime_token_lifecycle(
+    experiment_config: &Value,
+    default_config: Option<&Value>,
+) -> Result<Value, String> {
+    if !experiment_token_lifecycle_enabled(experiment_config)? {
+        return Ok(Value::Null);
+    }
+    match default_config {
+        Some(v) if v.is_object() => Ok(v.clone()),
+        Some(_) => Err("tokenLifecycle 默认配置必须是对象（config/token-lifecycle/default.json）".into()),
+        None => Err("tokenLifecycle 已启用但未注入默认配置（config/token-lifecycle/default.json）".into()),
+    }
+}
+
 /// 解析并校验 `config.tokenLifecycle`；`enabled:false` / null 返回 `Ok(None)`。
 /// 非法形状 / 未知因子启动即拒（fail-fast）。
 pub fn compile_token_lifecycle_config(
@@ -1317,5 +1350,45 @@ mod tests {
         assert_eq!(done[0].token_type, "hot");
         assert_eq!(done[0].start_block, 1);
         assert_eq!(done[0].end_block, 2);
+    }
+
+    #[test]
+    fn runtime_lifecycle_resolution_uses_default_config_and_experiment_only_as_switch() {
+        let default_cfg = json!({"version": 1, "fallback": "other", "classes": [{"id": "cold"}]});
+        let drifted = json!({
+            "tokenLifecycle": {
+                "version": 1,
+                "fallback": "other",
+                "classes": [{"id": "hot"}, {"id": "zhuang_self_play"}]
+            }
+        });
+        // 实验内嵌 classes 被忽略：开启时永远返回默认配置
+        assert_eq!(
+            resolve_runtime_token_lifecycle(&drifted, Some(&default_cfg)).unwrap(),
+            default_cfg
+        );
+        // 缺 key / null / false / enabled:false 均关闭
+        for cfg in [
+            json!({}),
+            json!({"tokenLifecycle": null}),
+            json!({"tokenLifecycle": false}),
+            json!({"tokenLifecycle": {"enabled": false, "classes": [{"id": "x"}]}}),
+        ] {
+            assert_eq!(
+                resolve_runtime_token_lifecycle(&cfg, Some(&default_cfg)).unwrap(),
+                Value::Null
+            );
+            assert!(!experiment_token_lifecycle_enabled(&cfg).unwrap());
+        }
+        // 开启但未注入默认配置 / 默认配置非对象 → fail-fast（不静默关闭）
+        assert!(resolve_runtime_token_lifecycle(&drifted, None).is_err());
+        assert!(resolve_runtime_token_lifecycle(&drifted, Some(&Value::Null)).is_err());
+        assert!(resolve_runtime_token_lifecycle(&drifted, Some(&json!([]))).is_err());
+        // 非法实验开关形态 → fail-fast
+        assert!(experiment_token_lifecycle_enabled(&json!({"tokenLifecycle": "on"})).is_err());
+        assert!(
+            experiment_token_lifecycle_enabled(&json!({"tokenLifecycle": {"enabled": "yes"}}))
+                .is_err()
+        );
     }
 }

@@ -122,6 +122,8 @@ pub struct ProdBacktestEngine {
     pub sleeper: Arc<dyn Sleeper>,
     /// FA roster directory (JS `path.resolve(__dirname, '..', '..', 'config', 'rosters')`).
     pub roster_dir: PathBuf,
+    /// tokenLifecycle 默认类别定义文件（config/token-lifecycle/default.json）。
+    pub token_lifecycle_default_path: PathBuf,
     prepared: Mutex<Option<BacktestEngine>>,
 }
 
@@ -147,6 +149,9 @@ impl ProdBacktestEngine {
             db,
             sleeper,
             roster_dir: PathBuf::from("config/rosters"),
+            token_lifecycle_default_path: PathBuf::from(
+                crate::token_lifecycle_config::DEFAULT_TOKEN_LIFECYCLE_REL_PATH,
+            ),
             prepared: Mutex::new(None),
         }
     }
@@ -155,6 +160,13 @@ impl ProdBacktestEngine {
     /// roster JSON; production keeps the project-root `config/rosters`).
     pub fn with_roster_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.roster_dir = dir.into();
+        self
+    }
+
+    /// Inject the tokenLifecycle default config file path (tests use temp
+    /// files; production keeps `config/token-lifecycle/default.json`).
+    pub fn with_token_lifecycle_default_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.token_lifecycle_default_path = path.into();
         self
     }
 
@@ -293,6 +305,18 @@ impl ProdBacktestEngine {
 impl BacktestEngineRun for ProdBacktestEngine {
     fn initialize(&self, ctx: &EngineInitContext) -> Result<(), EngineStartError> {
         let (mut cfg, cfg_js, bundle) = self.validate_and_resolve(ctx, true)?;
+        let experiment_config_serde = richer_backtest::js_json::to_serde_value(&ctx.record.config);
+        let token_lifecycle_raw =
+            crate::token_lifecycle_config::resolve_runtime_token_lifecycle_from_file(
+                &experiment_config_serde,
+                &self.token_lifecycle_default_path,
+            )
+            .map_err(|e| {
+                EngineStartError::new(
+                    "BACKTEST_INIT_FAILED",
+                    format!("代币生命周期分类配置非法: {e}"),
+                )
+            })?;
         self.log_pack_anchors(&ctx.record.id, &bundle);
 
         if !cfg.retired_sell_debounce_keys.is_empty() {
@@ -450,16 +474,14 @@ impl BacktestEngineRun for ProdBacktestEngine {
             .map_err(|e| {
                 EngineStartError::new("BACKTEST_INIT_FAILED", format!("回测运行时构造失败: {}", e))
             })?;
-        {
-            let lc_raw = cfg_js.prop("tokenLifecycle");
-            let lc_json = jsval_to_serde(&lc_raw);
-            runtime.set_token_lifecycle_config(&lc_json).map_err(|e| {
+        runtime
+            .set_token_lifecycle_config(&token_lifecycle_raw)
+            .map_err(|e| {
                 EngineStartError::new(
                     "BACKTEST_INIT_FAILED",
                     format!("代币生命周期分类配置非法: {}", e),
                 )
             })?;
-        }
         let mut tick_client = self.db.clone();
         let mut grad_client = self.db.clone();
         let mut grad_trace = GraduationTrace::default();

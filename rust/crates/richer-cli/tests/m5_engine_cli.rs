@@ -1379,6 +1379,7 @@ fn production_ports_factory_dry_run_zero_io_and_real_collector_host_wiring() {
     let factory = ProductionPortsFactory {
         store: store.clone(),
         base_root: json!({"fourmemeWs": {"signalDebounceMs": 1500}}),
+        token_lifecycle_default_path: std::path::PathBuf::from("config/token-lifecycle/default.json"),
         env: env.clone(),
         dry_run: true,
         timer: timer.clone(),
@@ -1428,6 +1429,7 @@ fn production_ports_factory_dry_run_zero_io_and_real_collector_host_wiring() {
     let factory_real = ProductionPortsFactory {
         store: store.clone(),
         base_root: base_root.clone(),
+        token_lifecycle_default_path: std::path::PathBuf::from("config/token-lifecycle/default.json"),
         env: env_with_db.clone(),
         dry_run: false,
         timer: timer.clone(),
@@ -1488,6 +1490,7 @@ fn production_ports_factory_dry_run_zero_io_and_real_collector_host_wiring() {
     let factory_bad_env = ProductionPortsFactory {
         store: store.clone(),
         base_root: json!({}),
+        token_lifecycle_default_path: std::path::PathBuf::from("config/token-lifecycle/default.json"),
         env: StdEnvConfig::from_pairs(&[]),
         dry_run: false,
         timer: timer.clone(),
@@ -1519,6 +1522,7 @@ fn production_ports_factory_dry_run_zero_io_and_real_collector_host_wiring() {
     let factory_anon = ProductionPortsFactory {
         store: store.clone(),
         base_root: base_root.clone(),
+        token_lifecycle_default_path: std::path::PathBuf::from("config/token-lifecycle/default.json"),
         env: env_anon_only,
         dry_run: false,
         timer: timer.clone(),

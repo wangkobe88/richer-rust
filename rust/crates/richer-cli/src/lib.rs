@@ -35,6 +35,7 @@ pub mod scan_unknown_factors;
 pub mod signal;
 pub mod strategy_tools;
 pub mod token_lifecycle_backfill;
+pub mod token_lifecycle_config;
 pub mod tools_json;
 pub mod wallet_profiles;
 

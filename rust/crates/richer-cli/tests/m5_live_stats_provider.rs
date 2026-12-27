@@ -217,6 +217,7 @@ fn production_ports_factory_injects_stats_provider_that_computes_empty_stats() {
     let factory = ProductionPortsFactory {
         store,
         base_root: json!({"fourmemeWs": {"signalDebounceMs": 1500}}),
+        token_lifecycle_default_path: std::path::PathBuf::from("config/token-lifecycle/default.json"),
         env,
         dry_run: true,
         timer: richer_cli::engine::SharedRealTimer::new(),
