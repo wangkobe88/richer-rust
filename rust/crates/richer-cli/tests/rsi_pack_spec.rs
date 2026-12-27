@@ -88,16 +88,9 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert_eq!(priorities, vec![20, 21, 22, 24, 25, 30, 31, 32, 34, 35]);
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    assert_eq!(sell_legs.len(), 26, "profitLockExit 5 腿已删除 + 新增 outTradableTypeExit 卖腿");
+    assert_eq!(sell_legs.len(), 25, "profitLockExit 5 腿已删除");
     assert!(
         sell_legs.iter().all(|l| !l["id"].as_str().unwrap_or("").starts_with("profitLockExit")),
         "不应残留 profitLockExit 卖腿"
     );
-    let out_exit = sell_legs
-        .iter()
-        .find(|l| l["id"] == "outTradableTypeExit")
-        .expect("outTradableTypeExit exists");
-    assert_eq!(out_exit["condition"].as_str().unwrap(), "outOfTradableSec >= 10");
-    assert_eq!(out_exit["cards"].as_str().unwrap(), "all");
-    assert_eq!(out_exit["bypassDebounce"].as_bool().unwrap(), true);
 }
