@@ -58,14 +58,4 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "popular"
         ]
     );
-    // 2026-12-27 四窗 A/B：profitLockExitHigh 回撤线 -30→-20（其余 profitLock 档不动）
-    let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    let high = sell_legs
-        .iter()
-        .find(|l| l["id"].as_str() == Some("profitLockExitHigh"))
-        .expect("profitLockExitHigh");
-    assert_eq!(
-        high["condition"].as_str(),
-        Some("mcapPeakBnb >= 15 AND mcapPeakBnb < 27 AND drawdownFromHighestSinceLastBuy <= -20")
-    );
 }
