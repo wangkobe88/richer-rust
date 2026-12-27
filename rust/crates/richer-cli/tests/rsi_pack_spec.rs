@@ -24,9 +24,11 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
-    assert_eq!(legs.len(), 20, "五类别 × 上升/下跌 × 企稳/小反弹 = 20 买腿");
+    // 2026-12-27 主包 v38（用户裁定）：追加 early-mm 1 腿（market_maker_early）+ hl2v2 3 腿（二波 higher-low）
+    assert_eq!(legs.len(), 24, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 = 24 买腿");
+    let base_legs = &legs[..20];
     let mut types = Vec::new();
-    for l in legs {
+    for l in base_legs {
         let c = l["condition"].as_str().expect("condition string");
         assert!(!c.starts_with("tokenType == \"market_maker_early\""), "market_maker_early 停交易");
         assert!(
@@ -128,8 +130,70 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         expected_types.extend(five.iter().copied());
     }
     assert_eq!(types, expected_types);
-    let priorities: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    let priorities: Vec<i64> = base_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
     assert_eq!(priorities, (20..=39).collect::<Vec<i64>>());
+    // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
+    let new_legs = &legs[20..];
+    let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    assert_eq!(new_prios, vec![40, 42, 43, 44]);
+    // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
+    let em = &new_legs[0];
+    let em_c = em["condition"].as_str().expect("early-mm condition");
+    assert_eq!(em["cards"], serde_json::json!(4));
+    assert_eq!(em["maxExecutions"], serde_json::json!(1));
+    assert_eq!(em["signalGate"], serde_json::json!({"maxTriggers": 2, "triggerCooldownSec": 3}));
+    assert!(em_c.starts_with("tokenType == \"market_maker_early\" AND tradableAgeSec >= 4 AND tradableAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28"), "early-mm 前缀/时间窗: {em_c}");
+    for need in [
+        "currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130",
+        "marketCap >= 5.5 AND marketCap <= 12.5",
+        "athVsLaunchPct >= 45",
+        "mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30",
+        "max10sDropPct < 45",
+        "rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev",
+        "sellStreakBlocks <= 1",
+        "curBlockSellSharePct <= 45",
+        "curBlockSellBundleDump == 0",
+        "priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0",
+        "(curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15)",
+        "tailBuyBnb4s >= 0.03",
+        "lifetimeBuyVolumeBnb >= 2.5",
+        "uniqueTraderCount >= 14",
+        "holdersExDust >= 10",
+        "maxBlockBuyCircPct <= 62.8",
+    ] {
+        assert!(em_c.contains(need), "early-mm 缺子句 {need}: {em_c}");
+    }
+    assert!(!em_c.contains("tokenAgeSec") && !em_c.contains(" age "), "early-mm 不得带 tokenAgeSec/age 子句（preFilter 旧坑）: {em_c}");
+    // P42/43/44 hl2v2：深回撤二波 higher-low（secSinceLastExit IS NULL / maxExecutions 1 / cards 6）
+    let hl_prefixes = [
+        "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND ",
+        "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousLifetimeBuyN >= 1 AND ",
+        "tokenType == \"suspected_market_maker\" AND secSinceLastExit IS NULL AND actTotalBnb30s >= 2.4 AND bundle2WalletBnbSharePct >= 50 AND firstBlockBuySupplyPct < 25 AND ",
+    ];
+    for (idx, l) in new_legs[1..].iter().enumerate() {
+        let c = l["condition"].as_str().expect("hl2v2 condition");
+        assert_eq!(l["cards"], serde_json::json!(6));
+        assert_eq!(l["maxExecutions"], serde_json::json!(1));
+        assert_eq!(l["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+        assert!(c.starts_with(hl_prefixes[idx]), "hl2v2 腿[{idx}] 前缀: {c}");
+        for need in [
+            "tradableAgeSec >= 12",
+            "reboundFromPostPeakLowPct > 15",
+            "riseLegAmplPct >= 5 AND riseLegAmplPct <= 15",
+            "mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 35",
+            "OR mcapFromPeakPct >= 14)",
+            "priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 3.5",
+            "(rsiLife <= 42 OR (rsiLife <= 52 AND currentVsLaunchPct <= 120))",
+            "uniqueTraderCount >= 21",
+            "tailBuyBnb4s >= 0.015",
+            "(tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)",
+            "(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)",
+            "(max10sDropPct IS NULL OR max10sDropPct < 60)",
+            "maxBlockBuyCircPct <= 62.8",
+        ] {
+            assert!(c.contains(need), "hl2v2 腿[{idx}] 缺子句 {need}: {c}");
+        }
+    }
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     // 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒的 weakZhuang* 死检测腿（卖 25→21）
     // 2026-12-27 主包 v37：RSI 卖腿 rsiUptrendExhaust 拆为 3 条独立卖腿（+2 → 卖 23 腿）并落 splitref 分支A/C 修正

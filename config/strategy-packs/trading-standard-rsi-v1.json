@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。",
+  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。 ｜ 2026-12-27 主包 v38（用户裁定落定两个买入臂）：追加早段做市币买腿（market_maker_early，priority 40，cards 4、maxExecutions 1）+ 深回撤二波 Higher-Low 三腿（P42 market_maker_late / P43 popular+famous / P44 suspected_market_maker 提纯，cards 6、maxExecutions 1、secSinceLastExit IS NULL），买 20→24 腿；卖腿 23 条不变。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -244,6 +244,54 @@
         },
         "cards": 3,
         "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-热门币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
+      },
+      {
+        "action": "buy",
+        "priority": 40,
+        "condition": "tokenType == \"market_maker_early\" AND tradableAgeSec >= 4 AND tradableAgeSec <= 45 AND tradedBlkCount >= 8 AND tradedBlkCount <= 28 AND currentVsLaunchPct >= 20 AND currentVsLaunchPct <= 130 AND marketCap >= 5.5 AND marketCap <= 12.5 AND athVsLaunchPct >= 45 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 30 AND max10sDropPct < 45 AND rsiLife >= 32 AND rsiLife <= 54 AND rsiLife > rsiLifePrev AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0 AND (curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15) AND tailBuyBnb4s >= 0.03 AND lifetimeBuyVolumeBnb >= 2.5 AND uniqueTraderCount >= 14 AND holdersExDust >= 10 AND maxBlockBuyCircPct <= 62.8",
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 2,
+          "triggerCooldownSec": 3
+        },
+        "cards": 4,
+        "description": "【早段做市币首波浅洗翻阳确认·early-mm】market_maker_early：tradableAgeSec 4..45s、tradedBlkCount 8..28、较发行价 +20%~+130%、市值 5.5~12.5、距峰回撤 10~30%、RSI 32..54 且回升、当块翻阳 ≤4%、尾买 ≥0.03、独立交易者 ≥14；cards=4、maxExecutions=1、signalGate {maxTriggers:2, triggerCooldownSec:3}。五窗 197 票/151 胜/76.65%/+0.161808/ROI 15.66%（5/5 窗净升）。"
+      },
+      {
+        "action": "buy",
+        "priority": 42,
+        "cards": 6,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "【HL2 二波 higher-low·mm_late】reboundFromPostPeakLowPct>15 ∧ riseLegAmplPct 5..15 局部确认上涨波。 ｜ v38 落定（hl2v2）：secSinceLastExit IS NULL 纯首回合、maxExecutions=1；五窗 193 票/147 胜/76.17%/+0.161090/ROI 15.50%。",
+        "condition": "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND tradableAgeSec >= 12 AND reboundFromPostPeakLowPct > 15 AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND riseLegAmplPct >= 5 AND riseLegAmplPct <= 15 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 35 AND ((tradedBlkChg10Pct <= -6 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -5)) OR mcapFromPeakPct >= 14) AND (blockVolShrinkPct <= 80 OR blockVolShrinkPct IS NULL) AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 50 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 3.5 AND (rsiLife <= 42 OR (rsiLife <= 52 AND currentVsLaunchPct <= 120)) AND uniqueTraderCount >= 21 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (max10sDropPct IS NULL OR max10sDropPct < 60) AND maxBlockBuyCircPct <= 62.8"
+      },
+      {
+        "action": "buy",
+        "priority": 43,
+        "cards": 6,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "【HL2 二波 higher-low·popular+famous】reboundFromPostPeakLowPct>15 ∧ riseLegAmplPct 5..15。 ｜ v38 落定（hl2v2）：secSinceLastExit IS NULL 纯首回合、maxExecutions=1；五窗 193 票/147 胜/76.17%/+0.161090/ROI 15.50%。",
+        "condition": "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousLifetimeBuyN >= 1 AND tradableAgeSec >= 12 AND reboundFromPostPeakLowPct > 15 AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND riseLegAmplPct >= 5 AND riseLegAmplPct <= 15 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 35 AND ((tradedBlkChg10Pct <= -6 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -5)) OR mcapFromPeakPct >= 14) AND (blockVolShrinkPct <= 80 OR blockVolShrinkPct IS NULL) AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 50 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 3.5 AND (rsiLife <= 42 OR (rsiLife <= 52 AND currentVsLaunchPct <= 120)) AND uniqueTraderCount >= 21 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (max10sDropPct IS NULL OR max10sDropPct < 60) AND maxBlockBuyCircPct <= 62.8"
+      },
+      {
+        "action": "buy",
+        "priority": 44,
+        "cards": 6,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "【HL2 二波 higher-low·suspected_mm 提纯】reboundFromPostPeakLowPct>15 ∧ riseLegAmplPct 5..15。 ｜ v38 落定（hl2v2）：secSinceLastExit IS NULL 纯首回合、maxExecutions=1；五窗 193 票/147 胜/76.17%/+0.161090/ROI 15.50%。",
+        "condition": "tokenType == \"suspected_market_maker\" AND secSinceLastExit IS NULL AND actTotalBnb30s >= 2.4 AND bundle2WalletBnbSharePct >= 50 AND firstBlockBuySupplyPct < 25 AND tradableAgeSec >= 12 AND reboundFromPostPeakLowPct > 15 AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND riseLegAmplPct >= 5 AND riseLegAmplPct <= 15 AND mcapFromPeakPct >= 10 AND mcapFromPeakPct <= 35 AND ((tradedBlkChg10Pct <= -6 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -5)) OR mcapFromPeakPct >= 14) AND (blockVolShrinkPct <= 80 OR blockVolShrinkPct IS NULL) AND sellStreakBlocks <= 1 AND curBlockSellSharePct <= 50 AND curBlockSellBundleDump == 0 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 3.5 AND (rsiLife <= 42 OR (rsiLife <= 52 AND currentVsLaunchPct <= 120)) AND uniqueTraderCount >= 21 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (max10sDropPct IS NULL OR max10sDropPct < 60) AND maxBlockBuyCircPct <= 62.8"
       }
     ],
     "sellLegs": [
