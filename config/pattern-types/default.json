@@ -43,9 +43,36 @@
       "label": "高热做市币上涨回调",
       "family": "hot_pullback",
       "color": "#f97316",
-      "description": "前期高活跃/做市币形态持续高热（成交额与交易速度仍在高位=下跌后流动性持续），首波上涨后回调 15%~55%，回调低位企稳/首阳（低点后≤20s、随低点反弹≤20%、RSI 弱化≤50、翻阳、块卖压≤50%），筹码干净（top1≤22%、top2≤30%、首块买供≤15%、无同块等额对倒、exactRT≤55%、holdersExDust≥15、uniqueTraderCount≥18、buyWallets≥30）",
-      "condition": "tokenAgeSec >= 8 AND tokenAgeSec <= 60 AND tradedBlkCount >= 20 AND tradesPerSecSinceLaunch >= 3 AND actTotalBnb30s >= 12 AND actTradesPerSec30s >= 2.5 AND postPeakLowAgeSec <= 20 AND mcapFromPeakPct >= 15 AND mcapFromPeakPct <= 55 AND reboundFromPostPeakLowPct <= 20 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 120 AND max10sDropPct <= 60 AND rsiLife <= 50 AND priceVsPrevBlockClosePct > 0 AND curBlockSellSharePct <= 50 AND top1HolderCircPct <= 22 AND top2HolderCircPct <= 30 AND firstBlockBuySupplyPct <= 15 AND exactRoundTripSellSharePct <= 55 AND sbEqBnbPairCount == 0 AND holdersExDust >= 15 AND uniqueTraderCount >= 18 AND buyWallets >= 30",
+      "description": "前期高活跃/做市币形态持续高热（成交额与交易速度仍在高位=下跌后流动性持续），首波上涨后回调 15%~55%，回调低位企稳/首阳（低点后 3~20s 未创新低（低位站住≥3s）、随低点反弹≤20%、RSI 弱化≤50、翻阳、块卖压≤50%），筹码干净（top1≤22%、top2≤30%、首块买供≤15%、无同块等额对倒、exactRT≤55%、holdersExDust≥15、uniqueTraderCount≥18、buyWallets≥30）",
+      "condition": "tokenAgeSec >= 8 AND tokenAgeSec <= 60 AND tradedBlkCount >= 20 AND tradesPerSecSinceLaunch >= 3 AND actTotalBnb30s >= 12 AND actTradesPerSec30s >= 2.5 AND postPeakLowAgeSec >= 3 AND postPeakLowAgeSec <= 20 AND mcapFromPeakPct >= 15 AND mcapFromPeakPct <= 55 AND reboundFromPostPeakLowPct <= 20 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 120 AND max10sDropPct <= 60 AND rsiLife <= 50 AND priceVsPrevBlockClosePct > 0 AND curBlockSellSharePct <= 50 AND top1HolderCircPct <= 22 AND top2HolderCircPct <= 30 AND firstBlockBuySupplyPct <= 15 AND exactRoundTripSellSharePct <= 55 AND sbEqBnbPairCount == 0 AND holdersExDust >= 15 AND uniqueTraderCount >= 18 AND buyWallets >= 30",
       "shortLabel": "高热回调"
+    }
+  ],
+  "sellPatterns": [
+    {
+      "id": "rsi_exhaust_reversal",
+      "label": "上涨后缩量反转（RSI 回落）",
+      "shortLabel": "RSI反转",
+      "family": "sell_rsi_reversal",
+      "color": "#f472b6",
+      "description": "RSI 上涨后缩量反转卖点：10 交易块涨幅≥4% ∧ 量能收缩≤70% ∧ 价格较上块收盘下跌 ∧ RSI 回落。卖腿的 profitPercent 利润门槛（分支B≥6% / 分支C≥15%）属于卖腿「其它要求」，不纳入点位模式表达式。",
+      "condition": "tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev",
+      "legNames": [
+        "上涨后缩量反转全清（分支B：利润≥6%）",
+        "上涨后缩量反转全清（分支C：利润≥15%）"
+      ]
+    },
+    {
+      "id": "rsi_exhaust_stall",
+      "label": "上涨后缩量滞涨（RSI 高位）",
+      "shortLabel": "RSI滞涨",
+      "family": "sell_rsi_stall",
+      "color": "#ef4444",
+      "description": "RSI 高位缩量滞涨卖点：10 交易块涨幅≥6% ∧ 量能收缩≤60% ∧ 当前块卖盘占比≥50% ∧ RSI 高位≥60。卖腿的 profitPercent ≥8% 属于卖腿「其它要求」，不纳入点位模式表达式。",
+      "condition": "tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60",
+      "legNames": [
+        "上涨后缩量滞涨全清（RSI 高位·分支A）"
+      ]
     }
   ]
 }

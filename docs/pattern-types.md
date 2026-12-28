@@ -18,7 +18,7 @@
 | `downtrend_small_rebound` | 下跌后小反弹 | 小反弹 | P25~29、P35~39 |
 | `early_mm_shallow_wash_reversal` | 早段做市币首波浅洗翻阳确认 | 早段翻阳 | P40 |
 | `hl2_higher_low` | 深回撤二波 Higher-Low | HL2二波 | P42~44 |
-| `hot_uptrend_pullback` | 高热做市币上涨回调 | 高热回调 | 单腿测试包 `trading-standard-rsi-v1-hot-pullback` P45（非主包） |
+| `hot_uptrend_pullback` | 高热做市币上涨回调 | 高热回调 | 单腿测试包 `trading-standard-rsi-v1-hot-pullback`（v1）/ `-hot-pullback-hold`（v2 加低位站稳≥3s）P45（非主包） |
 
 ## 实现
 

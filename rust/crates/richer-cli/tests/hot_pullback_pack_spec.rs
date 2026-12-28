@@ -1,5 +1,5 @@
-//! trading-standard-rsi-v1-hot-pullback 单腿候选包校验（零 DB / 零网络）：
-//! 只激活 1 条买腿（P45 hot_uptrend_pullback），卖腿沿用主包 23 腿；
+//! trading-standard-rsi-v1-hot-pullback-hold 单腿候选包校验（零 DB / 零网络）：
+//! 只激活 1 条买腿（P45 hot_uptrend_pullback + 低位站稳 postPeakLowAgeSec>=3），卖腿沿用主包 23 腿；
 //! 买腿条件含 hot_uptrend_pullback 模式表达式子串（classify_for_leg 子串优先命中）。
 
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ fn repo_root() -> PathBuf {
 fn hot_pullback_pack_validates_single_buy_leg() {
     let root = repo_root();
     let pack_text = std::fs::read_to_string(
-        root.join("config/strategy-packs/trading-standard-rsi-v1-hot-pullback.json"),
+        root.join("config/strategy-packs/trading-standard-rsi-v1-hot-pullback-hold.json"),
     )
     .expect("read hot-pullback pack");
     let v: serde_json::Value = serde_json::from_str(&pack_text).expect("parse pack json");
