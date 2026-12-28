@@ -435,3 +435,23 @@ fn strength_candidate_pack_validates_and_carries_three_strength_gates() {
     }
     assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
 }
+
+#[test]
+fn famretain_candidate_pack_validates_and_carries_famous_retention_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-famretain.json"),
+    )
+    .expect("read famretain pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse famretain pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 25);
+    for l in legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(c.ends_with(" AND famousBuySharePct >= 5 AND (famousHoldBuyRatioPct IS NULL OR famousHoldBuyRatioPct <= 70)"), "famretain 门缺失: prio {} {c}", l["priority"]);
+    }
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
+}

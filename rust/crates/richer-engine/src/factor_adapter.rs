@@ -80,6 +80,14 @@ fn derived_tail_buy_share_from_fr(fr: &FactorResults) -> Option<f64> {
     )
 }
 
+/// 从 `FactorResults` 派生 `famousHoldBuyRatioPct = famousHoldSharePct / famousBuySharePct × 100`。
+fn derived_famous_hold_buy_ratio_from_fr(fr: &FactorResults) -> Option<f64> {
+    richer_core::synthetic::famous_hold_buy_ratio_pct(
+        factor_results_number(fr, "famousHoldSharePct"),
+        factor_results_number(fr, "famousBuySharePct"),
+    )
+}
+
 /// 给 `FactorResults` 附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
 /// （None 快照 = 只注入派生键；派生键始终注入，缺分母时为 Null 供 IS NULL 判）。
 pub fn with_rsi_factors(
@@ -91,6 +99,7 @@ pub fn with_rsi_factors(
         &fr,
         "curBlockSellSharePct",
     ));
+    let famous_hold_buy_ratio = derived_famous_hold_buy_ratio_from_fr(&fr);
     let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(18);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
@@ -102,6 +111,10 @@ pub fn with_rsi_factors(
     pairs.push((
         richer_core::synthetic::CUR_BLK_BUY_SHARE_PCT_KEY,
         cur_blk_buy_share,
+    ));
+    pairs.push((
+        richer_core::synthetic::FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
+        famous_hold_buy_ratio,
     ));
     fr.with_extra_numbers(pairs)
 }
@@ -161,6 +174,19 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::CUR_BLK_BUY_SHARE_PCT_KEY,
+        val,
+    );
+    let famous_hold_buy_ratio = richer_core::synthetic::famous_hold_buy_ratio_pct(
+        num(&entries, "famousHoldSharePct"),
+        num(&entries, "famousBuySharePct"),
+    );
+    let val = match famous_hold_buy_ratio {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
         val,
     );
     JsVal::Object(std::sync::Arc::new(entries))

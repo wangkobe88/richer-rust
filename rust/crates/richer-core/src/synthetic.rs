@@ -30,20 +30,26 @@ pub const CUR_BLK_BUY_SHARE_PCT_KEY: &str = "curBlkBuySharePct";
 /// 当前持仓卡数（卡牌模式；来自引擎/回测卡片账本，不来自 FA 因子表）。
 /// 卖腿条件可用它实现「先卖一半留 runner / 小仓全清」等分批卖出逻辑。
 pub const TOKEN_CARDS_KEY: &str = "tokenCards";
+/// famous 留存比（%）= famousHoldSharePct / famousBuySharePct × 100：
+/// famous 当前正净持仓占全体正净持仓比 ÷ famous 历史累计买入额占比 ×100；
+/// 买入占比为 0/缺失/非有限或留存比分子缺失 → None（条件用 IS NULL 臂放行）。
+pub const FAMOUS_HOLD_BUY_RATIO_PCT_KEY: &str = "famousHoldBuyRatioPct";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 6] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 7] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
     OUT_OF_TRADABLE_SEC_KEY,
     CUR_BLK_BUY_SHARE_PCT_KEY,
     TOKEN_CARDS_KEY,
+    FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
 pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTotalBnb"];
 pub const CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS: [&str; 1] = ["curBlockSellSharePct"];
+pub const FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS: [&str; 2] = ["famousHoldSharePct", "famousBuySharePct"];
 
 pub fn is_synthetic_derived_key(key: &str) -> bool {
     SYNTHETIC_DERIVED_FACTOR_KEYS.contains(&key)
@@ -62,6 +68,8 @@ pub fn synthetic_dependency_keys(key: &str) -> &'static [&'static str] {
         &TAIL_BUY_SHARE4S_DEPENDENCY_KEYS
     } else if key == CUR_BLK_BUY_SHARE_PCT_KEY {
         &CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS
+    } else if key == FAMOUS_HOLD_BUY_RATIO_PCT_KEY {
+        &FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS
     } else {
         &[]
     }
@@ -72,6 +80,15 @@ pub fn synthetic_dependency_keys(key: &str) -> &'static [&'static str] {
 pub fn cur_blk_buy_share_pct(sell_share_pct: Option<f64>) -> Option<f64> {
     match sell_share_pct {
         Some(s) if s.is_finite() && (0.0..=100.0).contains(&s) => Some(100.0 - s),
+        _ => None,
+    }
+}
+
+/// `famousHoldBuyRatioPct = famousHoldSharePct / famousBuySharePct × 100`（%）。
+/// 分母缺失/非有限/≤0 或分子缺失/非有限 → None。
+pub fn famous_hold_buy_ratio_pct(hold_share_pct: Option<f64>, buy_share_pct: Option<f64>) -> Option<f64> {
+    match (hold_share_pct, buy_share_pct) {
+        (Some(h), Some(b)) if h.is_finite() && b.is_finite() && b > 0.0 => Some(h / b * 100.0),
         _ => None,
     }
 }
@@ -104,6 +121,16 @@ mod tests {
     }
 
     #[test]
+    fn derive_famous_hold_buy_ratio() {
+        assert_eq!(famous_hold_buy_ratio_pct(Some(5.33), Some(7.83)), Some(5.33 / 7.83 * 100.0));
+        assert_eq!(famous_hold_buy_ratio_pct(Some(0.0), Some(9.51)), Some(0.0));
+        assert_eq!(famous_hold_buy_ratio_pct(Some(1.0), Some(0.0)), None);
+        assert_eq!(famous_hold_buy_ratio_pct(Some(1.0), None), None);
+        assert_eq!(famous_hold_buy_ratio_pct(None, Some(5.0)), None);
+        assert_eq!(famous_hold_buy_ratio_pct(Some(f64::NAN), Some(5.0)), None);
+    }
+
+    #[test]
     fn synthetic_key_sets() {
         assert!(is_synthetic_derived_key(TAIL_BUY_SHARE4S_KEY));
         assert!(is_synthetic_factor_key(TAIL_BUY_SHARE4S_KEY));
@@ -131,6 +158,12 @@ mod tests {
         assert!(is_synthetic_derived_key(TOKEN_CARDS_KEY));
         assert!(is_synthetic_factor_key(TOKEN_CARDS_KEY));
         assert!(synthetic_dependency_keys(TOKEN_CARDS_KEY).is_empty());
+        assert!(is_synthetic_derived_key(FAMOUS_HOLD_BUY_RATIO_PCT_KEY));
+        assert!(is_synthetic_factor_key(FAMOUS_HOLD_BUY_RATIO_PCT_KEY));
+        assert_eq!(
+            synthetic_dependency_keys(FAMOUS_HOLD_BUY_RATIO_PCT_KEY),
+            &["famousHoldSharePct", "famousBuySharePct"]
+        );
     }
 
     #[test]
