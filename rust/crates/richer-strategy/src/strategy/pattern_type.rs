@@ -553,6 +553,7 @@ mod tests {
         for p in [42, 43, 44] {
             assert_eq!(map[&p], "hl2_higher_low");
         }
+        assert_eq!(map[&45], "hot_uptrend_pullback");
         assert!(cfg.pattern_by_id("hot_uptrend_pullback").is_some());
         assert_eq!(cfg.sell_patterns.len(), 2, "默认配置 2 个 RSI 卖点模式（反转 / 滞涨）");
         let sell_legs = v["definition"]["sellLegs"].as_array().unwrap();

@@ -25,7 +25,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
     // 2026-12-27 主包 v38（用户裁定）：追加 early-mm 1 腿（market_maker_early）+ hl2v2 3 腿（二波 higher-low）
-    assert_eq!(legs.len(), 24, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 = 24 买腿");
+    assert_eq!(legs.len(), 25, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 = 25 买腿");
     let base_legs = &legs[..20];
     let mut types = Vec::new();
     for l in base_legs {
@@ -138,7 +138,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[20..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(new_prios, vec![40, 42, 43, 44]);
+    assert_eq!(new_prios, vec![40, 42, 43, 44, 45]);
     // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
     let em = &new_legs[0];
     let em_c = em["condition"].as_str().expect("early-mm condition");
@@ -174,7 +174,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousBuySharePct >= 3 AND ",
         "tokenType == \"suspected_market_maker\" AND secSinceLastExit IS NULL AND actTotalBnb30s >= 2.4 AND bundle2WalletBnbSharePct >= 50 AND firstBlockBuySupplyPct < 25 AND ",
     ];
-    for (idx, l) in new_legs[1..].iter().enumerate() {
+    for (idx, l) in new_legs[1..4].iter().enumerate() {
         let c = l["condition"].as_str().expect("hl2v2 condition");
         assert_eq!(l["cards"], serde_json::json!(6));
         assert_eq!(l["maxExecutions"], serde_json::json!(1));
@@ -202,6 +202,27 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     // 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒的 weakZhuang* 死检测腿（卖 25→21）
     // 2026-12-27 主包 v37：RSI 卖腿 rsiUptrendExhaust 拆为 3 条独立卖腿（+2 → 卖 23 腿）并落 splitref 分支A/C 修正
+    // ── v40 新增买腿契约（2026-12-28 落定：hot_uptrend_pullback）──
+    let hp = &new_legs[4];
+    let hp_c = hp["condition"].as_str().expect("hot-pullback condition");
+    assert_eq!(hp["priority"], serde_json::json!(45));
+    assert_eq!(hp["cards"], serde_json::json!(4));
+    assert_eq!(hp["maxExecutions"], serde_json::json!(1));
+    assert_eq!(hp["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+    for need in [
+        "tradableAgeSec >= 12",
+        "tokenAgeSec >= 8 AND tokenAgeSec <= 60",
+        "actTotalBnb30s >= 12 AND actTradesPerSec30s >= 2.5",
+        "postPeakLowAgeSec >= 3 AND postPeakLowAgeSec <= 20",
+        "mcapFromPeakPct >= 15 AND mcapFromPeakPct <= 55",
+        "rsiLife <= 50",
+        "peakMcapBnb <= 30",
+        "firstBlockBuySupplyPct <= 15",
+        "sbEqBnbPairCount == 0",
+        "famousBuySharePct >= 3",
+    ] {
+        assert!(hp_c.contains(need), "hot-pullback P45 缺子句 {need}: {hp_c}");
+    }
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     assert_eq!(sell_legs.len(), 23, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除；RSI 卖腿拆 3 条（卖 21→23）");
     assert!(

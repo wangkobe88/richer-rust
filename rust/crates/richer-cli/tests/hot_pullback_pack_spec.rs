@@ -65,10 +65,17 @@ fn hot_pullback_pack_validates_single_buy_leg() {
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
     for l in main_v["definition"]["buyLegs"].as_array().unwrap() {
         let c = l["condition"].as_str().unwrap();
-        assert!(
-            !c.contains(&pat.condition),
-            "主包 P{} 不应含 hot_uptrend_pullback 表达式",
-            l["priority"]
-        );
+        if l["priority"] == 45 {
+            assert!(
+                c.contains(&pat.condition),
+                "主包 P45 应含 hot_uptrend_pullback 表达式"
+            );
+        } else {
+            assert!(
+                !c.contains(&pat.condition),
+                "主包 P{} 不应含 hot_uptrend_pullback 表达式",
+                l["priority"]
+            );
+        }
     }
 }

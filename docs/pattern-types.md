@@ -20,7 +20,7 @@
 | `downtrend_small_rebound` | 下跌后小反弹 | 小反弹 | P25~29、P35~39 |
 | `early_mm_shallow_wash_reversal` | 早段做市币首波浅洗翻阳确认 | 早段翻阳 | P40 |
 | `hl2_higher_low` | 深回撤二波 Higher-Low | HL2二波 | P42~44 |
-| `hot_uptrend_pullback` | 高热做市币上涨回调 | 高热回调 | 单腿测试包 `trading-standard-rsi-v1-hot-pullback`（v1）/ `-hot-pullback-hold`（v2 加低位站稳≥3s）P45（非主包） |
+| `hot_uptrend_pullback` | 高热做市币上涨回调 | 高热回调 | 主包 P45（v40 落定，condition=低位站稳≥3s + peakMcapBnb≤30）；单腿测试包 `trading-standard-rsi-v1-hot-pullback`（v1）/ `-hot-pullback-hold`（v2）/ `-hold-mcap30`（v3） |
 
 ### 卖出点位模式（`sellPatterns`）
 
@@ -60,11 +60,11 @@
 ## 单测
 
 - `cargo test -p richer-strategy --lib pattern_type --offline`
-  - 默认配置编译、5 个买入模式与 v39 买腿映射全覆盖（每条买腿恰命中 1 个模式；`hot_uptrend_pullback` 不覆盖主包任何旧腿）；
+  - 默认配置编译、5 个买入模式与 v40 买腿映射全覆盖（每条买腿恰命中 1 个模式：P20~P44 命中原 4 模式、P45 命中 `hot_uptrend_pullback`）；
   - 2 个 RSI 卖出模式与 v39 三条 RSI 卖腿映射全覆盖（其他卖腿/止损腿不命中）、严格腿绑定、requiresPosition 跳过逐帧扫描、其它要求字段；
   - 因子表分类 + 腿条件子串优先级；未知因子 / tokenType 引用 / 买卖 id 重复拒绝。
 - `cargo test -p richer-web --test w6_server --offline`
   - 生命周期 API 返回 patternTypes/patternPoints；旧信号按 trendFactors 回溯、新信号读 metadata.patternType。
 
 - `cargo test -p richer-cli --test hot_pullback_pack_spec --offline`
-  - 单腿候选包 `trading-standard-rsi-v1-hot-pullback`：validate_pack 通过、1 买腿（P45，条件含 `hot_uptrend_pullback` 表达式子串）+ 23 卖腿。
+  - 单腿候选包 `trading-standard-rsi-v1-hot-pullback-hold-mcap30`：validate_pack 通过、1 买腿（P45，条件含 `hot_uptrend_pullback` 表达式子串）+ 23 卖腿；主包 P45 同样含该表达式。
