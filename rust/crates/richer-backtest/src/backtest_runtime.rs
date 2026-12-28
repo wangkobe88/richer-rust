@@ -20,6 +20,10 @@ use richer_strategy::strategy::token_lifecycle::{
     compile_token_lifecycle_config, LifecycleSegmentBuilder, LifecycleSegment,
     TokenLifecycleConfig, TokenLifecycleTracker,
 };
+use richer_strategy::strategy::pattern_type::{
+    compile_pattern_type_config, default_pattern_known_factor_keys as pattern_known_factor_keys,
+    PatternTypeConfig,
+};
 use richer_strategy::FactorKeySet;
 use serde_json::{json, Map, Value};
 
@@ -409,6 +413,8 @@ pub struct BacktestRuntime {
     lifecycle_needed_keys: Vec<String>,
     /// 所有策略 id（`do_evaluate_buy_path` 初始化 strategy_executions 用；预计算避免每次分配）。
     strategy_ids: Vec<String>,
+    /// 点位模式类型配置（`config/pattern-types/default.json` 解析产物；None=不产出 patternType 元数据）。
+    pattern_type_config: Option<PatternTypeConfig>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -479,6 +485,7 @@ impl BacktestRuntime {
             lifecycle_pending: Vec::new(),
             lifecycle_needed_keys: Vec::new(),
             strategy_ids,
+            pattern_type_config: None,
         })
     }
 
@@ -536,6 +543,13 @@ impl BacktestRuntime {
         } else {
             None
         };
+        Ok(())
+    }
+
+    /// 装载点位模式类型定义（`config/pattern-types/default.json`）；未知因子/非法表达式 fail-fast。
+    pub fn set_pattern_type_config(&mut self, raw: &Value) -> Result<(), String> {
+        let known = pattern_known_factor_keys();
+        self.pattern_type_config = Some(compile_pattern_type_config(raw, Some(&known))?);
         Ok(())
     }
 
@@ -1056,6 +1070,12 @@ impl BacktestRuntime {
         let lifecycle_meta = self.token_lifecycle_meta(token_address);
         if let Some(lc) = &lifecycle_meta {
             metadata.insert("tokenLifecycle".into(), lc.clone());
+        }
+        if let Some(pt_cfg) = self.pattern_type_config.as_ref() {
+            let pt_fr = richer_strategy::FactorResults::from_js_value(&factors_val.to_js_value());
+            if let Some(def) = pt_cfg.classify_for_leg(Some(&strategy.condition_text), &pt_fr) {
+                metadata.insert("patternType".into(), pt_cfg.metadata_json(def));
+            }
         }
 
         let signal_id: Option<String>;

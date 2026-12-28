@@ -197,6 +197,29 @@ fn sample_state() -> Value {
             {"id": 101, "run_id": 7, "token_address": TOKEN_A, "token_type": "popular", "label": "热门币", "family": "heat", "start_block": 1, "start_time": T0, "end_block": 2, "end_time": T1, "rule": "old", "evidence": null},
             {"id": 102, "run_id": 8, "token_address": TOKEN_A, "token_type": "cold", "label": "冷门币", "family": "cold", "start_block": 1, "start_time": T0, "end_block": 2, "end_time": T1, "rule": "new", "evidence": null},
         ],
+        "strategy_signals": [
+            {
+                "id": "sig-old", "experiment_id": EXP, "token_address": TOKEN_A, "signal_type": "BUY", "action": "buy",
+                "reason": "买入策略 P20", "created_at": T0,
+                "metadata": {
+                    "strategyName": "买入策略 P20",
+                    "trendFactors": {
+                        "tradedBlkChg10Pct": -10.0, "blockVolShrinkPct": 50.0, "curBlockSellSharePct": 10.0,
+                        "curBlockSellBundleDump": 0.0, "sellStreakBlocks": 0.0, "reboundFromPostPeakLowPct": 2.0,
+                        "chg5Pct": -5.0, "rsiLife": 30.0, "tokenType": "cold"
+                    }
+                }
+            },
+            {
+                "id": "sig-new", "experiment_id": EXP, "token_address": TOKEN_B, "signal_type": "BUY", "action": "buy",
+                "reason": "买入策略 P25", "created_at": T1,
+                "metadata": {
+                    "strategyName": "买入策略 P25",
+                    "patternType": {"id": "downtrend_small_rebound", "label": "下跌后小反弹", "family": "rebound", "color": "#c084fc"},
+                    "trendFactors": {"tokenType": "other"}
+                }
+            }
+        ],
     })
 }
 
@@ -218,6 +241,10 @@ fn w6_fs() -> (Arc<dyn WebFs>, WebRoots) {
         root.join("config/rosters/smartmoney-accum.json"),
         r#"{"snapshots":2,"sources":{"smartmoney":{"0xAA":{"twitter":"tw"}}}}"#.as_bytes().to_vec(),
     );
+    mem.insert_dir(root.join("config/pattern-types"));
+    let pat_bytes = std::fs::read(real_root.join("config/pattern-types/default.json"))
+        .expect("pattern-types config");
+    mem.insert_file(root.join("config/pattern-types/default.json"), pat_bytes);
     (Arc::new(mem), WebRoots::from_repo_root(root))
 }
 
@@ -363,6 +390,13 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 1);
     assert_eq!(j["data"]["segments"][0]["tokenType"], "cold");
     assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
+    assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 4);
+    assert!(j["data"]["patternTypesVersion"].as_str().unwrap().starts_with("PAT-"));
+    let pps = j["data"]["patternPoints"].as_array().unwrap();
+    assert_eq!(pps.len(), 1, "旧信号用 trendFactors 表达式回溯分类");
+    assert_eq!(pps[0]["signalId"], "sig-old");
+    assert_eq!(pps[0]["patternType"]["id"], "shrink_pullback_stabilize");
+    assert_eq!(pps[0]["patternType"]["label"], "缩量下跌企稳");
 
     let r = http_request(
         addr,
@@ -409,6 +443,10 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(j["data"]["reason"], "no_run");
     assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 0);
     assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
+    let pps_b = j["data"]["patternPoints"].as_array().unwrap();
+    assert_eq!(pps_b.len(), 1, "新信号读 metadata.patternType");
+    assert_eq!(pps_b[0]["signalId"], "sig-new");
+    assert_eq!(pps_b[0]["patternType"]["id"], "downtrend_small_rebound");
 
     // Missing token → 400.
     let r = http_request(addr, "GET", "/api/token-lifecycle", &[], None);

@@ -10,6 +10,7 @@ pub mod error;
 pub mod leg;
 pub mod normalize;
 pub mod pack;
+pub mod pattern_type;
 pub mod priority;
 pub mod sell_debounce_migration;
 pub mod token_lifecycle;

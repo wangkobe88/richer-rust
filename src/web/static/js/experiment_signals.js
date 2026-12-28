@@ -395,6 +395,8 @@ class ExperimentSignals {
     this.lifecycleChart = null;
     this._lastLifecycle = null;    // 生命周期分类 API 返回（换票时清空）
     this._lifecycleHoverTime = null;
+    this._lifecyclePatternTypes = [];   // patternType 定义（config/pattern-types）
+    this._lifecyclePatternPoints = [];  // 当前窗口内 BUY 信号的点位模式点
 
     // 🔥 观察信号（OBSERVE）图表标注数据：per-token 单独拉取——列表 fetch 在默认/
     // action 筛选视图会排除 OBSERVE 行（防挤占 limit），标注不能依赖 this.signals
@@ -1484,7 +1486,7 @@ class ExperimentSignals {
 
       // Ticks 浏览页外链跟随当前代币
       const ticksLink = document.getElementById('token-ticks-link');
-      if (ticksLink) ticksLink.href = `/token-ticks?token=${encodeURIComponent(token.address)}`;
+      if (ticksLink) ticksLink.href = `/token-ticks?token=${encodeURIComponent(token.address)}${this.experimentId ? `&experiment=${encodeURIComponent(this.experimentId)}` : ''}`;
 
       const chartWrapper = document.getElementById('kline-chart-wrapper');
       if (chartWrapper) chartWrapper.style.display = 'block';
@@ -2207,6 +2209,13 @@ class ExperimentSignals {
     return '#94a3b8';
   }
 
+  _patternPointColor(p) {
+    const pt = (p && p.patternType) || {};
+    if (typeof pt.color === 'string' && pt.color) return pt.color;
+    const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
+    return (def && def.color) || '#94a3b8';
+  }
+
   /**
    * 代币生命周期类别与核心指标：类别色带 + 动态生命周期 RSI 折线
    * （折线按点位所处生命周期类别着色；X 轴与当前展示窗口/三图一致）。
@@ -2230,11 +2239,15 @@ class ExperimentSignals {
       .filter(p => p && Number.isFinite(p.t) && (Number.isFinite(p.rsiLife) || Number.isFinite(p.rsiBlock2)))
       .sort((a, b) => a.t - b.t);
     const hasSegments = rawSegs.length > 0;
+    const patternTypes = (data && Array.isArray(data.patternTypes)) ? data.patternTypes : [];
+    const patternPointsRaw = (data && Array.isArray(data.patternPoints)) ? data.patternPoints : [];
     const destroyChart = () => {
       if (this.lifecycleChart) { try { this.lifecycleChart.destroy(); } catch (_e) { /* noop */ } this.lifecycleChart = null; }
       this._lifecycleSegments = [];
       this._lifecycleRsiSeries = [];
       this._lifecycleHoverTime = null;
+      this._lifecyclePatternTypes = [];
+      this._lifecyclePatternPoints = [];
     };
     const showEmpty = (msg) => {
       destroyChart();
@@ -2245,6 +2258,8 @@ class ExperimentSignals {
       legend.textContent = '';
       if (tooltip) tooltip.classList.add('hidden');
       tbody.textContent = '';
+      const _ptb = document.getElementById('pattern-table-body');
+      if (_ptb) _ptb.textContent = '';
       versionEl.textContent = '';
     };
 
@@ -2296,6 +2311,13 @@ class ExperimentSignals {
     this._lifecycleSignals = sigs;
     const start = axisStart;
     const end = axisEnd;
+    const patternPoints = patternPointsRaw
+      .filter(p => p && Number.isFinite(p.t) && p.patternType && p.patternType.id)
+      .map(p => ({ ...p, _t: p.t }))
+      .filter(p => p._t >= start && p._t <= end)
+      .sort((a, b) => a._t - b._t);
+    this._lifecyclePatternTypes = patternTypes;
+    this._lifecyclePatternPoints = patternPoints;
     // 分类段只在有 tick 的区块观察：相邻段之间的空区块时间（endTime → 下一段 startTime）
     // 类别状态延续上一段（状态机未观察到切换）。显示区间延展到下一段起点（左闭右开），
     // 色带与 hover 查段不留时间缝隙——否则落在空区块时间里的信号（如买入点位）会无类别；
@@ -2350,6 +2372,23 @@ class ExperimentSignals {
       item.textContent = '━ 折线=动态生命周期 RSI（线色=当时类别；周期随交易块数增长）';
       legend.appendChild(item);
     }
+    {
+      const seenPatterns = new Map();
+      for (const p of (this._lifecyclePatternPoints || [])) {
+        const pt = p.patternType || {};
+        if (pt.id && !seenPatterns.has(pt.id)) seenPatterns.set(pt.id, pt);
+      }
+      for (const pt of seenPatterns.values()) {
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
+        const sw = document.createElement('span');
+        sw.textContent = '◆';
+        sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:12px;line-height:1`;
+        const tx = document.createElement('span');
+        tx.textContent = `${pt.label || pt.id}（点位模式）`;
+        item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+      }
+    }
 
     // 段表（不依赖颜色的精确读法）
     tbody.textContent = '';
@@ -2373,6 +2412,31 @@ class ExperimentSignals {
       }
       tbody.appendChild(tr);
     }
+    const patternTbody = document.getElementById('pattern-table-body');
+    if (patternTbody) {
+      patternTbody.textContent = '';
+      const fmtPatternT = (ms) => ms == null ? '—' : new Date(ms).toLocaleString('zh-CN', { hour12: false });
+      for (const p of (this._lifecyclePatternPoints || [])) {
+        const tr = document.createElement('tr');
+        tr.className = 'border-t border-gray-700/60';
+        const pt = p.patternType || {};
+        const cells = [
+          fmtPatternT(p._t),
+          p.action === 'buy' ? '买入' : (p.action || '—'),
+          pt.label || '—',
+          pt.id || '—',
+          p.tokenType || '—',
+          p.strategyName || p.reason || '—',
+        ];
+        for (const c of cells) {
+          const td = document.createElement('td');
+          td.className = 'py-1 pr-3 whitespace-nowrap';
+          td.textContent = c;
+          tr.appendChild(td);
+        }
+        patternTbody.appendChild(tr);
+      }
+    }
 
     canvas.style.display = 'block';
     empty.classList.add('hidden');
@@ -2381,6 +2445,8 @@ class ExperimentSignals {
     this._lifecycleSegments = segs;
     this._lifecycleRsiSeries = rsiSeries;
     this._lifecycleWindow = { start, end };
+    this._lifecyclePatternTypes = patternTypes;
+    this._lifecyclePatternPoints = patternPoints;
     const self = this;
     const plugin = {
       id: 'lifecycleBand',
@@ -2461,6 +2527,34 @@ class ExperimentSignals {
       ctx.strokeStyle = s.action === 'buy' ? 'rgba(52,211,153,0.55)' : 'rgba(248,113,113,0.55)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(px, area.top + 2); ctx.lineTo(px, area.bottom); ctx.stroke();
+    }
+    // 点位模式（patternType）标记：生命周期色带上方小菱形（颜色=模式配置色；图例/悬停/表格给名称）
+    for (const p of (this._lifecyclePatternPoints || [])) {
+      const px = x.getPixelForValue(p._t);
+      if (px < area.left || px > area.right) continue;
+      const color = this._patternPointColor(p);
+      const py = bandTop - 6;
+      const r = 4.2;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = 'rgba(15,23,42,0.95)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py - r);
+      ctx.lineTo(px + r, py);
+      ctx.lineTo(px, py + r);
+      ctx.lineTo(px - r, py);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      const pt = p.patternType || {};
+      const short = pt.shortLabel || '';
+      if (short && px > area.left + 10 && px < area.right - 28) {
+        ctx.font = '9px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = color;
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(short, px + 6, py - 1);
+      }
+      ctx.restore();
     }
 
     // 动态生命周期 RSI 折线：按点位所处生命周期的 family 着色
@@ -2606,7 +2700,18 @@ class ExperimentSignals {
       const pt = meta.pointType && (meta.pointType.type || meta.pointType);
       const _lc = meta.tokenLifecycle || (meta.pointType && meta.pointType.tokenLifecycle);
       const lt = _lc && (_lc.tokenType || _lc.type);
-      line(`附近信号：${near.action === 'buy' ? '买入' : '卖出'}${pt ? ' · 点位 ' + pt : ''}${lt ? ' · 当时类别 ' + lt : ''}`, 'text-gray-300 mt-1');
+      const mpt = meta.patternType && (meta.patternType.label || meta.patternType.id);
+      line(`附近信号：${near.action === 'buy' ? '买入' : '卖出'}${pt ? ' · 点位 ' + pt : ''}${lt ? ' · 当时类别 ' + lt : ''}${mpt ? ' · 点位模式 ' + mpt : ''}`, 'text-gray-300 mt-1');
+    }
+    const nearPattern = (this._lifecyclePatternPoints || []).filter(p => Math.abs(p._t - t) <= 2500)
+      .sort((a, b) => Math.abs(a._t - t) - Math.abs(b._t - t))[0];
+    if (nearPattern) {
+      const pt = nearPattern.patternType || {};
+      const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
+      line(`点位模式：${pt.label || pt.id || '—'}（${pt.id || '—'}）`, 'text-gray-200 mt-1');
+      if (nearPattern.tokenType) line(`当时盘面：${nearPattern.tokenType}`, 'text-gray-400');
+      if (nearPattern.strategyName) line(`触发策略：${nearPattern.strategyName}`, 'text-gray-400');
+      if (def && def.description) line(`模式定义：${def.description}`, 'text-gray-400 break-words');
     }
     tooltip.classList.remove('hidden');
     const cr = canvas.getBoundingClientRect();
@@ -4210,7 +4315,7 @@ class ExperimentSignals {
           // 无 tick 数据时图表区整体隐藏，工具栏里的链接会一起不可见）
           const ticksInfoLink = document.getElementById('token-ticks-info-link');
           if (ticksInfoLink) {
-            ticksInfoLink.href = `/token-ticks?token=${encodeURIComponent(token.address)}`;
+            ticksInfoLink.href = `/token-ticks?token=${encodeURIComponent(token.address)}${this.experimentId ? `&experiment=${encodeURIComponent(this.experimentId)}` : ''}`;
           }
 
           // 绑定复制按钮事件

@@ -29,6 +29,10 @@ use richer_strategy::strategy::token_lifecycle::{
     compile_token_lifecycle_config, resolve_runtime_token_lifecycle, LifecycleSegment,
     LifecycleSegmentBuilder, TokenLifecycleConfig, TokenLifecycleTracker,
 };
+use richer_strategy::strategy::pattern_type::{
+    compile_pattern_type_config, default_pattern_known_factor_keys as pattern_known_factor_keys,
+    PatternTypeConfig,
+};
 
 /// 生命周期段落库批大小（避免逐区块/逐 token 同步写库）。
 const LIFECYCLE_FLUSH_ROWS: usize = 200;
@@ -400,6 +404,9 @@ pub struct EnginePorts {
     /// tokenLifecycle 默认类别定义（由调用方从 `config/token-lifecycle/default.json`
     /// 读入注入；实验 config.tokenLifecycle 只作开关，内嵌 classes 忽略）。
     pub token_lifecycle_default: Option<Value>,
+    /// 点位模式类型定义（由调用方从 `config/pattern-types/default.json` 读入注入；
+    /// 买入信号 metadata.patternType 用；未注入=None 仅不产出 patternType 元数据）。
+    pub pattern_type_default: Option<Value>,
     pub trade_repo: Option<Box<dyn TradeRepo>>,
     pub token_repo: Option<Box<dyn TokenRepo>>,
     pub experiment_repo: Option<Box<dyn ExperimentRepo>>,
@@ -448,6 +455,7 @@ impl EnginePorts {
             signal_repo: None,
             lifecycle_repo: None,
             token_lifecycle_default: None,
+            pattern_type_default: None,
             trade_repo: None,
             token_repo: None,
             experiment_repo: None,
@@ -555,6 +563,8 @@ pub struct AbstractEngine {
     /// 已闭合但尚未批量落库的生命周期段。
     pub token_lifecycle_pending: Vec<LifecycleSegment>,
     pub token_lifecycle_needed_keys: Vec<String>,
+    /// 点位模式类型（patternType）配置：`config/pattern-types/default.json` 解析产物。
+    pub pattern_type_config: Option<PatternTypeConfig>,
     pub sell_gate_wrapper: SellGateWrapper,
     pub cumulative_loss_lock_pct: Option<f64>,
     pub trade_amount: f64,
@@ -689,6 +699,7 @@ impl AbstractEngine {
             token_lifecycle_run_id: None,
             token_lifecycle_pending: Vec::new(),
             token_lifecycle_needed_keys: Vec::new(),
+            pattern_type_config: None,
             sell_gate_wrapper: SellGateWrapper::new(),
             cumulative_loss_lock_pct: None,
             trade_amount: 0.1,
@@ -1212,6 +1223,15 @@ impl AbstractEngine {
                 keys
             })
             .unwrap_or_default();
+        // 点位模式类型（patternType）：`config/pattern-types/default.json` 定义解析；
+        // 与 tokenLifecycle 分离（买入信号不论生命周期开关都标注点位模式）。
+        self.pattern_type_config = match self.ports.pattern_type_default.as_ref() {
+            Some(raw) => {
+                let known = pattern_known_factor_keys();
+                Some(compile_pattern_type_config(raw, Some(&known)).map_err(EngineError::new)?)
+            }
+            None => None,
+        };
 
         // `_initializeComponents()`
         let initial_balance = parse_initial_balance(self.initial_balance, &row);

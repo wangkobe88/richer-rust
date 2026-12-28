@@ -958,7 +958,8 @@ pub fn run_backtest_cli(args: &[String]) -> i32 {
         logger_trait,
         db,
         Arc::new(richer_backtest::runtime::ThreadSleeper),
-    );
+    )
+    .with_pattern_type_default_path(crate::pattern_type_config::default_pattern_types_path());
     let repo = PostgrestExperimentRepository { store };
     let logger_ref: &dyn richer_backtest::logging::Logger = &*logger_owned;
     let output = crate::logger::StdLogOutput;

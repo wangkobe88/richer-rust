@@ -813,6 +813,13 @@ impl AbstractEngine {
             if let Some(lc) = self.token_lifecycle_meta(token_address) {
                 meta.insert("tokenLifecycle".into(), lc);
             }
+            if let Some(pt_cfg) = self.pattern_type_config.as_ref() {
+                let pt_fr = factor_results_from_jsval(factors);
+                let leg_cond = strategy_js.prop("conditionText").as_str().map(|s| s.to_string());
+                if let Some(def) = pt_cfg.classify_for_leg(leg_cond.as_deref(), &pt_fr) {
+                    meta.insert("patternType".into(), pt_cfg.metadata_json(def));
+                }
+            }
             let signal_row = TradeSignal::new_basic(
                 self.ports.ids.uuid_v4(),
                 &self.experiment_id,

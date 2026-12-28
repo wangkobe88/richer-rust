@@ -5,6 +5,11 @@
 //! 信号页「代币生命周期类别」图一致（可用 `from`/`to` 粗筛时间窗）。
 
 use richer_core::rsi::RsiTracker;
+use richer_strategy::strategy::pattern_type::{
+    compile_pattern_type_config, default_pattern_known_factor_keys, PatternTypeConfig,
+    PatternTypeDef,
+};
+use richer_strategy::FactorResults;
 use serde_json::{Map, Value};
 
 use crate::app::WebAppState;
@@ -237,12 +242,146 @@ fn fetch_run_for_token(state: &WebAppState, token: &str) -> Result<Option<Value>
         .map_err(|e| e.message)
 }
 
+/// 加载点位模式类型定义（`<repo_root>/config/pattern-types/default.json`；经 WebFs 读取）。
+fn load_pattern_type_config(state: &WebAppState) -> Result<PatternTypeConfig, String> {
+    let path = state
+        .roots
+        .repo_root
+        .join("config")
+        .join("pattern-types")
+        .join("default.json");
+    let bytes = state
+        .fs
+        .read(&path)
+        .map_err(|e| format!("读取点位模式配置失败 {}: {:?}", path.display(), e))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|e| format!("点位模式配置不是合法 UTF-8 {}: {}", path.display(), e))?;
+    let raw: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("解析点位模式配置失败 {}: {}", path.display(), e))?;
+    let known = default_pattern_known_factor_keys();
+    compile_pattern_type_config(&raw, Some(&known)).map_err(|e| format!("点位模式配置非法: {e}"))
+}
+
+/// 分类单条 BUY 信号的点位模式：优先读新信号 metadata.patternType.id；旧信号用
+/// metadata.trendFactors 因子快照按模式表达式求值（与引擎同一 ConditionEvaluator）。
+fn classify_signal_pattern(meta: &Map<String, Value>, cfg: &PatternTypeConfig) -> Option<PatternTypeDef> {
+    if let Some(id) = meta
+        .get("patternType")
+        .and_then(|v| v.get("id"))
+        .and_then(|v| v.as_str())
+    {
+        if let Some(def) = cfg.pattern_by_id(id) {
+            return Some(def.clone());
+        }
+    }
+    let tf = meta.get("trendFactors")?;
+    let jv = richer_strategy::JsVal::from_json_value(tf);
+    let fr = FactorResults::from_js_value(&jv.to_js_value());
+    cfg.classify(&fr).cloned()
+}
+
+/// 取该 token 的 BUY 信号点位模式点（供信号页 / ticks 页生命周期图与表格标注）。
+/// experiment_id 缺省时取该 token 最近一条 BUY 信号所在实验。
+fn fetch_pattern_points(
+    state: &WebAppState,
+    token: &str,
+    experiment_id: Option<&str>,
+    cfg: &PatternTypeConfig,
+) -> Result<Vec<Value>, String> {
+    let exp_id = match experiment_id {
+        Some(id) if !id.is_empty() => Some(id.to_string()),
+        _ => {
+            let q = Query::select("strategy_signals", "experiment_id")
+                .eq("token_address", Value::String(token.to_string()))
+                .eq("signal_type", Value::String("BUY".to_string()))
+                .order("created_at", false)
+                .limit(1);
+            let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
+            rows.first()
+                .and_then(|r| r.get("experiment_id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+        }
+    };
+    let Some(exp_id) = exp_id else {
+        return Ok(Vec::new());
+    };
+    let q = Query::select(
+        "strategy_signals",
+        "id, experiment_id, created_at, action, reason, metadata",
+    )
+    .eq("experiment_id", Value::String(exp_id))
+    .eq("token_address", Value::String(token.to_string()))
+    .eq("signal_type", Value::String("BUY".to_string()))
+    .order("created_at", true)
+    .limit(1000);
+    let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
+    let mut pts: Vec<Value> = Vec::new();
+    for r in rows {
+        let Some(meta) = r.get("metadata").and_then(|v| v.as_object()) else {
+            continue;
+        };
+        let Some(def) = classify_signal_pattern(meta, cfg) else {
+            continue;
+        };
+        let Some(t) = to_ms(r.get("created_at")) else {
+            continue;
+        };
+        let strategy_name = meta
+            .get("strategyName")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let token_type = meta
+            .get("trendFactors")
+            .and_then(|v| v.get("tokenType"))
+            .and_then(|v| v.as_str())
+            .or_else(|| {
+                meta.get("tokenLifecycle")
+                    .and_then(|v| v.get("tokenType"))
+                    .and_then(|v| v.as_str())
+            })
+            .map(|s| Value::String(s.to_string()))
+            .unwrap_or(Value::Null);
+        let mut m = Map::new();
+        m.insert("t".into(), Value::from(t));
+        m.insert("signalId".into(), r.get("id").cloned().unwrap_or(Value::Null));
+        m.insert(
+            "action".into(),
+            r.get("action")
+                .cloned()
+                .unwrap_or_else(|| Value::String("buy".to_string())),
+        );
+        m.insert(
+            "patternType".into(),
+            serde_json::json!({
+                "id": def.id,
+                "label": def.label,
+                "shortLabel": def.short_label,
+                "family": def.family,
+                "color": def.color,
+            }),
+        );
+        m.insert("tokenType".into(), token_type);
+        m.insert("strategyName".into(), strategy_name);
+        m.insert("reason".into(), r.get("reason").cloned().unwrap_or(Value::Null));
+        pts.push(Value::Object(m));
+    }
+    pts.sort_by(|a, b| {
+        a.get("t")
+            .and_then(|v| v.as_f64())
+            .partial_cmp(&b.get("t").and_then(|v| v.as_f64()))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Ok(pts)
+}
+
 fn lifecycle_payload_response(
     state: &WebAppState,
     token: &str,
     run: Option<&Value>,
     from_ms: Option<f64>,
     to_ms_v: Option<f64>,
+    experiment_id: Option<&str>,
 ) -> Response {
     let mut segments: Vec<Value> = Vec::new();
     let mut all_segments_for_type: Vec<(f64, Option<f64>, String, String, String)> = Vec::new();
@@ -412,6 +551,24 @@ fn lifecycle_payload_response(
             )
         };
 
+    let pattern_cfg = match load_pattern_type_config(state) {
+        Ok(c) => c,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle 点位模式配置失败: {msg}"));
+            return error_json(500, &msg);
+        }
+    };
+    let pattern_points = match fetch_pattern_points(state, token, experiment_id, &pattern_cfg) {
+        Ok(v) => v,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle 点位模式读取失败: {msg}"));
+            return error_json(500, &msg);
+        }
+    };
     let mut data = serde_json::json!({
         "available": available,
         "runId": run_id,
@@ -422,6 +579,10 @@ fn lifecycle_payload_response(
         "classes": classes,
         "segments": segments,
         "rsiSeries": rsi_series,
+        "patternTypesVersion": pattern_cfg.version,
+        "patternFallbackLabel": pattern_cfg.fallback_label,
+        "patternTypes": pattern_cfg.definitions_json(),
+        "patternPoints": pattern_points,
     });
     if !available {
         data.as_object_mut()
@@ -451,7 +612,14 @@ pub fn token_lifecycle_route(
             return error_json(500, &msg);
         }
     };
-    lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v)
+    lifecycle_payload_response(
+        state,
+        &token,
+        run.as_ref(),
+        from_ms,
+        to_ms_v,
+        Some(experiment_id),
+    )
 }
 
 /// 全局路由（ticks 浏览页，与实验无关）：
@@ -468,8 +636,8 @@ pub fn token_lifecycle_global_route(state: &WebAppState, req: &Request) -> Respo
         Some(Value::String(s)) if !s.is_empty() => Some(s),
         _ => None,
     };
-    let run_res = match exp {
-        Some(id) => fetch_run_for_experiment(state, &id),
+    let run_res = match exp.as_deref() {
+        Some(id) => fetch_run_for_experiment(state, id),
         None => fetch_run_for_token(state, &token),
     };
     let run = match run_res {
@@ -481,7 +649,7 @@ pub fn token_lifecycle_global_route(state: &WebAppState, req: &Request) -> Respo
             return error_json(500, &msg);
         }
     };
-    lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v)
+    lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v, exp.as_deref())
 }
 
 /// 路由入口：`/api/experiment/:id/token-lifecycle` → `(experiment_id)`；

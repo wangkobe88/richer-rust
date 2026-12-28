@@ -124,6 +124,9 @@ pub struct ProdBacktestEngine {
     pub roster_dir: PathBuf,
     /// tokenLifecycle 默认类别定义文件（config/token-lifecycle/default.json）。
     pub token_lifecycle_default_path: PathBuf,
+    /// 点位模式类型默认定义文件（config/pattern-types/default.json）；None=不注入
+    /// （单测直接构造引擎用；生产 backtest 命令经 with_pattern_type_default_path 注入）。
+    pub pattern_type_default_path: Option<PathBuf>,
     prepared: Mutex<Option<BacktestEngine>>,
 }
 
@@ -152,6 +155,7 @@ impl ProdBacktestEngine {
             token_lifecycle_default_path: PathBuf::from(
                 crate::token_lifecycle_config::DEFAULT_TOKEN_LIFECYCLE_REL_PATH,
             ),
+            pattern_type_default_path: None,
             prepared: Mutex::new(None),
         }
     }
@@ -167,6 +171,13 @@ impl ProdBacktestEngine {
     /// files; production keeps `config/token-lifecycle/default.json`).
     pub fn with_token_lifecycle_default_path(mut self, path: impl Into<PathBuf>) -> Self {
         self.token_lifecycle_default_path = path.into();
+        self
+    }
+
+    /// Inject the patternType default config file path (production keeps
+    /// `config/pattern-types/default.json`).
+    pub fn with_pattern_type_default_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.pattern_type_default_path = Some(path.into());
         self
     }
 
@@ -317,6 +328,14 @@ impl BacktestEngineRun for ProdBacktestEngine {
                     format!("代币生命周期分类配置非法: {e}"),
                 )
             })?;
+        let pattern_type_raw = match self.pattern_type_default_path.as_ref() {
+            Some(path) => Some(
+                crate::pattern_type_config::load_default_pattern_type_config(path).map_err(|e| {
+                    EngineStartError::new("BACKTEST_INIT_FAILED", format!("点位模式配置非法: {e}"))
+                })?,
+            ),
+            None => None,
+        };
         self.log_pack_anchors(&ctx.record.id, &bundle);
 
         if !cfg.retired_sell_debounce_keys.is_empty() {
@@ -482,6 +501,11 @@ impl BacktestEngineRun for ProdBacktestEngine {
                     format!("代币生命周期分类配置非法: {}", e),
                 )
             })?;
+        if let Some(raw) = pattern_type_raw.as_ref() {
+            runtime.set_pattern_type_config(raw).map_err(|e| {
+                EngineStartError::new("BACKTEST_INIT_FAILED", format!("点位模式配置非法: {}", e))
+            })?;
+        }
         let mut tick_client = self.db.clone();
         let mut grad_client = self.db.clone();
         let mut grad_trace = GraduationTrace::default();
