@@ -74,8 +74,9 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "max10sDropPct 过滤（不接急跌）: {c}"
         );
         let prio = l["priority"].as_i64().expect("priority number");
+        assert!(c.ends_with(" AND evenClusterHoldCircPct <= 41.9"), "v45 全买腿须带 evenClusterHoldCircPct <= 41.9: prio {prio} {c}");
         if (25..=29).contains(&prio) || (35..=39).contains(&prio) {
-            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05"), "v44 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
+            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9"), "v44/v45 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
         } else {
             assert!(!c.contains("curBlockBuyBnb >= 0.05"), "v44 非小反弹支不得带 curBlockBuyBnb>=0.05: prio {prio}");
         }
@@ -493,11 +494,11 @@ fn stall15_candidate_pack_validates_and_unifies_stall_threshold_15s() {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 
     let main_text = std::fs::read_to_string(
-        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+        root.join("config/strategy-packs/trading-standard-rsi-v1-tbconfirm.json"),
     )
-    .expect("read main pack");
-    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
-    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v44 逐字相同");
+    .expect("read tbconfirm pack (v44 等价)");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse tbconfirm pack json");
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与 v44 等价包逐字相同");
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs");
     assert_eq!(sell_legs.len(), 9, "卖腿 9 条沿用主包");
     let stall = sell_legs.iter().find(|l| l["id"] == "stallStop").expect("stallStop");
@@ -510,11 +511,11 @@ fn stall15_candidate_pack_validates_and_unifies_stall_threshold_15s() {
     assert_eq!(stall["cards"], "all");
     assert_eq!(stall["bypassDebounce"], true);
     assert_eq!(stall["cooldownSec"], 10);
-    let main_sell = main_v["definition"]["sellLegs"].as_array().expect("main sellLegs");
+    let main_sell = main_v["definition"]["sellLegs"].as_array().expect("tbconfirm sellLegs");
     for (a, b) in sell_legs.iter().zip(main_sell.iter()) {
         if a["id"] == "stallStop" {
             continue;
         }
-        assert_eq!(a, b, "除 stallStop 外其余卖腿须与主包 v44 逐字相同");
+        assert_eq!(a, b, "除 stallStop 外其余卖腿须与 v44 等价包逐字相同");
     }
 }
