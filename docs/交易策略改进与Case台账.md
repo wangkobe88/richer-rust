@@ -14495,3 +14495,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **结果**：v42 **146 票 / 116 胜（79.45%）/ +0.126123 / 成本 0.773 / ROI 16.32%** vs v41 150 票 / 118 胜（78.67%）/ +0.123111 / 0.783 / 15.72% → 票 −4、胜 −2、胜率 +0.78pt、净额 **+0.003012**、ROI +0.60pt。逐窗 Δ净额：w0 −0.003571（37→35 票，89.19→88.57%）/ w1 −0.000266（23→22，86.96→86.36%）/ w2 +0.000229（18/18） / w3 −0.002199（30/30，80%）/ wp1 +0.001034（12→11，83.33→90.91%）/ wp2 **+0.007786**（30/30，19→20 胜，63.33→66.67%，−0.002765→+0.005020，ROI −1.78→+3.24%）。
 - **动态归因（静态掩码没算到的重入）**：干净拦掉 哦/BQC/MEOW 三胜、5 一负、无用首回合 +0.000608；同票低市值重入——SI wp2 late P26 @28.17 被拦 19s 后同腿 @11.86 重入 −0.001878（原 −0.004931，Δ+0.003053）/ 二熊 late P21 @25.14 被拦 20s 后 P23 suspected @21.81 转盈 +0.001551（Δ+0.004733）/ BSC w2 late→P33 @25.90（Δ+0.000229）/ GALAXYCOIN w0 late→P28 @19.59 −0.003643（原 −0.001464，Δ−0.002179）/ 咩咩 w3 late→P26 @21.59 −0.002757（原 −0.001165，Δ−0.001591）。
 - **结论**：引擎六窗整体仍为正（约为静态 +0.011032 的 27%），wp2/wp1 改善、w0/w3 小回撤；实盘保持 v42 试运行观察。
+
+## T484 2026-12-28 新建实盘 `6e1108b5`（`live-rsi-v42-20261228`，v42）并切换
+- **操作**：旧实盘 `b172bd46`（v42，20 笔交易已全平、链上仅 1e-11 残尘、钱包 BNB 0.61034768）SIGTERM 优雅停 4s（PID 1093927，stopped_at 09:55:47Z，保留行）。
+- **新实验**：`clone-experiment --src b172bd46 --name live-rsi-v42-20261228 --desc "live RSI v42（late marketCap<25）" --mode live --reuse-wallet b172bd46 --pack trading-standard-rsi-v1 --per-card-bnb 0.001` → id **`6e1108b5-aeb1-4c39-97a9-f5dc05451d4b`**；wallet `0xc3c9a4f7fe43115d282d086610e9f21f2ed2cf20` / executor `98ed90fd-2f61-45ab-a4dd-a3793d3d694f`。
+- **clone --mode live 自动注入 `fourmemeWs.factorSellFilter:{enabled:true}` → 已从新 config 删除并回读确认**（其余配置与旧 live 一致：strategyId `f68d2da1` v42 25 买/9 卖、perCard 0.001、四强制门；无 cheatCheck/buyPointCheck 等）。
+- **启动**：PID **1239052**，日志 `logs/live-rsi-v42-20261228.log`，启动摘要 `trading-standard-rsi-v1 v42 (f68d2da1) | 买腿=25 卖腿=9 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`，无「卖出过滤门启用」，持仓恢复 0，ERROR=0，DB running started_at 2026-12-28T09:55:51Z；仅新 live 进程在跑。
