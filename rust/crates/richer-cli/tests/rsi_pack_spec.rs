@@ -415,3 +415,23 @@ fn tbconfirm_candidate_pack_validates_and_adds_15s_bucket_and_sr_block_buy() {
     assert_eq!(sr, 10, "小反弹支 10 条买腿（P25-29/P35-39）");
     assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
 }
+
+#[test]
+fn strength_candidate_pack_validates_and_carries_three_strength_gates() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-strength.json"),
+    )
+    .expect("read strength pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse strength pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 25);
+    for l in legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(c.ends_with(" AND evenClusterHoldCircPct <= 41.9 AND upLegNetBnb >= 6.354 AND riseSpeed >= 24.19"), "strength 三维度缺失: prio {} {c}", l["priority"]);
+    }
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
+}
