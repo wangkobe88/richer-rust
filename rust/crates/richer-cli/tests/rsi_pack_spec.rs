@@ -519,3 +519,35 @@ fn stall15_candidate_pack_validates_and_unifies_stall_threshold_15s() {
         assert_eq!(a, b, "除 stallStop 外其余卖腿须与 v44 等价包逐字相同");
     }
 }
+
+#[test]
+fn sellrsi40_candidate_pack_validates_and_gates_rsi_floor() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-sellrsi40.json"),
+    )
+    .expect("read sellrsi40 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse sellrsi40 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs");
+    assert_eq!(sell_legs.len(), 9);
+    let mut floored = 0;
+    for l in sell_legs {
+        let c = l["condition"].as_str().expect("condition");
+        if l["id"] == "rsiExhaustReversal" || l["id"] == "rsiExhaustLateReversal" {
+            assert!(c.ends_with(" AND rsiLife >= 40"), "sellrsi40 下限缺失: {} {c}", l["id"]);
+            floored += 1;
+        } else {
+            assert!(!c.contains("rsiLife >= 40"), "非目标卖腿不得带 rsiLife>=40: {} {c}", l["id"]);
+        }
+    }
+    assert_eq!(floored, 2);
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v45 逐字相同");
+}
