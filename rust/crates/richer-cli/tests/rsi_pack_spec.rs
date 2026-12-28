@@ -224,7 +224,36 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         assert!(hp_c.contains(need), "hot-pullback P45 缺子句 {need}: {hp_c}");
     }
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    assert_eq!(sell_legs.len(), 23, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除；RSI 卖腿拆 3 条（卖 21→23）");
+    // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
+    // （23 → 9：stallStop / hardStopLoss / graduationTakeProfit1 / profitTakeProfit100 /
+    //  entrySmallSellBundleExit / highProfitNoBackingExit / rsiExhaustStall / rsiExhaustReversal /
+    //  rsiExhaustLateReversal）
+    assert_eq!(sell_legs.len(), 9, "v41 已删除 14 条 fallLegSec* 下跌止损卖腿（23→9）");
+    assert!(
+        sell_legs
+            .iter()
+            .all(|l| !l["condition"].as_str().unwrap_or("").contains("fallLegSec")),
+        "v41 不应残留 fallLegSec* 下跌止损卖腿"
+    );
+    let sell_ids: Vec<&str> = sell_legs
+        .iter()
+        .map(|l| l["id"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        sell_ids,
+        vec![
+            "stallStop",
+            "hardStopLoss",
+            "graduationTakeProfit1",
+            "profitTakeProfit100",
+            "entrySmallSellBundleExit",
+            "highProfitNoBackingExit",
+            "rsiExhaustStall",
+            "rsiExhaustReversal",
+            "rsiExhaustLateReversal",
+        ],
+        "v41 卖腿集合/顺序锁定"
+    );
     assert!(
         sell_legs.iter().all(|l| l["id"] != "rsiUptrendExhaust"),
         "旧合并 RSI 卖腿 rsiUptrendExhaust 应已被拆分替换"
