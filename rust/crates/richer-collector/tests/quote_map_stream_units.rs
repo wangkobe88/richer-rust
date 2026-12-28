@@ -518,6 +518,121 @@ fn stream_drain_is_bounded_per_pump_call() {
     assert!(e.c.quote_backfill_state().1);
 }
 
+#[test]
+fn quote_stream_ranges_are_bounded_by_snapshot_max_id() {
+    use richer_collector::adapters::quote_stream_ranges;
+    for &(max_i, workers) in &[
+        (1i64, 1usize),
+        (10, 1),
+        (2300, 4),
+        (100, 16),
+        (99, 4),
+        (141915786i64, 16),
+    ] {
+        let rs = quote_stream_ranges(max_i, workers);
+        assert!(!rs.is_empty(), "max={max_i}");
+        assert_eq!(rs.first().map(|r| r.0), Some(0));
+        assert_eq!(
+            rs.last().map(|r| r.1),
+            Some(max_i),
+            "last range must close at snapshot max_id (no open-ended tail) max={max_i}"
+        );
+        assert!(rs.len() <= workers.max(1));
+        let mut prev = 0i64;
+        for (lo, hi) in &rs {
+            assert_eq!(*lo, prev, "ranges must be contiguous max={max_i}");
+            assert!(hi > lo, "range must be non-empty max={max_i}");
+            assert!(*hi <= max_i, "no range may extend past snapshot max_id");
+            prev = *hi;
+        }
+        assert_eq!(prev, max_i);
+    }
+    assert!(quote_stream_ranges(0, 4).is_empty());
+}
+
+/// 2026-12-28 蓬蓬猪 0x976e…7777 事故回归：流式加载期间 live TokenQuoteSet 已把
+/// DB 水位推高（786），但回放起点必须取流快照水位（669）−100=569，覆盖停机缺口里
+/// 未落库的 quote_set（681）；回放补到的映射要经 on_quote_set 落库，供下次重启重建。
+#[test]
+fn gap_quote_set_replayed_from_snapshot_watermark_and_persisted() {
+    let mut e = make_env(Platform::Flap, base_section());
+    e.callbacks.borrow_mut().enable_quote_set = true;
+    let (tx, handle) = stream_channel();
+    e.db.borrow_mut().quote_stream = Some(handle);
+    e.rpc.borrow_mut().block_number = Ok(141916100);
+    open_and_ack(&mut e.c);
+    assert!(e.c.quote_map_stream_active());
+    // 先收到该块 head（handle_log 需要块时间缓存才立即处理）。
+    send_head(&mut e.c, 141915786, 1_700_000_000);
+
+    // 流加载期间 live TokenQuoteSet（高块 141915786）实时应用并落库回调。
+    let live_tok = "0x0000000000000000000000000000000000000c02";
+    let live_q = "0x0000000000000000000000000000000000000d02";
+    send_log(
+        &mut e.c,
+        fl_log(FL_TOKEN_QUOTE_SET_TOPIC0, &fl_quote_set_data(live_tok, live_q), 141915786, 0, "0xlive_qs"),
+    );
+    assert_eq!(e.c.stats.quote_set_events, 1);
+    assert_eq!(e.callbacks.borrow().quote_set.len(), 1);
+
+    // 流快照：持久映射水位=停机前最后一条（141915669）。
+    let mapped = "0x0000000000000000000000000000000000000c01";
+    let q_old = "0x0000000000000000000000000000000000000d01";
+    tx.send(QuoteMapStreamMsg::Entries(vec![QuoteMapEntry {
+        token: mapped.to_string(),
+        quote: q_old.to_string(),
+        block_number: 141915669.0,
+        log_index: 0.0,
+    }]))
+    .unwrap();
+    tx.send(QuoteMapStreamMsg::Summary {
+        raw_rows: 1,
+        valid_rows: 1,
+        max_block: Some(141915669.0),
+    })
+    .unwrap();
+
+    // 停机缺口内链上 TokenQuoteSet（block 141915681 logIndex 20）不在 DB，只能靠回放补。
+    let gap_tok = "0x976e6cbd080403e12c6d0e2d01899d75947a7777";
+    let gap_q = "0x9b8e987e6fec8cf1380c4dca7071e2c7853aeea1";
+    e.rpc.borrow_mut().logs_by_range.insert(
+        (141915569, 141916100),
+        Ok(vec![RawLog {
+            address: "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0".into(),
+            topics: vec![FL_TOKEN_QUOTE_SET_TOPIC0.into()],
+            data: fl_quote_set_data(gap_tok, gap_q),
+            block_number: Some("0x8757621".into()),
+            log_index: Some("0x14".into()),
+            transaction_hash: "0xaf644d68e959770acfdf6c89fd8729eec74358e4977546cc90831bf2fc9122af".into(),
+        }]),
+    );
+    drop(tx);
+    e.c.pump_ws(None);
+    assert!(!e.c.quote_map_stream_active());
+    assert!(e.c.quote_backfill_state().1);
+    assert!(
+        e.logger.contains(
+            "TokenQuoteSet 启动回放完成: blocks 141915569→141916100（水位=141915669 增量） events=1"
+        ),
+        "{:?}",
+        e.logger.messages()
+    );
+    assert_eq!(
+        e.c.non_bnb_quote_map().get(gap_tok).map(|s| s.as_str()),
+        Some(gap_q),
+        "gap quote_set must be recovered by replay (live high block must not push replay start past it)"
+    );
+    let qs = e.callbacks.borrow().quote_set.clone();
+    assert_eq!(qs.len(), 2, "live + replayed gap quote_set both reported for persistence: {qs:?}");
+    let gap_cb = qs
+        .iter()
+        .find(|v| v.get("token").and_then(|x| x.as_str()) == Some(gap_tok))
+        .expect("replayed gap quote_set callback");
+    assert_eq!(gap_cb.get("quoteToken").and_then(|x| x.as_str()), Some(gap_q));
+    assert_eq!(gap_cb.get("blockNumber").and_then(|x| x.as_f64()), Some(141915681.0));
+    assert_eq!(gap_cb.get("logIndex").and_then(|x| x.as_f64()), Some(20.0));
+}
+
 // ───────────────────── production SupabaseDbClient loopback stream ─────────────────────
 
 mod loopback_supabase {

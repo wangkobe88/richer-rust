@@ -3809,7 +3809,15 @@ impl Collector {
         let watermark = self
             .load_quote_map_from_db()
             .map_err(|e| format!("QuoteSet 持久映射加载失败: {}", e))?;
-        self.run_quote_backfill_replay(&rpc_url, to_block, watermark, resolver.as_deref_mut())
+        // legacy 同步路径（fixture / 未实现流式的 DbClient）保持与 JS 逐位等价：
+        // 回放补到的事件不额外回调（m4 fixture fl_replay_incremental_watermark 锁定）。
+        self.run_quote_backfill_replay(
+            &rpc_url,
+            to_block,
+            watermark,
+            false,
+            resolver.as_deref_mut(),
+        )
     }
 
     /// Async-stream settlement after DB map is loaded (`quote_map_watermark`
@@ -3823,7 +3831,9 @@ impl Collector {
             .unwrap_or_else(|| BSC_DATASEED_RPC_URL.to_string());
         let to_block = self.rpc.quote_backfill_block_number()? as f64;
         let watermark = self.quote_map_watermark;
-        self.run_quote_backfill_replay(&rpc_url, to_block, watermark, resolver)
+        // 生产异步流路径：回放补到的 QuoteSet 经 on_quote_set 落 wss_events（见
+        // apply_quote_set_logs_with_persist），否则停机缺口 token 映射下次重启再丢。
+        self.run_quote_backfill_replay(&rpc_url, to_block, watermark, true, resolver)
     }
 
     fn run_quote_backfill_replay(
@@ -3831,6 +3841,7 @@ impl Collector {
         rpc_url: &str,
         to_block: f64,
         watermark: Option<f64>,
+        persist_replayed: bool,
         mut resolver: Option<&mut crate::sender_resolver::SenderResolver>,
     ) -> Result<(), String> {
         let from_block = match watermark {
@@ -3850,7 +3861,7 @@ impl Collector {
         } else {
             Vec::new()
         };
-        self.apply_quote_set_logs(&logs)?;
+        self.apply_quote_set_logs_with_persist(&logs, persist_replayed)?;
         let wm_desc = match watermark {
             Some(w) => format!("（水位={} 增量）", js_num_to_string(w)),
             None => "（DB空·全量窗）".to_string(),
@@ -3974,6 +3985,14 @@ impl Collector {
     }
 
     fn apply_quote_set_logs(&mut self, logs: &[crate::sinks::RawLog]) -> Result<(), String> {
+        self.apply_quote_set_logs_with_persist(logs, false)
+    }
+
+    fn apply_quote_set_logs_with_persist(
+        &mut self,
+        logs: &[crate::sinks::RawLog],
+        persist_replayed: bool,
+    ) -> Result<(), String> {
         let mut applied = 0i64;
         for log in logs {
             let (token, quote) = decode_fl_quote_set(&log.data)?;
@@ -3981,6 +4000,28 @@ impl Collector {
             let li = parse_int_hex(log.log_index.as_ref().map(|s| Value::String(s.clone())).as_ref());
             if self.apply_quote_set(&token, &quote, bn, li) {
                 applied += 1;
+                // 生产异步流路径（persist_replayed）：回放补到的 QuoteSet 同步经回调落
+                // wss_events（与实时 TokenQuoteSet 同款载荷）——否则停机缺口里只靠回放补回
+                // 的映射不会入库，下次重启时 DB 水位已被实时行推高、回放窗只剩
+                // watermark-100，该 token 映射再次丢失 → 后续 ticks 继续按 BNB 盘算错价。
+                // 已在持久映射/实时已应用的事件被 apply_quote_set 单调去重返回 false，不重复落库。
+                // legacy 同步路径 persist_replayed=false：保持与 JS fixture 逐位一致。
+                if persist_replayed && self.callbacks.has_on_quote_set() {
+                    let tx = if log.transaction_hash.is_empty() {
+                        Value::Null
+                    } else {
+                        Value::String(log.transaction_hash.clone())
+                    };
+                    let info = obj_json(vec![
+                        ("token", Value::String(token.clone())),
+                        ("quoteToken", Value::String(quote.clone())),
+                        ("blockNumber", f64_json(bn)),
+                        ("logIndex", f64_json(li)),
+                        ("blockTimeMs", Value::Null),
+                        ("txHash", tx),
+                    ]);
+                    self.callbacks.on_quote_set(&info);
+                }
             }
         }
         self.stats.quote_set_backfilled = applied;

@@ -299,34 +299,52 @@ fn run_quote_map_stream(
     if max_i <= 0 {
         return;
     }
-    let w = workers.max(1) as i64;
-    let mut prev = 0i64;
-    for i in 0..workers.max(1) {
-        let hi: Option<i64> = if i + 1 == workers.max(1) {
-            None
-        } else {
-            Some(((max_i as f64) * ((i + 1) as f64) / (w as f64)).trunc() as i64)
-        };
-        if let Some(h) = hi {
-            if h <= prev {
-                continue;
-            }
-        }
+    // 所有 worker 区间都以快照 max_id 为上界（(0, max_id] 切成互不重叠的
+    // 有界区间）。末区间不能留开放上界去追实时新增行：多分钟扫描期间本
+    // collector 的 live TokenQuoteSet 会持续落库并把 Summary.max_block
+    // 水位推到 head 附近，随后回放窗 from=watermark-100 会越过停机缺口里
+    // 的真事件（2026-12-28 蓬蓬猪 0x976e…7777：quote_set@141915681在停机
+    // 缺口内，水位被推到 141915786→回放 from=141915686 漏 5 块；FXIon 计
+    // 价盘的 trade 被当 BNB 盘写入 ticks → graduationProgress=1.65 等全错）。
+    for (lo, hi) in quote_stream_ranges(max_i, workers) {
         let c = cfg.clone();
         let t = tx.clone();
-        let lo_f = prev as f64;
-        let hi_f = hi.map(|h| h as f64);
         let spawned = std::thread::Builder::new()
             .name("quote-map-worker".to_string())
-            .spawn(move || quote_stream_worker(c, t, lo_f, hi_f));
+            .spawn(move || quote_stream_worker(c, t, lo as f64, Some(hi as f64)));
         if spawned.is_err() {
             let _ = tx.send(QuoteMapStreamMsg::Error(
                 "QuoteSet 流式加载 worker 线程启动失败".to_string(),
             ));
             return;
         }
-        prev = hi.unwrap_or(max_i);
     }
+}
+
+/// Split `(0, max_i]` into at most `workers` contiguous non-overlapping
+/// bounded id ranges `(lo, hi]` (lo exclusive, hi inclusive). Every range is
+/// bounded by the snapshot `max_i` — never open-ended on the tail.
+pub fn quote_stream_ranges(max_i: i64, workers: usize) -> Vec<(i64, i64)> {
+    let max_i = max_i.max(0);
+    if max_i == 0 {
+        return Vec::new();
+    }
+    let w = workers.max(1) as i64;
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    let mut prev = 0i64;
+    for i in 0..workers.max(1) {
+        let hi: i64 = if i + 1 == workers.max(1) {
+            max_i
+        } else {
+            ((max_i as f64) * ((i + 1) as f64) / (w as f64)).trunc() as i64
+        };
+        if hi <= prev {
+            continue;
+        }
+        out.push((prev, hi));
+        prev = hi;
+    }
+    out
 }
 
 impl SupabaseDbClient {
