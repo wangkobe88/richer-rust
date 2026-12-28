@@ -611,3 +611,36 @@ fn idle19_candidate_pack_validates_and_gates_substantial_tick_idle() {
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "候选包卖腿须与主包 v45 逐字相同");
 }
+#[test]
+fn chg6_candidate_pack_validates_and_raises_branch_b_block_change_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-chg6.json"),
+    )
+    .expect("read chg6 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse chg6 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs");
+    assert_eq!(sell_legs.len(), 9);
+    let b = sell_legs.iter().find(|l| l["id"] == "rsiExhaustReversal").expect("rsiExhaustReversal");
+    let c = b["condition"].as_str().expect("condition");
+    assert_eq!(
+        c,
+        "(profitPercent >= 6 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "分支 B tradedBlkChg10Pct 须为 >= 6"
+    );
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v46 逐字相同");
+    let main_sell = main_v["definition"]["sellLegs"].as_array().expect("main sellLegs");
+    for (a, b) in sell_legs.iter().zip(main_sell.iter()) {
+        if a["id"] == "rsiExhaustReversal" { continue; }
+        assert_eq!(a, b, "除分支 B 外其余卖腿须与主包 v46 逐字相同");
+    }
+}
+
