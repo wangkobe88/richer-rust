@@ -30,6 +30,7 @@ use serde_json::{json, Map, Value};
 use crate::backtest_exec::{build_signal_row, BacktestExecution, ExecutionConfig};
 use crate::backtest_io::{build_signal_status_update, decimal_from_f64};
 use crate::config::{BacktestConfig, ParsedStopLoss};
+use richer_engine::config::CardStagingConfig;
 use crate::determinism::{Clock, ClockSite, IdGenerator};
 use crate::init::BacktestStrategyBundle;
 use crate::js_json::{self, JsonValue};
@@ -125,6 +126,7 @@ pub struct RuntimeInit {
     pub initial_balance: f64,
     pub trade_amount: f64,
     pub per_card_bnb: Option<f64>,
+    pub card_staging: CardStagingConfig,
     pub write_normal_signals: bool,
     pub signal_gate_real: bool,
     pub ws_cfg_raw: Value,
@@ -160,6 +162,7 @@ impl RuntimeInit {
             initial_balance,
             trade_amount: base.trade_amount,
             per_card_bnb: base.per_card_bnb,
+            card_staging: base.card_staging,
             write_normal_signals: base.write_normal_signals,
             signal_gate_real: base.signal_gate_real,
             ws_cfg_raw,
@@ -181,6 +184,40 @@ impl RuntimeInit {
             sg_excluded_ids: bundle.sg_excluded_ids.clone(),
         })
     }
+}
+
+/// 分卡联动：加仓容量/冷却检查（卖确认 pending 由调用方按各自 debouncer 补检）。
+pub fn staging_add_buy_capacity(
+    cfg: &CardStagingConfig,
+    state: &ReplayState,
+    token_address: &str,
+    now_ms: f64,
+) -> bool {
+    if !cfg.enabled {
+        return false;
+    }
+    let cards = state.token_cards.get(token_address).copied().unwrap_or(0.0);
+    if cards <= 0.0 || cards >= cfg.max_cards {
+        return false;
+    }
+    if state.selling_tokens.contains(token_address)
+        || state.buying_tokens.contains(token_address)
+    {
+        return false;
+    }
+    let last = match state
+        .last_buy_fill_at
+        .get(token_address)
+        .copied()
+        .or_else(|| {
+            state
+                .get_pool_token(token_address, Some("bsc"))
+                .and_then(|t| t.buy_time)
+        }) {
+        Some(v) if v.is_finite() => v,
+        _ => return false,
+    };
+    now_ms - last >= cfg.buy_cooldown_ms
 }
 
 /// StrategyEngine has no Clone; rebuild an equivalent engine from the resolved
@@ -878,6 +915,13 @@ impl BacktestRuntime {
                 return;
             }
         }
+        if self.init.card_staging.enabled && token.status == "bought" {
+            if !staging_add_buy_capacity(&self.init.card_staging, state, token_address, now_ts)
+                || ctx.sell_confirm_debouncer.pending_strategy_id(token_address).is_some()
+            {
+                return;
+            }
+        }
         state.buying_tokens.insert(token_address.to_string());
         let _ = self.do_evaluate_buy_path(token_address, token, factors, tick, now_ts, trigger_only, ctx, state);
         state.buying_tokens.shift_remove(token_address);
@@ -942,6 +986,7 @@ impl BacktestRuntime {
             }
             factor_results = factor_results.with_token_type(tt);
         }
+        let was_bought = token.status == "bought";
         let strategy: Strategy = {
             let token_js = self.eligibility_token_jsval(token_address, token);
             match self.init.strategy_engine.evaluate(
@@ -964,6 +1009,28 @@ impl BacktestRuntime {
                 }
             }
         };
+        if self.init.card_staging.enabled {
+            let cur_cards = state.token_cards.get(token_address).copied().unwrap_or(0.0);
+            let leg_cards = match strategy.to_fixture_json().get("cards") {
+                Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0),
+                _ => 1.0,
+            };
+            if cur_cards + leg_cards > self.init.card_staging.max_cards + 1e-9 {
+                ctx.logger.log(
+                    LogLevel::Warn,
+                    Some(&self.init.experiment_id),
+                    "BuyEval",
+                    &format!(
+                        "分卡仓位上限：本次买入将超过 maxCards（当前 {} 卡 + 本腿 {} 卡 > {}）| {}",
+                        cur_cards,
+                        leg_cards,
+                        self.init.card_staging.max_cards,
+                        token.symbol.clone().unwrap_or_default()
+                    ),
+                );
+                return Ok(());
+            }
+        }
 
         // 4. triggerOnly full rebuild
         let mut factor_results_current = factor_results;
@@ -1258,12 +1325,25 @@ impl BacktestRuntime {
         }
         if result.success {
             // 18. success side effects
-            state.mark_token_bought(
-                token_address,
-                Some("bsc"),
-                Some(latest_price),
-                Some(now_ts),
-            );
+            let avg_usd_opt = if was_bought {
+                self.exec
+                    .holding_average_price(token_address)
+                    .filter(|v| v.is_finite() && *v > 0.0)
+            } else {
+                None
+            };
+            if was_bought {
+                if let Some(avg_usd) = avg_usd_opt {
+                    state.mark_token_added(token_address, Some("bsc"), avg_usd);
+                }
+            } else {
+                state.mark_token_bought(
+                    token_address,
+                    Some("bsc"),
+                    Some(latest_price),
+                    Some(now_ts),
+                );
+            }
             sync_token_cards(state, token_address, self.exec.cards.get(token_address), self.cards_enabled);
             self.sync_state_from_exec(state);
             let clk = CtxClock { clock: &*ctx.clock, site: ClockSite::TokenPoolScanNow };
@@ -1276,18 +1356,57 @@ impl BacktestRuntime {
                     Some(now_ts),
                     &clk,
                 );
-            ctx.sink
-                .add_token_status_update_direct(token_address, "bought");
-            let fa_state = ctx.fa.get_state(token_address);
-            let buy_price_bnb = fa_state
-                .as_ref()
-                .map(|s| s.current_price_bnb)
-                .unwrap_or(0.0);
-            ctx.fa
-                .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
-            ctx.fa.mark_bought_by_point_type(token_address, None);
-            ctx.fa.mark_entry_activity(token_address, now_ts);
-            ctx.fa.mark_entry_weak_zhuang(token_address, false);
+            if !was_bought {
+                ctx.sink
+                    .add_token_status_update_direct(token_address, "bought");
+            }
+            if was_bought {
+                match avg_usd_opt {
+                    Some(avg_usd) => {
+                        let bnb_per_usd = if fire_price_bnb > 0.0 && latest_price > 0.0 {
+                            fire_price_bnb / latest_price
+                        } else {
+                            0.0
+                        };
+                        let avg_bnb = avg_usd * bnb_per_usd;
+                        if avg_bnb.is_finite() && avg_bnb > 0.0 {
+                            ctx.fa.reprice_buy_state_default(
+                                token_address,
+                                avg_bnb,
+                                avg_usd,
+                                now_ts,
+                            );
+                        } else {
+                            ctx.logger.log(
+                                LogLevel::Warn,
+                                Some(&self.init.experiment_id),
+                                "BuyEval",
+                                "分卡加仓均价换算失败（无有效 bnb/usd 比），保持原锚",
+                            );
+                        }
+                    }
+                    None => {
+                        ctx.logger.log(
+                            LogLevel::Warn,
+                            Some(&self.init.experiment_id),
+                            "BuyEval",
+                            "分卡加仓无持仓均价，保持原锚",
+                        );
+                    }
+                }
+            } else {
+                let fa_state = ctx.fa.get_state(token_address);
+                let buy_price_bnb = fa_state
+                    .as_ref()
+                    .map(|s| s.current_price_bnb)
+                    .unwrap_or(0.0);
+                ctx.fa
+                    .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
+                ctx.fa.mark_bought_by_point_type(token_address, None);
+                ctx.fa.mark_entry_activity(token_address, now_ts);
+                ctx.fa.mark_entry_weak_zhuang(token_address, false);
+            }
+            state.last_buy_fill_at.insert(token_address.to_string(), now_ts);
             if strategy.buy_phase.as_str() == Some("repeat") {
                 ctx.fa.mark_rebought(token_address);
             }
@@ -1536,6 +1655,13 @@ impl BacktestRuntime {
         if state.selling_tokens.contains(token_address) {
             return TradeOutcome::fail("卖出执行中");
         }
+        if self.init.card_staging.enabled && self.init.card_staging.sell_cooldown_ms > 0.0 {
+            if let Some(until) = state.staged_sell_cooldown_until.get(token_address).copied() {
+                if now_ts < until {
+                    return TradeOutcome::fail("分卡卖出冷却中");
+                }
+            }
+        }
         let rsi_snapshot = ctx.fa.rsi_factors(token_address);
         let out_of_tradable_sec = self
             .lifecycle_tracker
@@ -1701,6 +1827,13 @@ impl BacktestRuntime {
         }
         if state.selling_tokens.contains(token_address) {
             return TradeOutcome::fail("卖出执行中");
+        }
+        if self.init.card_staging.enabled && self.init.card_staging.sell_cooldown_ms > 0.0 {
+            if let Some(until) = state.staged_sell_cooldown_until.get(token_address).copied() {
+                if now_ts < until {
+                    return TradeOutcome::fail("分卡卖出冷却中");
+                }
+            }
         }
         let Some(factors) = ctx.fa.build_factor_map(token_address, now_ts) else {
             return TradeOutcome::fail("无有效因子");
@@ -2033,6 +2166,16 @@ impl BacktestRuntime {
             }
         }
         if result.success {
+            if self.init.card_staging.enabled && self.init.card_staging.sell_cooldown_ms > 0.0 {
+                if result.fully_closed {
+                    state.staged_sell_cooldown_until.remove(&addr);
+                } else {
+                    state.staged_sell_cooldown_until.insert(
+                        addr.clone(),
+                        now_ts + self.init.card_staging.sell_cooldown_ms,
+                    );
+                }
+            }
             // success side effects
             let clk = CtxClock { clock: &*ctx.clock, site: ClockSite::TokenPoolScanNow };
             state.token_pool.record_strategy_execution(
@@ -2338,6 +2481,22 @@ fn lifecycle_segment_row(run_id: i64, seg: &LifecycleSegment) -> Value {
 }
 
 impl LoopRuntime for BacktestRuntime {
+    fn staging_add_buy_allowed(
+        &self,
+        state: &ReplayState,
+        token_address: &str,
+        now_ms: f64,
+        sell_confirm_pending: bool,
+    ) -> bool {
+        self.init.card_staging.enabled
+            && !sell_confirm_pending
+            && staging_add_buy_capacity(
+                &self.init.card_staging,
+                state,
+                token_address,
+                now_ms,
+            )
+    }
     fn needs_buy_tick_json(&self) -> bool {
         // `run_buy_evaluation` passes the tick through to
         // `do_evaluate_buy_path`, which ignores it (`let _ = tick;`); the
@@ -2431,11 +2590,16 @@ impl LoopRuntime for BacktestRuntime {
         // fires used to clone the entire token every time).
         let use_trigger_map: bool;
         let is_bought: bool;
+        let staging_add: bool;
         {
             let Some(token) = state.get_pool_token(token_address, Some("bsc")) else {
                 return;
             };
             is_bought = token.status == "bought";
+            staging_add = is_bought
+                && self.init.card_staging.enabled
+                && staging_add_buy_capacity(&self.init.card_staging, state, token_address, fire_ts)
+                && ctx.sell_confirm_debouncer.pending_strategy_id(token_address).is_none();
             if state.buying_tokens.contains(token_address)
                 || state.token_blacklist.contains(token_address)
                 || state.token_locks.contains(token_address)
@@ -2622,7 +2786,7 @@ impl LoopRuntime for BacktestRuntime {
                 }
             }
         }
-        if is_bought {
+        if is_bought && !staging_add {
             // Historical order: bought tokens skipped cheap screen and still
             // performed the full factor build before returning.
             if !use_trigger_map {
@@ -2643,7 +2807,7 @@ impl LoopRuntime for BacktestRuntime {
         let Some(token) = state.get_pool_token(token_address, Some("bsc")).cloned() else {
             return;
         };
-        if token.status == "bought" {
+        if token.status == "bought" && !staging_add {
             return;
         }
         self.evaluate_buy_path(

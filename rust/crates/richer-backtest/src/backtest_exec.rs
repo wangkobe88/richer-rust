@@ -197,6 +197,14 @@ impl BacktestExecution {
             .unwrap_or_else(|| Decimal::zero(DECIMAL20))
     }
 
+    pub fn holding_average_price(&self, token_address: &str) -> Option<f64> {
+        let normalized = token_address.to_lowercase();
+        self.pm
+            .get_portfolio(&self.portfolio_id)
+            .and_then(|p| p.positions.get(&normalized))
+            .map(|pos| pos.average_price.to_number())
+    }
+
     pub fn total_value(&self) -> Decimal {
         self.pm
             .get_portfolio(&self.portfolio_id)
@@ -442,6 +450,7 @@ impl BacktestExecution {
         result.amount_in_bnb = Some(amount_in_bnb);
         result.card_trade = card_trade;
         if result.success {
+            let is_add = card_trade.as_ref().map(|c| c.before > 0.0).unwrap_or(false);
             if let Some(ct) = card_trade {
                 self.cards.set(token_address, ct.after);
             }
@@ -453,8 +462,13 @@ impl BacktestExecution {
                     .map(|v| v as f64)
                     .unwrap_or(0.0),
             };
-            self.round_ledger
-                .set_buy(token_address, amount_in_bnb, buy_time);
+            if is_add {
+                self.round_ledger
+                    .add_buy(token_address, amount_in_bnb, buy_time);
+            } else {
+                self.round_ledger
+                    .set_buy(token_address, amount_in_bnb, buy_time);
+            }
         }
         result
     }

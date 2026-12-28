@@ -172,6 +172,14 @@ pub trait LoopFa {
         _now_ms: f64,
     ) {
     }
+    fn reprice_buy_state_default(
+        &mut self,
+        _token: &str,
+        _avg_buy_price_bnb: f64,
+        _avg_buy_price_usd: f64,
+        _now_ms: f64,
+    ) {
+    }
     fn clear_buy_state(&mut self, _token: &str, _position_key: &str) {}
     fn mark_bought_by_point_type(&mut self, _token: &str, _point_type: Option<&str>) {}
     fn mark_entry_activity(&mut self, _token: &str, _as_of_ms: f64) {}
@@ -469,6 +477,20 @@ impl LoopFa for RichFa {
         };
         self.inner.set_buy_state(token, &bs, "default", now_ms);
     }
+    fn reprice_buy_state_default(
+        &mut self,
+        token: &str,
+        avg_buy_price_bnb: f64,
+        avg_buy_price_usd: f64,
+        now_ms: f64,
+    ) {
+        self.inner.reprice_buy_state(
+            token,
+            avg_buy_price_bnb,
+            avg_buy_price_usd,
+            now_ms,
+        );
+    }
     fn clear_buy_state(&mut self, token: &str, position_key: &str) {
         self.inner.clear_buy_state(token, position_key);
     }
@@ -685,6 +707,10 @@ pub struct ReplayState {
     pub graduated_tokens: IndexSet<String>,
     pub grad_evt_idx: usize,
     pub round_ledger_legs: HashMap<String, usize>,
+    /// 分卡联动：token → 最近一次买入成交时刻（ms；加仓冷却用）
+    pub last_buy_fill_at: HashMap<String, f64>,
+    /// 分卡联动：token → 卖出冷却截止时刻（ms；部分卖出成交后写）
+    pub staged_sell_cooldown_until: HashMap<String, f64>,
     pub token_pool: TokenPool,
     clock: Arc<dyn Clock>,
 }
@@ -711,6 +737,8 @@ impl ReplayState {
             graduated_tokens: IndexSet::new(),
             grad_evt_idx: 0,
             round_ledger_legs: HashMap::new(),
+            last_buy_fill_at: HashMap::new(),
+            staged_sell_cooldown_until: HashMap::new(),
             token_pool: TokenPool::new(TokenPoolConfig::default()),
             clock,
         }
@@ -742,6 +770,16 @@ impl ReplayState {
             },
             &clk,
         );
+    }
+
+    pub fn mark_token_added(
+        &mut self,
+        token_address: &str,
+        chain: Option<&str>,
+        avg_price_usd: f64,
+    ) {
+        self.token_pool
+            .mark_as_added(token_address, chain, avg_price_usd);
     }
 
     pub fn mark_token_sold(&mut self, token_address: &str, chain: Option<&str>) {
@@ -995,6 +1033,16 @@ pub trait LoopRuntime {
     }
     /// 回放收尾：把未闭合分类段落库（默认 no-op）。
     fn finalize_lifecycle(&mut self, _ctx: &mut ReplayCtx, _state: &mut ReplayState) {}
+    /// 分卡联动：持仓期是否允许再触发买腿加仓（默认 false = 旧单仓语义）。
+    fn staging_add_buy_allowed(
+        &self,
+        _state: &ReplayState,
+        _token_address: &str,
+        _now_ms: f64,
+        _sell_confirm_pending: bool,
+    ) -> bool {
+        false
+    }
     fn run_buy_evaluation(
         &mut self,
         token_address: &str,
@@ -2602,6 +2650,7 @@ impl ReplayEngine {
                 }
 
                 // ⑩ branch routing
+                let mut add_buy_now = false;
                 if held_tick && !self.state.buying_tokens.contains(&tick.token_address) {
                     let Some(token) = self
                         .state
@@ -2613,6 +2662,7 @@ impl ReplayEngine {
                     let factors = factors_opt.take();
                     if let Some(factors) = factors.as_ref() {
                         let mut handled = false;
+                        let mut sell_succeeded = false;
                         if let Some(kind) = self.hard_exit_hit_chain_call(
                             &tick.token_address,
                             factors,
@@ -2635,15 +2685,38 @@ impl ReplayEngine {
                             handled = true;
                         }
                         if !handled {
-                            let _ = self.evaluate_sell_path_call(
+                            let sell_out = self.evaluate_sell_path_call(
                                 &token,
                                 factors,
                                 &tick,
                                 &ticks_snapshot,
                             );
+                            sell_succeeded = sell_out.success;
+                        }
+                        if !handled && !sell_succeeded {
+                            let sell_pending = self
+                                .sell_confirm_debouncer
+                                .pending_strategy_id(&tick.token_address)
+                                .is_some();
+                            add_buy_now = self
+                                .runtime
+                                .as_ref()
+                                .map(|rt| {
+                                    rt.staging_add_buy_allowed(
+                                        &self.state,
+                                        &tick.token_address,
+                                        tick_now,
+                                        sell_pending,
+                                    )
+                                })
+                                .unwrap_or(false);
                         }
                     }
-                } else if !self.state.buying_tokens.contains(&tick.token_address) {
+                }
+                if add_buy_now
+                    || (!held_tick
+                        && !self.state.buying_tokens.contains(&tick.token_address))
+                {
                     // pending check for debounceSuppressed metric
                     if self.buy_debouncer.is_pending(&tick.token_address) {
                         self.state.metrics.debounce_suppressed += 1;

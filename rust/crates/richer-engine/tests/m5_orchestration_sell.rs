@@ -983,3 +983,56 @@ fn graduation_sell_failure_does_not_mark_idempotent_set() {
     assert_eq!(out2.reason.as_deref(), Some("无持仓"));
     assert!(!w.engine.graduation_sold_tokens.contains("0xaaa"));
 }
+
+
+#[test]
+fn card_staging_sell_one_card_then_cooldown_blocks_second() {
+    let mut w = start_world(
+        pure_pack(
+            json!([{"condition": "tokenAgeSec >= 3"}]),
+            json!([default_sell_leg()]),
+        ),
+        json!({
+            "tradeAmount": 0.1,
+            "positionManagement": {
+                "perCardBNB": 0.025,
+                "cardStaging": {
+                    "enabled": true,
+                    "maxCards": 2,
+                    "buyCooldownSec": 15,
+                    "sellCooldownSec": 10
+                }
+            }
+        }),
+    );
+    w.clock.set(1_700_000_000_000.0);
+    w.seed_holding("0xaaa", "AAA", 0.05, 2.0);
+    w.engine.token_cards.insert("0xaaa".into(), 2);
+    if let Some(t) = w.engine.token_pool.get_token_mut("0xaaa", Some("bsc")) {
+        t.buy_time = Some(w.clock.now() - 1000.0);
+    }
+    let f = jf(base_factors(30.0, 2.6));
+    let o1 = w.engine.evaluate_sell_path("0xaaa", &f, None);
+    assert!(o1.success, "{o1:?}");
+    // 卖 1 卡：留 1 卡、仍持仓
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&1));
+    assert!(w.engine.get_holding("0xaaa").is_some());
+    assert_eq!(
+        w.engine.get_token("0xaaa").unwrap().status,
+        "bought"
+    );
+
+    // 冷却中：再次评估卖腿被挡
+    w.clock.advance(5_000.0);
+    let o2 = w.engine.evaluate_sell_path("0xaaa", &f, None);
+    assert!(!o2.success);
+    assert_eq!(o2.reason.as_deref(), Some("分卡卖出冷却中"));
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&1));
+
+    // 冷却后：余下 1 卡卖出并全清
+    w.clock.advance(5_001.0);
+    let o3 = w.engine.evaluate_sell_path("0xaaa", &f, None);
+    assert!(o3.success, "{o3:?}");
+    assert!(w.engine.get_holding("0xaaa").is_none());
+    assert_eq!(w.engine.token_cards.get("0xaaa"), None);
+}

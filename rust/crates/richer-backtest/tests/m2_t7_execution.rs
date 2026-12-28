@@ -385,3 +385,44 @@ fn write_buffer_flush_order_and_stats_write() {
     assert_eq!(mem.store().lock().unwrap().inserts.len(), 1);
     let _ = (JsValue::Null, DECIMAL20);
 }
+
+#[test]
+fn staged_add_buy_accumulates_round_cost_and_average_price() {
+    let clock = Arc::new(SiteClock::new().with(
+        ClockSite::TradeExecutedAt,
+        &[10_000, 11_000],
+    ));
+    let mut ex = exec(clock, true);
+    let mut sk = sink();
+    let r1 = ex.execute_buy(
+        "0xadd",
+        "ADD",
+        2.0,
+        Some("s1"),
+        Some(&json!(1)),
+        json!({"timestamp": "1970-01-01T00:00:02.000Z"}),
+        Some(2000.0),
+        &mut sk,
+    );
+    assert!(r1.success, "{:?}", r1);
+    assert_eq!(ex.cards.get("0xadd"), 1.0);
+    assert!((ex.round_ledger.get("0xadd").unwrap().buy_usd - 0.05).abs() < 1e-12);
+
+    let r2 = ex.execute_buy(
+        "0xadd",
+        "ADD",
+        1.0,
+        Some("s2"),
+        Some(&json!(1)),
+        json!({"timestamp": "1970-01-01T00:00:03.000Z"}),
+        Some(3000.0),
+        &mut sk,
+    );
+    assert!(r2.success, "{:?}", r2);
+    assert_eq!(ex.cards.get("0xadd"), 2.0);
+    let rl = ex.round_ledger.get("0xadd").unwrap();
+    assert!((rl.buy_usd - 0.10).abs() < 1e-12);
+    // 第一张 0.025 枚 + 第二张 0.05 枚 → 加权均价 0.10 / 0.075
+    let avg = ex.holding_average_price("0xadd").unwrap();
+    assert!((avg - 0.10 / 0.075).abs() < 1e-12, "avg={avg}");
+}

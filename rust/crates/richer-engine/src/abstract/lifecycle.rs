@@ -44,9 +44,9 @@ use serde_json::{Map, Value};
 
 use crate::config::{
     apply_ws_config, experiment_platforms, merged_ws_config, parse_card_config,
-    parse_external_market_config, parse_initial_balance, parse_stop_loss_config,
-    parse_trade_amount, retired_sell_debounce_keys, BuyAmountConfig, ExternalMarketConfig,
-    StopLossConfig, WsEngineConfig,
+    parse_card_staging_config, parse_external_market_config, parse_initial_balance,
+    parse_stop_loss_config, parse_trade_amount, retired_sell_debounce_keys, BuyAmountConfig,
+    CardStagingConfig, ExternalMarketConfig, StopLossConfig, WsEngineConfig,
 };
 use crate::entities::{Experiment, RoundSummary};
 use crate::ledger::PortfolioManager;
@@ -185,6 +185,15 @@ pub trait EngineFa: PremiseState + HardExitView {
     fn mark_buy_fire(&mut self, token: &str, fire_price_bnb: f64);
     fn clear_buy_fire(&mut self, token: &str);
     fn set_buy_state(&mut self, token: &str, buy_state: &BuyState, now_ms: f64);
+    /// 分卡加仓：按加权平均成本改写现有持仓锚（默认 no-op，脚本桩用）。
+    fn reprice_buy_state(
+        &mut self,
+        _token: &str,
+        _avg_buy_price_bnb: f64,
+        _avg_buy_price_usd: f64,
+        _now_ms: f64,
+    ) {
+    }
     fn clear_buy_state(&mut self, token: &str, position_key: &str);
     fn mark_bought_by_point_type(&mut self, token: &str, point_type: Option<&str>);
     fn mark_entry_activity(&mut self, token: &str, as_of_ms: f64);
@@ -302,6 +311,21 @@ impl EngineFa for FactorAggregator {
     }
     fn set_buy_state(&mut self, token: &str, buy_state: &BuyState, now_ms: f64) {
         FactorAggregator::set_buy_state(self, token, buy_state, "default", now_ms)
+    }
+    fn reprice_buy_state(
+        &mut self,
+        token: &str,
+        avg_buy_price_bnb: f64,
+        avg_buy_price_usd: f64,
+        now_ms: f64,
+    ) {
+        FactorAggregator::reprice_buy_state(
+            self,
+            token,
+            avg_buy_price_bnb,
+            avg_buy_price_usd,
+            now_ms,
+        );
     }
     fn clear_buy_state(&mut self, token: &str, position_key: &str) {
         FactorAggregator::clear_buy_state(self, token, position_key)
@@ -571,6 +595,12 @@ pub struct AbstractEngine {
     pub buy_amount_cfg: BuyAmountConfig,
     pub cards_enabled: bool,
     pub per_card_bnb: Option<f64>,
+    /// 分卡联动（`positionManagement.cardStaging`；缺省关闭=存量零变化）。
+    pub card_staging: CardStagingConfig,
+    /// token → 最近一次买入成交时刻（ms；分卡加仓冷却用）。
+    pub last_buy_fill_at: IndexMap<String, f64>,
+    /// token → 分卡卖出冷却截止时刻（ms；持仓部分卖出成交后写）。
+    pub staged_sell_cooldown_until: IndexMap<String, f64>,
     pub stop_loss: StopLossConfig,
     pub sell_legs: Vec<JsVal>,
     pub sell_leg_scan_enabled: bool,
@@ -710,6 +740,9 @@ impl AbstractEngine {
             },
             cards_enabled: false,
             per_card_bnb: None,
+            card_staging: CardStagingConfig::default(),
+            last_buy_fill_at: IndexMap::new(),
+            staged_sell_cooldown_until: IndexMap::new(),
             stop_loss: parse_stop_loss_config(&Value::Object(Map::new())),
             sell_legs: Vec::new(),
             sell_leg_scan_enabled: false,
@@ -1003,6 +1036,26 @@ impl AbstractEngine {
             }
         }
         self.initial_balance.unwrap_or(0.0)
+    }
+
+    /// 分卡加仓：同回合追加买入成本（已有回合保留首买时间与卖出腿累加）。
+    pub fn round_ledger_add_buy(&mut self, addr: &str, buy_usd: f64, buy_time: f64) {
+        if let Some(entry) = self.round_ledger.get_mut(addr) {
+            let d20 = richer_core::decimal::DECIMAL20;
+            let cur = Decimal::from_f64_with(d20, entry.buy_usd);
+            let add = Decimal::from_f64_with(d20, buy_usd);
+            entry.buy_usd = cur.plus(&add).to_number();
+        } else {
+            self.round_ledger.insert(
+                addr.to_string(),
+                RoundLedgerEntry {
+                    buy_usd,
+                    sell_usd_gross: 0.0,
+                    buy_time,
+                    leg_count: 0,
+                },
+            );
+        }
     }
 
     pub fn get_holding(&self, addr: &str) -> Option<crate::ledger::Position> {
@@ -1508,6 +1561,23 @@ impl AbstractEngine {
         let card = parse_card_config(&self.experiment_config);
         self.per_card_bnb = card.per_card_bnb;
         self.cards_enabled = card.cards_enabled;
+        let card_staging = parse_card_staging_config(&self.experiment_config)
+            .map_err(EngineError::new)?;
+        if card_staging.enabled && !self.cards_enabled {
+            return Err(EngineError::new(
+                "positionManagement.cardStaging 启用需要 perCardBNB > 0",
+            ));
+        }
+        self.card_staging = card_staging;
+        if self.card_staging.enabled {
+            let msg = format!(
+                "🃏 分卡联动已启用 | maxCards={} buyCooldownSec={} sellCooldownSec={}",
+                crate::config::js_display_string(&Value::from(self.card_staging.max_cards)),
+                crate::config::js_display_string(&Value::from(self.card_staging.buy_cooldown_ms / 1000.0)),
+                crate::config::js_display_string(&Value::from(self.card_staging.sell_cooldown_ms / 1000.0)),
+            );
+            self.log_info(&tag, &msg);
+        }
         self.stop_loss = parse_stop_loss_config(&self.experiment_config);
 
         let sell_jsv: Vec<JsVal> = self

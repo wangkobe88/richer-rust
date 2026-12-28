@@ -176,15 +176,20 @@ impl AbstractEngine {
                 self.token_cards.insert(signal.token_address.clone(), ct.after);
             }
             let now = self.now_ms();
-            self.round_ledger.insert(
-                signal.token_address.clone(),
-                RoundLedgerEntry {
-                    buy_usd: amount_in_bnb,
-                    sell_usd_gross: 0.0,
-                    buy_time: now,
-                    leg_count: 0,
-                },
-            );
+            let is_add = card_trade.as_ref().map(|c| c.before > 0).unwrap_or(false);
+            if is_add {
+                self.round_ledger_add_buy(&signal.token_address, amount_in_bnb, now);
+            } else {
+                self.round_ledger.insert(
+                    signal.token_address.clone(),
+                    RoundLedgerEntry {
+                        buy_usd: amount_in_bnb,
+                        sell_usd_gross: 0.0,
+                        buy_time: now,
+                        leg_count: 0,
+                    },
+                );
+            }
         }
         Ok(result)
     }

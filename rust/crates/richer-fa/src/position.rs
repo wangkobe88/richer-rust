@@ -1049,6 +1049,44 @@ impl FactorAggregator {
         state._pending_buy_fire = None;
     }
 
+    /// 分卡加仓成交后更新持仓成本锚（加权平均成本，不重置入场时间/峰值/首买锚）。
+    /// 保留 `buy_time` / `highest_price_since_buy_bnb` / `entry_market_cap_bnb` 等
+    /// 首买锚字段；只把 `buy_price_bnb` / `buy_price_usd` 改为新均价，并按新均价
+    /// 重算（只升不降）`peak_profit_pct`。返回是否命中现有持仓状态。
+    pub fn reprice_buy_state(
+        &mut self,
+        token: &str,
+        avg_buy_price_bnb: f64,
+        avg_buy_price_usd: f64,
+        _now_ms: TimeMs,
+    ) -> bool {
+        let state = match self.states.get_mut(token) {
+            Some(s) => s,
+            None => return false,
+        };
+        let pos = match fallback_pos_mut(state, Some("default")) {
+            Some(p) => p,
+            None => return false,
+        };
+        if !(avg_buy_price_bnb.is_finite() && avg_buy_price_bnb > 0.0) {
+            return false;
+        }
+        pos.buy_price_bnb = JsField::Value(avg_buy_price_bnb);
+        if avg_buy_price_usd.is_finite() && avg_buy_price_usd > 0.0 {
+            pos.buy_price_usd = JsField::Value(avg_buy_price_usd);
+        }
+        let highest = pos.highest_price_since_buy_bnb.cmp_num();
+        if highest > 0.0 {
+            let p = ((highest - avg_buy_price_bnb) / avg_buy_price_bnb) * 100.0;
+            let existing = pos.peak_profit_pct.cmp_num();
+            if p > existing {
+                pos.peak_profit_pct = JsField::Value(p);
+            }
+        }
+        state._pending_buy_fire = None;
+        true
+    }
+
     pub fn clear_buy_state(&mut self, token: &str, position_key: &str) {
         let state = match self.states.get_mut(token) {
             Some(s) => s,

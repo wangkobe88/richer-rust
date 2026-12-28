@@ -44,6 +44,39 @@ impl ResumeOpts {
 impl AbstractEngine {
     // ── helpers ──
 
+    /// 分卡联动：当前持仓是否允许再买 1 卡（已持仓、卡数未满、买入冷却已过、
+    /// 不在卖出执行/卖确认确认窗中）。`cardStaging.enabled=false` 恒 false。
+    pub fn staging_add_buy_allowed(&self, token_address: &str, now_ms: f64) -> bool {
+        if !self.card_staging.enabled {
+            return false;
+        }
+        let cards = *self.token_cards.get(token_address).unwrap_or(&0);
+        if cards <= 0 || (cards as f64) >= self.card_staging.max_cards {
+            return false;
+        }
+        if self.selling_tokens.contains(token_address) || self.buying_tokens.contains(token_address)
+        {
+            return false;
+        }
+        if self
+            .sell_confirm_debouncer
+            .pending_strategy_id(token_address)
+            .is_some()
+        {
+            return false;
+        }
+        let last = match self
+            .last_buy_fill_at
+            .get(token_address)
+            .copied()
+            .or_else(|| self.get_token(token_address).and_then(|t| t.buy_time))
+        {
+            Some(v) if v.is_finite() => v,
+            _ => return false,
+        };
+        now_ms - last >= self.card_staging.buy_cooldown_ms
+    }
+
     pub fn all_strategies_jsval(&self) -> Vec<JsVal> {
         self.strategy_engine
             .strategies()
@@ -340,7 +373,13 @@ impl AbstractEngine {
                 );
                 return;
             }
-            let _ = self.evaluate_sell_path(token_address, &effective_factors, tick);
+            let sell_outcome = self.evaluate_sell_path(token_address, &effective_factors, tick);
+            if !sell_outcome.success
+                && self.card_staging.enabled
+                && self.staging_add_buy_allowed(token_address, now)
+            {
+                self.schedule_debounced_buy(token_address, tick);
+            }
             return;
         }
 
@@ -527,7 +566,9 @@ impl AbstractEngine {
             return TradeOutcome::fail("买入评估中");
         }
         if token.status == "bought" {
-            return TradeOutcome::fail("已持仓");
+            if !(self.card_staging.enabled && self.staging_add_buy_allowed(token_address, now)) {
+                return TradeOutcome::fail("已持仓");
+            }
         }
         if self.token_buy_blocked_by_graduation(token_address, &token.status) {
             return TradeOutcome::fail("已毕业代币不再买入");
@@ -569,6 +610,15 @@ impl AbstractEngine {
                 return TradeOutcome::fail("卖出后冷却期内禁止买入");
             }
         }
+        if self.card_staging.enabled {
+            if let Some(tok) = self.get_token(token_address) {
+                if tok.status == "bought"
+                    && !self.staging_add_buy_allowed(token_address, self.now_ms())
+                {
+                    return TradeOutcome::fail("分卡加仓条件未满足（卡数上限/买入冷却/卖出中）");
+                }
+            }
+        }
         self.buying_tokens.insert(token_address.to_string());
         let outcome = self.evaluate_buy_path_inner(token_address, factors, tick, &opts);
         self.buying_tokens.shift_remove(token_address);
@@ -595,6 +645,7 @@ impl AbstractEngine {
             Some(t) => t,
             None => return TradeOutcome::fail("token 不在池中"),
         };
+        let was_bought = token.status == "bought";
         if self.token_buy_blocked_by_graduation(token_address, &token.status) {
             return TradeOutcome::fail("已毕业代币不再买入");
         }
@@ -670,6 +721,17 @@ impl AbstractEngine {
             JsVal::String(s) => s,
             _ => String::new(),
         };
+        if self.card_staging.enabled {
+            let cur_cards = self.token_cards.get(&token.token).copied().unwrap_or(0) as f64;
+            let leg_cards = match strategy_js.prop("cards") {
+                JsVal::Number(n) if n.is_finite() && n > 0.0 => n,
+                JsVal::Null | JsVal::Undefined => 1.0,
+                _ => 1.0,
+            };
+            if cur_cards + leg_cards > self.card_staging.max_cards + 1e-9 {
+                return TradeOutcome::fail("分卡仓位上限：本次买入将超过 maxCards");
+            }
+        }
         // 5. log
         {
             let price = match factors.prop("currentPrice") {
@@ -961,16 +1023,92 @@ impl AbstractEngine {
                 Some(p) if p != 0.0 && !p.is_nan() => p,
                 _ => latest_price,
             };
-            let buy_decision = BuyDecision {
-                buy_price: Some(exec_price_usd),
-                buy_time: Some(self.now_ms()),
-            };
-            self.token_pool.mark_as_bought(
-                &token.token,
-                Some(&chain),
-                &buy_decision,
-                &*self.ports.clock,
-            );
+            let now_fill = self.now_ms();
+            let fa_state2 = self.ports.fa.token_snapshot(&token.token);
+            if was_bought {
+                // 分卡加仓：加权平均成本更新锚（不重置首买时间/峰值/首买锚）
+                let avg_usd = self
+                    .get_holding(&token.token)
+                    .map(|h| h.average_price.to_number())
+                    .filter(|v| v.is_finite() && *v > 0.0);
+                let bnb_per_usd = match (result.price_bnb, result.price_usd) {
+                    (Some(pb), Some(pu)) if pb > 0.0 && pu > 0.0 => pb / pu,
+                    _ => {
+                        let pb = fire_price_bnb.unwrap_or_else(|| {
+                            fa_state2
+                                .as_ref()
+                                .map(|s| s.current_price_bnb)
+                                .filter(|v| *v != 0.0 && !v.is_nan())
+                                .unwrap_or(0.0)
+                        });
+                        if pb > 0.0 && exec_price_usd > 0.0 {
+                            pb / exec_price_usd
+                        } else {
+                            0.0
+                        }
+                    }
+                };
+                match avg_usd {
+                    Some(avg_usd) => {
+                        self.token_pool
+                            .mark_as_added(&token.token, Some(&chain), avg_usd);
+                        let avg_bnb = avg_usd * bnb_per_usd;
+                        if avg_bnb.is_finite() && avg_bnb > 0.0 {
+                            self.ports
+                                .fa
+                                .reprice_buy_state(&token.token, avg_bnb, avg_usd, now_fill);
+                        } else {
+                            self.log_warn(
+                                "BuyEval",
+                                "分卡加仓均价换算失败（无有效 bnb/usd 比），保持原锚",
+                            );
+                        }
+                    }
+                    None => {
+                        self.log_warn("BuyEval", "分卡加仓无持仓均价，保持原锚");
+                    }
+                }
+            } else {
+                let buy_decision = BuyDecision {
+                    buy_price: Some(exec_price_usd),
+                    buy_time: Some(now_fill),
+                };
+                self.token_pool.mark_as_bought(
+                    &token.token,
+                    Some(&chain),
+                    &buy_decision,
+                    &*self.ports.clock,
+                );
+                let buy_price_bnb = fire_price_bnb.unwrap_or_else(|| {
+                    fa_state2
+                        .as_ref()
+                        .map(|s| s.current_price_bnb)
+                        .filter(|v| *v != 0.0 && !v.is_nan())
+                        .unwrap_or(0.0)
+                });
+                let buy_state = crate::r#abstract::lifecycle::make_buy_state(
+                    Some(buy_price_bnb),
+                    Some(exec_price_usd),
+                    Some(now_fill),
+                    Some(signal.timestamp_ms),
+                    result.price_bnb,
+                );
+                self.ports
+                    .fa
+                    .set_buy_state(&token.token, &buy_state, now_fill);
+                self.ports
+                    .fa
+                    .mark_bought_by_point_type(&token.token, None);
+                let activity_as_of = signal.timestamp_ms;
+                self.ports
+                    .fa
+                    .mark_entry_activity(&token.token, activity_as_of);
+                self.ports.fa.mark_entry_weak_zhuang(&token.token, false);
+                if matches!(strategy_js.prop("buyPhase"), JsVal::String(ref s) if s == "repeat") {
+                    self.ports.fa.mark_rebought(&token.token);
+                }
+            }
+            // record execution count + lastExecuted (cooldown basis) for both first buy & add
             self.token_pool.record_strategy_execution(
                 &token.token,
                 Some(&chain),
@@ -978,36 +1116,7 @@ impl AbstractEngine {
                 None,
                 &*self.ports.clock,
             );
-            let fa_state2 = self.ports.fa.token_snapshot(&token.token);
-            let buy_price_bnb = fire_price_bnb.unwrap_or_else(|| {
-                fa_state2
-                    .as_ref()
-                    .map(|s| s.current_price_bnb)
-                    .filter(|v| *v != 0.0 && !v.is_nan())
-                    .unwrap_or(0.0)
-            });
-            let now_fill = self.now_ms();
-            let buy_state = crate::r#abstract::lifecycle::make_buy_state(
-                Some(buy_price_bnb),
-                Some(exec_price_usd),
-                Some(now_fill),
-                Some(signal.timestamp_ms),
-                result.price_bnb,
-            );
-            self.ports
-                .fa
-                .set_buy_state(&token.token, &buy_state, now_fill);
-            self.ports
-                .fa
-                .mark_bought_by_point_type(&token.token, None);
-            let activity_as_of = signal.timestamp_ms;
-            self.ports
-                .fa
-                .mark_entry_activity(&token.token, activity_as_of);
-            self.ports.fa.mark_entry_weak_zhuang(&token.token, false);
-            if matches!(strategy_js.prop("buyPhase"), JsVal::String(ref s) if s == "repeat") {
-                self.ports.fa.mark_rebought(&token.token);
-            }
+            self.last_buy_fill_at.insert(token.token.clone(), now_fill);
             if !self.is_live() {
                 let graduated = fa_state2.as_ref().map(|s| s.graduated).unwrap_or(false);
                 if graduated && !self.graduation_sold_tokens.contains(&token.token) {
@@ -1034,7 +1143,9 @@ impl AbstractEngine {
                     self.update_signal_metadata(sid, &patch, None);
                 }
             }
-            let _ = self.write_token_status(&token.token, "bought");
+            if !was_bought {
+                let _ = self.write_token_status(&token.token, "bought");
+            }
             let amount = self.buy_amount_for_signal(&signal);
             let balance = self.current_balance();
             let price_str = jsnum::to_exponential(exec_price_usd, Some(&JsValue::Number(4.0)))

@@ -501,6 +501,7 @@ fn run_fixture(fx: &Value) -> Value {
         initial_balance,
         trade_amount,
         per_card_bnb,
+        card_staging: richer_engine::config::CardStagingConfig::default(),
         write_normal_signals: false,
         signal_gate_real: false,
         ws_cfg_raw: ws_cfg.clone(),

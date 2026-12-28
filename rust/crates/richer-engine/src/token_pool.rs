@@ -746,6 +746,24 @@ impl TokenPool {
         }
     }
 
+    /// 分卡加仓成交：只把 `buy_price` 改为加权平均成本（USD），保留首买
+    /// `buy_time` / 状态 / 持仓期峰值字段；不覆盖 `highest_price_since_last_buy`。
+    pub fn mark_as_added(
+        &mut self,
+        token_address: &str,
+        chain: Option<&str>,
+        avg_price_usd: f64,
+    ) {
+        if let Some(token) = self.get_token_mut(token_address, chain) {
+            if avg_price_usd.is_finite() && avg_price_usd > 0.0 {
+                token.buy_price = Some(avg_price_usd);
+                if let Some(bd) = token.buy_decision.as_mut() {
+                    bd.buy_price = Some(avg_price_usd);
+                }
+            }
+        }
+    }
+
     pub fn update_current_price(&mut self, token_address: &str, chain: Option<&str>, price: f64) {
         if let Some(token) = self.get_token_mut(token_address, chain) {
             token.current_price = Some(price);

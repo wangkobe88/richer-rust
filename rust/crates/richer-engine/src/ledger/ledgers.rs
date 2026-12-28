@@ -220,6 +220,16 @@ impl RoundLedger {
         );
     }
 
+    /// 分卡加仓：同回合追加买入成本（保留首买时间与既有卖出腿累加）。
+    pub fn add_buy(&mut self, addr: &str, buy_usd: f64, buy_time: f64) {
+        match self.entries.get_mut(addr) {
+            Some(entry) => {
+                entry.buy_usd = dec(entry.buy_usd).plus(&dec(buy_usd)).to_number();
+            }
+            None => self.set_buy(addr, buy_usd, buy_time),
+        }
+    }
+
     pub fn get(&self, addr: &str) -> Option<&RoundLedgerEntry> {
         self.entries.get(addr)
     }

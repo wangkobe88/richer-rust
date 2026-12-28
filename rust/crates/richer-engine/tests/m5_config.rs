@@ -234,3 +234,52 @@ fn nonblocking_strict_number_config_edges() {
     let ext = parse_external_market_config(&json!({"externalMarket": {"drawdownSellPct": [25]}})).unwrap();
     assert_eq!(ext.drawdown_sell_pct, 25.0);
 }
+
+#[test]
+fn card_staging_config_defaults_and_validation() {
+    let off = parse_card_staging_config(&json!({"positionManagement": {"perCardBNB": 0.001}})).unwrap();
+    assert!(!off.enabled);
+    let disabled = parse_card_staging_config(&json!({
+        "positionManagement": {"perCardBNB": 0.001, "cardStaging": {"enabled": false}}
+    })).unwrap();
+    assert!(!disabled.enabled);
+
+    let ok = parse_card_staging_config(&json!({
+        "positionManagement": {
+            "perCardBNB": 0.001,
+            "cardStaging": {
+                "enabled": true,
+                "maxCards": 2,
+                "buyCooldownSec": 15,
+                "sellCooldownSec": 10
+            }
+        }
+    })).unwrap();
+    assert!(ok.enabled);
+    assert_eq!(ok.max_cards, 2.0);
+    assert_eq!(ok.buy_cooldown_ms, 15000.0);
+    assert_eq!(ok.sell_cooldown_ms, 10000.0);
+
+    // requires perCardBNB
+    assert!(parse_card_staging_config(&json!({
+        "positionManagement": {
+            "cardStaging": {"enabled": true, "maxCards": 2, "buyCooldownSec": 15, "sellCooldownSec": 10}
+        }
+    })).unwrap_err().contains("perCardBNB"));
+
+    // dirty values fail fast
+    for bad in [
+        json!({"enabled": true, "maxCards": 0, "buyCooldownSec": 15, "sellCooldownSec": 10}),
+        json!({"enabled": true, "maxCards": 1.5, "buyCooldownSec": 15, "sellCooldownSec": 10}),
+        json!({"enabled": true, "maxCards": 2, "buyCooldownSec": -1, "sellCooldownSec": 10}),
+        json!({"enabled": true, "maxCards": 2, "buyCooldownSec": 15}),
+        json!({"enabled": true, "maxCards": 2, "buyCooldownSec": 15, "sellCooldownSec": 10, "foo": 1}),
+        json!({"enabled": "yes", "maxCards": 2, "buyCooldownSec": 15, "sellCooldownSec": 10}),
+    ] {
+        let err = parse_card_staging_config(&json!({
+            "positionManagement": {"perCardBNB": 0.001, "cardStaging": bad}
+        }))
+        .unwrap_err();
+        assert!(!err.is_empty());
+    }
+}

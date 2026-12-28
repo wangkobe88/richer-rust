@@ -1309,6 +1309,7 @@ impl AbstractEngine {
                 to_exp4(actual_price_usd)
             ),
         );
+        let is_add = card_trade.as_ref().map(|c| c.before > 0).unwrap_or(false);
         if let Some(ct) = &card_trade {
             self.token_cards.insert(addr.clone(), ct.after);
         }
@@ -1320,15 +1321,19 @@ impl AbstractEngine {
         } else {
             amount_in_bnb
         };
-        self.round_ledger.insert(
-            addr.clone(),
-            RoundLedgerEntry {
-                buy_usd,
-                sell_usd_gross: 0.0,
-                buy_time: now,
-                leg_count: 0,
-            },
-        );
+        if is_add {
+            self.round_ledger_add_buy(&addr, buy_usd, now);
+        } else {
+            self.round_ledger.insert(
+                addr.clone(),
+                RoundLedgerEntry {
+                    buy_usd,
+                    sell_usd_gross: 0.0,
+                    buy_time: now,
+                    leg_count: 0,
+                },
+            );
+        }
         self.buy_fail_streak.shift_remove(&addr);
         Ok(TradeOutcome {
             success: true,

@@ -234,6 +234,21 @@ impl EngineFa for SharedEngineFa {
             now_ms,
         )
     }
+    fn reprice_buy_state(
+        &mut self,
+        token: &str,
+        avg_buy_price_bnb: f64,
+        avg_buy_price_usd: f64,
+        now_ms: f64,
+    ) {
+        richer_fa::FactorAggregator::reprice_buy_state(
+            &mut self.inner.borrow_mut(),
+            token,
+            avg_buy_price_bnb,
+            avg_buy_price_usd,
+            now_ms,
+        );
+    }
     fn clear_buy_state(&mut self, token: &str, position_key: &str) {
         richer_fa::FactorAggregator::clear_buy_state(
             &mut self.inner.borrow_mut(),

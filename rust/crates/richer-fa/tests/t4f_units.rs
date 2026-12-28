@@ -1131,3 +1131,31 @@ fn t4f_process_tick_propagates_bundle_block_missing() {
         other => panic!("expected BundleBlockMissing, got {:?}", other),
     }
 }
+
+#[test]
+fn reprice_buy_state_keeps_entry_time_and_updates_avg_cost() {
+    let mut fa = make_fa();
+    register(&mut fa, "0xavg", 1e9);
+    fa.process_tick(
+        &mk_tick("0xavg", "buy", Some("w"), 1e-8, Some(7.45e-6), 0.1, 1e5, Some(1), T0 + 1000.0, Some(1)),
+        ProcessOptions::js_default(),
+    )
+    .expect("tick")
+    .expect("tick");
+    let bs = buy_state(1e-8, Some(7.45e-6), Some(T0 + 2000.0), Some(T0 + 1000.0));
+    fa.set_buy_state("0xavg", &bs, "default", T0 + 2000.0);
+    assert!(fa.reprice_buy_state("0xavg", 0.85e-8, 6.3325e-6, T0 + 62000.0));
+    assert!(!fa.reprice_buy_state("0xmissing", 1e-8, 7.45e-6, T0 + 62000.0));
+    let f = build(&mut fa, "0xavg", T0 + 62000.0);
+    assert_eq!(num(&f, "buyPriceBnb"), 0.85e-8);
+    assert_eq!(num(&f, "buyPrice"), 6.3325e-6);
+    // entry time / hold anchors preserved
+    assert_eq!(num(&f, "buyExecutedAt"), T0 + 2000.0);
+    assert_eq!(num(&f, "holdDuration"), 61.0);
+    assert_eq!(num(&f, "realHoldDuration"), 60.0);
+    // current price 1e-8 vs new average 0.85e-8 -> +17.647%
+    let profit = num(&f, "profitPercent");
+    assert!((profit - (1.0 / 0.85 - 1.0) * 100.0).abs() < 1e-9);
+    let peak = num(&f, "peakProfitPct");
+    assert!((peak - (1.0 / 0.85 - 1.0) * 100.0).abs() < 1e-9);
+}

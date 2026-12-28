@@ -224,6 +224,18 @@ impl AbstractEngine {
         }
     }
 
+    // ── 分卡联动卖出冷却 ──
+
+    pub fn staged_sell_cooldown_blocked(&self, token_address: &str, now_ms: f64) -> bool {
+        if !self.card_staging.enabled || self.card_staging.sell_cooldown_ms <= 0.0 {
+            return false;
+        }
+        matches!(
+            self.staged_sell_cooldown_until.get(token_address).copied(),
+            Some(until) if now_ms < until
+        )
+    }
+
     // ── `_evaluateSellPath` (−§6.2) ──
 
     pub fn evaluate_sell_path(
@@ -246,6 +258,9 @@ impl AbstractEngine {
             return TradeOutcome::fail("外盘回撤策略接管中（原自动卖腿抑制）");
         }
         let now = self.now_ms();
+        if self.staged_sell_cooldown_blocked(token_address, now) {
+            return TradeOutcome::fail("分卡卖出冷却中");
+        }
         let token_js = pool_token_to_jsval(&token);
         let factor_results = factor_results_from_jsval(factors);
         let eval = self.strategy_engine.evaluate(
@@ -391,6 +406,9 @@ impl AbstractEngine {
             return TradeOutcome::fail("外盘回撤策略接管中（原自动卖腿抑制）");
         }
         let now = self.now_ms();
+        if self.staged_sell_cooldown_blocked(&addr, now) {
+            return TradeOutcome::fail("分卡卖出冷却中");
+        }
         let token_js = pool_token_to_jsval(token);
         let factor_results = factor_results_from_jsval(factors);
         let eval = self.strategy_engine.evaluate(
@@ -597,6 +615,21 @@ impl AbstractEngine {
             Err(e) => TradeOutcome::fail(e),
         };
         if result.success {
+            if self.card_staging.enabled && self.card_staging.sell_cooldown_ms > 0.0 {
+                let partial = signal
+                    .card_trade
+                    .as_ref()
+                    .map(|ct| ct.after > 0)
+                    .unwrap_or_else(|| sell_pct < 1.0 - 1e-12);
+                if partial {
+                    self.staged_sell_cooldown_until.insert(
+                        token.token.clone(),
+                        now + self.card_staging.sell_cooldown_ms,
+                    );
+                } else {
+                    self.staged_sell_cooldown_until.shift_remove(&token.token);
+                }
+            }
             if let Some(id) = sid.as_deref() {
                 self.token_pool.record_strategy_execution(
                     &token.token,

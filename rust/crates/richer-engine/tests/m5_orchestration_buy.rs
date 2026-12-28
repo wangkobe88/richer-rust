@@ -452,3 +452,87 @@ fn live_evaluate_buy_path_clears_native_balance_prefetch_on_rejection() {
         Some("0xkeep")
     );
 }
+
+
+#[test]
+fn card_staging_add_buy_cooldown_cap_and_avg_cost() {
+    let mut w = World::virtual_default();
+    w.init(
+        pure_pack(
+            json!([{
+                "priority": 1,
+                "cards": 1,
+                "maxExecutions": 2,
+                "condition": "tokenAgeSec >= 3"
+            }]),
+            json!([default_sell_leg()]),
+        ),
+        json!({
+            "tradeAmount": 0.1,
+            "positionManagement": {
+                "perCardBNB": 0.025,
+                "cardStaging": {
+                    "enabled": true,
+                    "maxCards": 2,
+                    "buyCooldownSec": 15,
+                    "sellCooldownSec": 10
+                }
+            },
+            "fourmemeWs": {
+                "buySignalCooldownMs": 0,
+                "buySignalMaxPerToken": 10,
+                "buySignalCooldownTicks": 0
+            }
+        }),
+    )
+    .unwrap();
+    w.engine.start().unwrap();
+    w.seed_token("0xaaa", "AAA", "monitoring", None, None);
+    let f1 = jsv(buy_factors(10.0, 2.0));
+    let o1 = w.engine.evaluate_buy_path("0xaaa", &f1, None, ResumeOpts::new());
+    assert!(o1.success, "{o1:?}");
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&1));
+    assert_eq!(w.engine.last_buy_fill_at.get("0xaaa"), Some(&w.clock.now()));
+    assert!(w.fa.borrow().repriced_buy_state.is_empty());
+
+    // 冷却未过：不得加仓
+    w.clock.advance(5_000.0);
+    let f2 = jsv(buy_factors(20.0, 1.5));
+    let o2 = w.engine.evaluate_buy_path("0xaaa", &f2, None, ResumeOpts::new());
+    assert!(!o2.success);
+    assert!(o2
+        .reason
+        .as_deref()
+        .unwrap()
+        .contains("分卡加仓条件未满足"));
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&1));
+
+    // 冷却到期：第二张卡加仓，按加权平均成本改锚
+    w.clock.advance(11_000.0);
+    let o3 = w.engine.evaluate_buy_path("0xaaa", &f2, None, ResumeOpts::new());
+    assert!(o3.success, "{o3:?}");
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&2));
+    let pos = w.engine.get_holding("0xaaa").unwrap();
+    let expected_avg = 0.05 / (0.025 / 2.0 + 0.025 / 1.5);
+    assert!((pos.average_price.to_number() - expected_avg).abs() < 1e-12);
+    {
+        let fa = w.fa.borrow();
+        assert_eq!(fa.repriced_buy_state.len(), 1);
+        let (tok, avg_bnb, avg_usd, _) = &fa.repriced_buy_state[0];
+        assert_eq!(tok, "0xaaa");
+        assert!((avg_usd - expected_avg).abs() < 1e-12);
+        assert!((avg_bnb - expected_avg / 600.0).abs() < 1e-15);
+    }
+    // 同回合买入成本累加（0.025 + 0.025）
+    let rl = w.engine.round_ledger.get("0xaaa").unwrap();
+    assert!((rl.buy_usd - 0.05).abs() < 1e-12);
+    // token 均价同步为加权平均（USD）
+    let tok = w.engine.get_token("0xaaa").unwrap();
+    assert!((tok.buy_price.unwrap() - expected_avg).abs() < 1e-12);
+
+    // 两张卡已满：冷却再久也不再买入
+    w.clock.advance(30_000.0);
+    let o4 = w.engine.evaluate_buy_path("0xaaa", &f2, None, ResumeOpts::new());
+    assert!(!o4.success);
+    assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&2));
+}

@@ -196,6 +196,7 @@ pub struct FaState {
     pub buy_fire: Vec<(String, f64)>,
     pub cleared_fire: Vec<String>,
     pub buy_states: HashMap<String, BuyState>,
+    pub repriced_buy_state: Vec<(String, f64, f64, f64)>,
     pub cleared_buy_state: Vec<(String, String)>,
     pub bought_point_type: HashMap<String, Option<String>>,
     pub entry_activity: HashMap<String, f64>,
@@ -432,6 +433,20 @@ impl EngineFa for FakeFa {
             .borrow_mut()
             .buy_states
             .insert(token.to_string(), buy_state.clone());
+    }
+    fn reprice_buy_state(
+        &mut self,
+        token: &str,
+        avg_buy_price_bnb: f64,
+        avg_buy_price_usd: f64,
+        now_ms: f64,
+    ) {
+        self.0 .0.borrow_mut().repriced_buy_state.push((
+            token.to_string(),
+            avg_buy_price_bnb,
+            avg_buy_price_usd,
+            now_ms,
+        ));
     }
     fn clear_buy_state(&mut self, token: &str, position_key: &str) {
         self.0

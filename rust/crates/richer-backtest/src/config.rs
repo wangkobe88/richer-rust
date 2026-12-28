@@ -10,6 +10,7 @@
 use crate::js_json::JsonValue;
 use crate::pure;
 use crate::time_iso;
+use richer_engine::config::CardStagingConfig;
 
 /// Parsed `experiment.config.stopLoss` section (backtest §2.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +118,8 @@ pub struct BacktestConfig {
     pub initial_balance: JsonValue,
     pub trade_amount: f64,
     pub per_card_bnb: Option<f64>,
+    /// `positionManagement.cardStaging`（缺省关闭=存量零变化）
+    pub card_staging: CardStagingConfig,
     pub stop_loss: ParsedStopLoss,
     pub signal_debounce_ms: f64,
     pub signal_debounce_max_wait_ms: f64,
@@ -125,6 +128,93 @@ pub struct BacktestConfig {
     pub buy_signal_cooldown_ticks: f64,
     pub sell_hard_exits_enabled: bool,
     pub retired_sell_debounce_keys: Vec<String>,
+}
+
+fn parse_card_staging_config_bt(
+    experiment_config: &JsonValue,
+    per_card_bnb: Option<f64>,
+) -> Result<CardStagingConfig, ConfigError> {
+    let pm = match experiment_config.get("positionManagement") {
+        None | Some(JsonValue::Null) => return Ok(CardStagingConfig::default()),
+        Some(v @ JsonValue::Object(_)) => v,
+        Some(_) => return Err(ConfigError("positionManagement 必须是对象".to_string())),
+    };
+    let raw = match pm.get("cardStaging") {
+        None | Some(JsonValue::Null) => return Ok(CardStagingConfig::default()),
+        Some(v) => v,
+    };
+    let entries = match raw {
+        JsonValue::Object(e) => e,
+        _ => {
+            return Err(ConfigError(
+                "positionManagement.cardStaging 必须是对象".to_string(),
+            ))
+        }
+    };
+    const ALLOWED: &[&str] = &["enabled", "maxCards", "buyCooldownSec", "sellCooldownSec"];
+    if let Some((k, _)) = entries.iter().find(|(k, _)| !ALLOWED.contains(&k.as_str())) {
+        return Err(ConfigError(format!(
+            "positionManagement.cardStaging 未知键 {}（仅支持 {}）",
+            k,
+            ALLOWED.join("/")
+        )));
+    }
+    let enabled = match raw.get("enabled") {
+        None | Some(JsonValue::Null) => false,
+        Some(JsonValue::Bool(b)) => *b,
+        Some(_) => {
+            return Err(ConfigError(
+                "positionManagement.cardStaging.enabled 必须是布尔值".to_string(),
+            ))
+        }
+    };
+    if !enabled {
+        return Ok(CardStagingConfig::default());
+    }
+    if !per_card_bnb.map(|v| v.is_finite() && v > 0.0).unwrap_or(false) {
+        return Err(ConfigError(
+            "positionManagement.cardStaging 启用需要 positionManagement.perCardBNB > 0（卡牌机制为前提）"
+                .to_string(),
+        ));
+    }
+    let max_cards = match raw.get("maxCards") {
+        Some(v) => v.js_to_number(),
+        None => f64::NAN,
+    };
+    if !(max_cards.is_finite() && max_cards >= 1.0 && max_cards.fract() == 0.0) {
+        return Err(ConfigError(format!(
+            "positionManagement.cardStaging.maxCards 必须是 ≥1 的整数，实际 {}",
+            raw.get("maxCards")
+                .map(|v| v.js_to_string())
+                .unwrap_or_else(|| "缺失".to_string())
+        )));
+    }
+    let read_cooldown = |key: &str| -> Result<f64, ConfigError> {
+        match raw.get(key) {
+            Some(v) => {
+                let n = v.js_to_number();
+                if n.is_finite() && n >= 0.0 {
+                    Ok(n * 1000.0)
+                } else {
+                    Err(ConfigError(format!(
+                        "positionManagement.cardStaging.{key} 必须是非负有限数（秒），实际 {}",
+                        v.js_to_string()
+                    )))
+                }
+            }
+            None => Err(ConfigError(format!(
+                "positionManagement.cardStaging.{key} 必填（秒）"
+            ))),
+        }
+    };
+    let buy_cooldown_ms = read_cooldown("buyCooldownSec")?;
+    let sell_cooldown_ms = read_cooldown("sellCooldownSec")?;
+    Ok(CardStagingConfig {
+        enabled: true,
+        max_cards,
+        buy_cooldown_ms,
+        sell_cooldown_ms,
+    })
 }
 
 impl BacktestConfig {
@@ -399,6 +489,7 @@ pub fn parse_backtest_config(
         }
         _ => None,
     };
+    let card_staging = parse_card_staging_config_bt(experiment_config, per_card_bnb)?;
     let stop_loss = ParsedStopLoss::parse(experiment_config.get("stopLoss"));
     let factor_sell_filter = ws_config.get("factorSellFilter").cloned().filter(|v| !v.is_nullish());
 
@@ -484,6 +575,7 @@ pub fn parse_backtest_config(
         initial_balance,
         trade_amount,
         per_card_bnb,
+        card_staging,
         stop_loss,
         signal_debounce_ms,
         signal_debounce_max_wait_ms,

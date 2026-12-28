@@ -336,6 +336,109 @@ pub fn parse_card_config(experiment_config: &Value) -> CardConfig {
     }
 }
 
+/// 分卡联动（`positionManagement.cardStaging`）：显式启用后才生效；
+/// 缺段 / `enabled !== true` = 关闭（存量实验零行为变化）。
+/// 语义：单仓位最多 `max_cards` 张卡；持卡未满且距上次买入成交 ≥ `buy_cooldown_ms`
+/// 时才评估加仓买入；持仓部分卖出成交后 `sell_cooldown_ms` 内不再评估卖腿。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CardStagingConfig {
+    pub enabled: bool,
+    pub max_cards: f64,
+    pub buy_cooldown_ms: f64,
+    pub sell_cooldown_ms: f64,
+}
+
+impl Default for CardStagingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_cards: 0.0,
+            buy_cooldown_ms: 0.0,
+            sell_cooldown_ms: 0.0,
+        }
+    }
+}
+
+/// `positionManagement.cardStaging` 严格解析（脏值 fail-fast）。
+pub fn parse_card_staging_config(experiment_config: &Value) -> Result<CardStagingConfig, String> {
+    let pm = match prop(experiment_config, "positionManagement") {
+        Some(v) if v.is_object() => v,
+        Some(Value::Null) | None => return Ok(CardStagingConfig::default()),
+        Some(_) => return Err("positionManagement 必须是对象".to_string()),
+    };
+    let raw = match prop(pm, "cardStaging") {
+        Some(Value::Null) | None => return Ok(CardStagingConfig::default()),
+        Some(v) => v,
+    };
+    let obj = raw
+        .as_object()
+        .ok_or_else(|| "positionManagement.cardStaging 必须是对象".to_string())?;
+    const ALLOWED: &[&str] = &[
+        "enabled",
+        "maxCards",
+        "buyCooldownSec",
+        "sellCooldownSec",
+    ];
+    if let Some(unknown) = obj.keys().find(|k| !ALLOWED.contains(&k.as_str())) {
+        return Err(format!(
+            "positionManagement.cardStaging 未知键 {}（仅支持 {}）",
+            unknown,
+            ALLOWED.join("/")
+        ));
+    }
+    let enabled = match obj.get("enabled") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => {
+            return Err("positionManagement.cardStaging.enabled 必须是布尔值".to_string())
+        }
+    };
+    if !enabled {
+        return Ok(CardStagingConfig::default());
+    }
+    let card = parse_card_config(experiment_config);
+    if !card.cards_enabled {
+        return Err(
+            "positionManagement.cardStaging 启用需要 positionManagement.perCardBNB > 0（卡牌机制为前提）"
+                .to_string(),
+        );
+    }
+    let max_cards = match obj.get("maxCards") {
+        Some(v) => to_js_number(v),
+        None => f64::NAN,
+    };
+    if !(max_cards.is_finite() && max_cards >= 1.0 && max_cards.fract() == 0.0) {
+        return Err(format!(
+            "positionManagement.cardStaging.maxCards 必须是 ≥1 的整数，实际 {}",
+            obj.get("maxCards").map(js_display_string).unwrap_or_else(|| "缺失".to_string())
+        ));
+    }
+    let read_cooldown = |key: &str| -> Result<f64, String> {
+        match obj.get(key) {
+            Some(v) => {
+                let n = to_js_number(v);
+                if n.is_finite() && n >= 0.0 {
+                    Ok(n * 1000.0)
+                } else {
+                    Err(format!(
+                        "positionManagement.cardStaging.{key} 必须是非负有限数（秒），实际 {}",
+                        js_display_string(v)
+                    ))
+                }
+            }
+            None => Err(format!("positionManagement.cardStaging.{key} 必填（秒）")),
+        }
+    };
+    let buy_cooldown_ms = read_cooldown("buyCooldownSec")?;
+    let sell_cooldown_ms = read_cooldown("sellCooldownSec")?;
+    Ok(CardStagingConfig {
+        enabled: true,
+        max_cards,
+        buy_cooldown_ms,
+        sell_cooldown_ms,
+    })
+}
+
 /// `tradeAmount || 0.1`.
 pub fn parse_trade_amount(experiment_config: &Value) -> f64 {
     match prop(experiment_config, "tradeAmount") {
