@@ -602,7 +602,7 @@ fn idle19_candidate_pack_validates_and_gates_substantial_tick_idle() {
     assert_eq!(buy_legs.len(), 25);
     for l in buy_legs {
         let c = l["condition"].as_str().expect("condition");
-        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick >= 1.9"), "idle19 门缺失: prio {} {c}", l["priority"]);
+        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick < 1.9"), "idle19 门缺失(买腿须 <1.9): prio {} {c}", l["priority"]);
     }
     let main_text = std::fs::read_to_string(
         root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
