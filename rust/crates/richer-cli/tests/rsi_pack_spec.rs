@@ -58,7 +58,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         assert!(c.contains("(uniqueTraderCount >= 21)"), "uniqueTraderCount 过滤: {c}");
         assert!(c.contains("(tailBuyBnb4s >= 0.0099)"), "tailBuyBnb4s 过滤: {c}");
         assert!(
-            c.contains("(tailBuyShare4s IS NULL OR (actTotalBnb >= 5 AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 OR actTotalBnb IS NULL) AND tailBuyShare4s >= 0.00667))"),
+            c.contains("(tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02))"),
             "tailBuyShare4s 过滤: {c}"
         );
         assert!(
@@ -74,6 +74,11 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "max10sDropPct 过滤（不接急跌）: {c}"
         );
         let prio = l["priority"].as_i64().expect("priority number");
+        if (25..=29).contains(&prio) || (35..=39).contains(&prio) {
+            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05"), "v44 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
+        } else {
+            assert!(!c.contains("curBlockBuyBnb >= 0.05"), "v44 非小反弹支不得带 curBlockBuyBnb>=0.05: prio {prio}");
+        }
         let cards = l["cards"].as_i64().expect("cards number");
         let is_rise = prio < 30;
         let is_stab = (20..=24).contains(&prio) || (30..=34).contains(&prio);
@@ -165,7 +170,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4.0",
         "(curBlkRecoveryRatio >= 0.55 OR curBlockSellSharePct <= 15)",
         "tailBuyBnb4s >= 0.03",
-        "tailBuyShare4s IS NULL OR (actTotalBnb >= 5 AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 OR actTotalBnb IS NULL) AND tailBuyShare4s >= 0.00667)",
+        "tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)",
         "lifetimeBuyVolumeBnb >= 2.5",
         "uniqueTraderCount >= 14",
         "holdersExDust >= 10",
@@ -197,7 +202,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "(rsiLife <= 42 OR (rsiLife <= 52 AND currentVsLaunchPct <= 120))",
             "uniqueTraderCount >= 21",
             "tailBuyBnb4s >= 0.015",
-            "(tailBuyShare4s IS NULL OR (actTotalBnb >= 5 AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 OR actTotalBnb IS NULL) AND tailBuyShare4s >= 0.00667))",
+            "(tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02))",
             "(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)",
             "(max10sDropPct IS NULL OR max10sDropPct < 60)",
             "maxBlockBuyCircPct <= 62.8",
