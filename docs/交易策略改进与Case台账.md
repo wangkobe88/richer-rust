@@ -14501,3 +14501,10 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **新实验**：`clone-experiment --src b172bd46 --name live-rsi-v42-20261228 --desc "live RSI v42（late marketCap<25）" --mode live --reuse-wallet b172bd46 --pack trading-standard-rsi-v1 --per-card-bnb 0.001` → id **`6e1108b5-aeb1-4c39-97a9-f5dc05451d4b`**；wallet `0xc3c9a4f7fe43115d282d086610e9f21f2ed2cf20` / executor `98ed90fd-2f61-45ab-a4dd-a3793d3d694f`。
 - **clone --mode live 自动注入 `fourmemeWs.factorSellFilter:{enabled:true}` → 已从新 config 删除并回读确认**（其余配置与旧 live 一致：strategyId `f68d2da1` v42 25 买/9 卖、perCard 0.001、四强制门；无 cheatCheck/buyPointCheck 等）。
 - **启动**：PID **1239052**，日志 `logs/live-rsi-v42-20261228.log`，启动摘要 `trading-standard-rsi-v1 v42 (f68d2da1) | 买腿=25 卖腿=9 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`，无「卖出过滤门启用」，持仓恢复 0，ERROR=0，DB running started_at 2026-12-28T09:55:51Z；仅新 live 进程在跑。
+
+## T485 2026-12-28 清理全部 V42 之前的回测实验（25 个）
+- **用户指示**：「删除 V42 之前的回测实验」。
+- **范围**：`exp-cleanup --before bebbad51-d867-49e0-bab0-53cef5bca5cc --match '^(rsi-v40-hotpullback|rsi-6w-base|rsi-nodown|rsi-lowrebound)' --keep <6 v42test ids> --archive-dir /home/ubuntu/exp-bt-cleanup-20261228-pre-v42 --skip-derived --commit`；候选 25 行全部 backtest completed、不在运行、`wss_price_ticks` 归属 0。
+- **删除清单（25）**：rsi-v40-hotpullback w0-w3/wp 5；rsi-6w-base wp1/wp2 2；rsi-nodown w0-w3/wp1/wp2 6；rsi-lowrebound w0-w3/wp1/wp2 6；rsi-lowrebound-v41 w0-w3/wp1/wp2 6。
+- **归档**：`/home/ubuntu/exp-bt-cleanup-20261228-pre-v42/experiments-archive.json`（25 行，md5 `1edd151cc807f103e4eed875d420f942`，1,729,723 字节）；`--skip-derived`。
+- **结果**：删除 25/25，耗时 16.3s；READBACK_OK 删除集剩余 0｜11 张子表残留全 0｜悬空引用 0｜实验表 73→48；v42 测试 6 窗（`rsi-v42test-*`）与全部 live/virtual 行保留。当前仅 `6e1108b5`（live-rsi-v42-20261228）running。
