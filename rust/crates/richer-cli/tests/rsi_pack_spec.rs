@@ -49,6 +49,12 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         let start = c.find('"').expect("tokenType quote") + 1;
         let end = c[start..].find('"').expect("tokenType quote end") + start;
         types.push(c[start..end].to_string());
+        if types.last().unwrap() == "market_maker_late" {
+            assert!(
+                c.starts_with("tokenType == \"market_maker_late\" AND marketCap < 25 AND "),
+                "v42：market_maker_late 买腿须带 marketCap < 25 上限: {c}"
+            );
+        }
         assert!(c.contains("(uniqueTraderCount >= 21)"), "uniqueTraderCount 过滤: {c}");
         assert!(c.contains("(tailBuyBnb4s >= 0.0099)"), "tailBuyBnb4s 过滤: {c}");
         assert!(
@@ -170,7 +176,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert!(!em_c.contains("tokenAgeSec") && !em_c.contains(" age "), "early-mm 不得带 tokenAgeSec/age 子句（preFilter 旧坑）: {em_c}");
     // P42/43/44 hl2v2：深回撤二波 higher-low（secSinceLastExit IS NULL / maxExecutions 1 / cards 6）
     let hl_prefixes = [
-        "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND ",
+        "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND marketCap < 25 AND ",
         "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousBuySharePct >= 3 AND ",
         "tokenType == \"suspected_market_maker\" AND secSinceLastExit IS NULL AND actTotalBnb30s >= 2.4 AND bundle2WalletBnbSharePct >= 50 AND firstBlockBuySupplyPct < 25 AND ",
     ];
@@ -209,6 +215,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert_eq!(hp["cards"], serde_json::json!(4));
     assert_eq!(hp["maxExecutions"], serde_json::json!(1));
     assert_eq!(hp["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+    assert!(
+        hp_c.contains("(tokenType == \"market_maker_late\" AND marketCap < 25)"),
+        "v42：P45 的 market_maker_late 分支须带 marketCap < 25 上限: {hp_c}"
+    );
     for need in [
         "tradableAgeSec >= 12",
         "tokenAgeSec >= 8 AND tokenAgeSec <= 60",
