@@ -3620,18 +3620,8 @@ class ExperimentSignals {
                   return new Date(items[0].raw.x).toLocaleString('zh-CN');
                 },
                 label: (item) => {
-                  // 成交点（双口径标注）：展示成交价/信号价/延迟/滑移，与 tick 气泡（_raw）区分
-                  if (item.raw._trade) {
-                    const t = item.raw;
-                    const price = t.y;
-                    const lines = [
-                      `${t._trade.trade_direction === 'buy' ? '成交▲ BUY' : '成交▼ SELL'} | ${(price * 1e9).toFixed(2)} BNB`,
-                    ];
-                    if (t._signalPrice != null) lines.push(`信号价: ${(t._signalPrice * 1e9).toFixed(2)} BNB`);
-                    if (t._delaySec != null) lines.push(`信号→成交延迟: ${t._delaySec.toFixed(1)}s`);
-                    if (t._slipPct != null) lines.push(`价差: ${t._slipPct >= 0 ? '+' : ''}${t._slipPct.toFixed(2)}%`);
-                    return lines;
-                  }
+                  // 成交点（双口径标注）：展示成交额/成交价/信号价/延迟/滑移，与 tick 气泡（_raw）区分
+                  if (item.raw._trade) return this._tradeTooltipLines(item.raw);
                   // ⭐ famous 气泡：GMGN 用户名+钱包地址+金额（镜像分化复盘=看谁在买卖）
                   if (item.raw._famous) {
                     const f = item.raw._famous;
@@ -4178,6 +4168,32 @@ class ExperimentSignals {
   }
 
   /**
+   * 成交点悬停文案（散点图/K线图共用）：
+   * ① 首行成交额 = 成交记录里的真实 BNB 数量（买=input_amount，卖=output_amount）；
+   * ② 成交价/信号价 = 真实 BNB 单价（1e-7 量级）——括号里注明它在图表 Y 轴（市值 BNB，
+   *    price_bnb × 1e9）上的刻度值。旧版把 Y 轴刻度（市值 BNB）直接写成
+   *    「成交▲ BUY | 165.00 BNB」/「信号价: 165.00 BNB」，0.008 BNB 的成交显示成 165 BNB。
+   */
+  _tradeTooltipLines(t) {
+    const trade = t._trade;
+    const isBuy = (trade.trade_direction || trade.direction) === 'buy';
+    const amountRaw = parseFloat(isBuy ? trade.input_amount : trade.output_amount);
+    const amountTxt = Number.isFinite(amountRaw) && amountRaw > 0
+      ? `${amountRaw.toFixed(4)} BNB` : '—';
+    const price = t.y;
+    const lines = [
+      `${isBuy ? '成交▲ BUY' : '成交▼ SELL'} | ${amountTxt}`,
+      `成交价: ${price.toExponential(3)} BNB（市值 ${(price * 1e9).toFixed(2)} BNB）`,
+    ];
+    if (t._signalPrice != null) {
+      lines.push(`信号价: ${t._signalPrice.toExponential(3)} BNB（市值 ${(t._signalPrice * 1e9).toFixed(2)} BNB）`);
+    }
+    if (t._delaySec != null) lines.push(`信号→成交延迟: ${t._delaySec.toFixed(1)}s`);
+    if (t._slipPct != null) lines.push(`价差: ${t._slipPct >= 0 ? '+' : ''}${t._slipPct.toFixed(2)}%`);
+    return lines;
+  }
+
+  /**
    * 按区块(block_number)聚合 OHLC + 成交量，供 candlestick K 线图使用
    * （BSC 无 slot 概念，每根蜡烛=一个区块，与 pumpfun 按 block_slot 聚合同口径）
    * @returns {{ohlc:Array, buyVol:Array, sellVol:Array}|null}
@@ -4293,15 +4309,8 @@ class ExperimentSignals {
           tooltip: { callbacks: {
             title: items => items.length ? `区块序号 ${items[0].raw.blockSeq} · ${new Date(items[0].raw.x).toLocaleTimeString('zh-CN')}` : '',
             label: it => {
-              // 成交点（双口径标注）：成交价/信号价/延迟/滑移
-              if (it.raw._trade) {
-                const t = it.raw;
-                const lines = [`${t._trade.trade_direction === 'buy' ? '成交▲ BUY' : '成交▼ SELL'} | ${(t.y * 1e9).toFixed(2)} BNB`];
-                if (t._signalPrice != null) lines.push(`信号价: ${(t._signalPrice * 1e9).toFixed(2)} BNB`);
-                if (t._delaySec != null) lines.push(`信号→成交延迟: ${t._delaySec.toFixed(1)}s`);
-                if (t._slipPct != null) lines.push(`价差: ${t._slipPct >= 0 ? '+' : ''}${t._slipPct.toFixed(2)}%`);
-                return lines;
-              }
+              // 成交点（双口径标注）：成交额/成交价/信号价/延迟/滑移
+              if (it.raw._trade) return this._tradeTooltipLines(it.raw);
               // ⭐ famous 点位：GMGN 用户名+钱包地址+金额（与散点图同款）
               if (it.raw._famous) {
                 const f = it.raw._famous;
