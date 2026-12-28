@@ -457,6 +457,30 @@ fn famretain_candidate_pack_validates_and_carries_famous_retention_gate() {
 }
 
 #[test]
+fn evencluster_candidate_pack_validates_and_carries_even_cluster_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-evencluster.json"),
+    )
+    .expect("read evencluster pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse evencluster pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 25);
+    for l in legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(
+            c.ends_with(" AND evenClusterHoldCircPct <= 41.9"),
+            "evenCluster 门缺失: prio {} {c}",
+            l["priority"]
+        );
+    }
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
+}
+
+#[test]
 fn stall15_candidate_pack_validates_and_unifies_stall_threshold_15s() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let text = std::fs::read_to_string(
