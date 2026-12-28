@@ -14628,3 +14628,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - 逐窗 ROI（候选 vs 基线）：w1212 **6.73% vs 3.67%**（19/19 vs 21/21，胜率 78.9 vs 71.4）｜w1214 **10.27% vs 9.84%**（16/15 vs 16/15，胜率 75=75）｜w3 19.57% vs 19.21%（24/21 vs 26/23，87.5 vs 88.5）｜w2 24.95% vs 25.25%（11/10 vs 11/10，81.8=81.8）｜w1 **46.07% vs 43.90%**（10/10 vs 11/11，90.0 vs 90.9）｜w0 **32.05% vs 30.79%**（23/21 vs 25/23，胜率 100=100）｜wp1 30.39%=｜wp2 6.63%=。ROI 5 窗升 / 1 窗略降 / 2 窗平。
   - 变动归因：少 7 个成交——拦掉 `大乔`(+17.3%)/`八福`(+14.1%)/`71`(+7.7%)/`ARTEX`(+9.6%)/`RODRA`(+15.5%) 5 个小赢家与 `菜猫猫`(−12.0%)/`旺`(−37.5%) 2 个输家（小赢损失抵消输家拦截后总额持平，成本下降抬 ROI）；`APARTMENT`/`祥祥美美善善`/`UMBEAT` 在后续腿重入微调 pnl。静态 Δ+1.78pt 折半来自小赢家误拦。
 - **落定**：主包 `trading-standard-rsi-v1.json` 25 买腿更新为候选同文（尾 `AND idleSecSinceLastSubstantialTick < 1.9`）、描述 v46；规格测试主包断言与 sellrsi40/profit10 的 v45 基线参照改指 `trading-standard-rsi-v1-evencluster.json`；commit `3de8626`；182 `strategy deploy` → **`trading-standard-rsi-v1 v45 → v46`**（引用实验重启生效；本轮未重启 live，实盘仍为 v45 进程）。
+
+## T499 2026-12-29 主包 v46 上线当前实盘 6e1108b5
+
+- 用户「落吧」：实盘 `6e1108b5-aeb1-4c39-97a9-f5dc05451d4b`（`live-rsi-v42-20261228`）v45→v46 重启。重启前核对：运行 8h17m、共 20 笔交易全平（新增仅 USDUX 买/卖各 1 笔、卡账本净 0）；链上 8 个交易过 token balanceOf：USDUX=0，其余 ≤4.14e-11 token 残尘；v45 日志 ERROR=0/WARN=0。
+- 优雅停止旧 PID `1865420`（5s，stopped_at 22:58:53Z）→ 同 id 启动 **PID `2704567`**，日志 `logs/live-rsi-v42-20261228-v46.log`，启动摘要 `trading-standard-rsi-v1 v46 (f68d2da1) | 买腿=25 卖腿=9 | 卡牌=true perCardBNB=0.001 | fourmeme+flap`；持仓恢复 0、ERROR/WARN=0、DB running started_at 22:59:02Z。
