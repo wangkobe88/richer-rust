@@ -455,6 +455,128 @@ fn fall_max_drop_within_pairs(pts: &[(f64, f64)], start_ts: f64) -> Option<f64> 
     Some(round_fixed(max_drop, 2))
 }
 
+/// `fall_max_drop_within_pairs` 的区间版：只取 `start_ts <= ts <= end_ts` 内
+/// （端点含）的点，任意 ≤FALL_DUMP_WINDOW_MS(3000ms) 窗最大跌幅 %；同款单调
+/// 双端队列算法。区间内无点 = None（缺证据）。
+fn fall_max_drop_within_range(pts: &[(f64, f64)], start_ts: f64, end_ts: f64) -> Option<f64> {
+    let mut lo = pts.len();
+    while lo > 0 && pts[lo - 1].0 >= start_ts {
+        lo -= 1;
+    }
+    let mut hi = lo;
+    while hi < pts.len() && pts[hi].0 <= end_ts {
+        hi += 1;
+    }
+    let n = hi - lo;
+    if n == 0 {
+        return None;
+    }
+    let mut dq: VecDeque<usize> = VecDeque::new();
+    let mut max_drop = 0.0f64;
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let (pi_ts, pi_price) = pts[lo + i];
+        while let Some(front) = dq.front().copied() {
+            if pts[lo + front].0 - pi_ts > FALL_DUMP_WINDOW_MS {
+                dq.pop_front();
+            } else {
+                break;
+            }
+        }
+        let min_p = match dq.front().copied() {
+            Some(front) => pts[lo + front].1,
+            None => pi_price,
+        };
+        if pi_price > 0.0 {
+            let d = (1.0 - min_p / pi_price) * 100.0;
+            if d > max_drop {
+                max_drop = d;
+            }
+        }
+        while let Some(back) = dq.back().copied() {
+            if pts[lo + back].1 >= pi_price {
+                dq.pop_back();
+            } else {
+                break;
+            }
+        }
+        dq.push_back(i);
+    }
+    Some(round_fixed(max_drop, 2))
+}
+
+/// 买入点位「最邻近的下跌腿」内任意 ≤3 秒窗的最大跌幅 %（合成因子
+/// `nearestFallLegMaxDrop3sPct` 口径；与 `fallLegMaxDrop3sPct` 同源同算法，
+/// 区别只在取哪条腿）。最邻近下跌腿的取法：
+/// - 上升腿（last_dir == 1）：上一段已确认下跌腿 = 已确认 swing 点里最后一个
+///   High → 紧随其后的 Low（此时当前下跌腿不存在、`fallLegMaxDrop3sPct` 恒 null，
+///   买点取的是刚结束的那段下跌腿）；从未确认过下跌腿（points < 2 或前点非 High）
+///   → None；
+/// - 下跌腿（last_dir == -1）：当前下跌腿（最近确认 High → 最新价），与
+///   `fallLegMaxDrop3sPct` 等价；
+/// - 未定向（last_dir == 0）：整体不涨时按当前未确认下跌（序列最高点 → 最新价，
+///   同 early-down 分支）；整体上涨无下跌腿 → None。
+pub fn nearest_fall_leg_max_drop3s_pct(
+    pts: &[(f64, f64)],
+    sw: &FaSwings,
+    last_dir: i32,
+) -> Option<f64> {
+    if pts.len() < 2 {
+        return None;
+    }
+    match last_dir {
+        1 => {
+            let k = sw.points.len();
+            if k < 2 {
+                return None;
+            }
+            let hi = sw.points[k - 2];
+            let lo = sw.points[k - 1];
+            if !matches!(hi.kind, richer_core::fa_pure_monitors::SwingKind::High)
+                || !matches!(lo.kind, richer_core::fa_pure_monitors::SwingKind::Low)
+            {
+                return None;
+            }
+            fall_max_drop_within_range(pts, hi.dt, lo.dt)
+        }
+        -1 => {
+            let hp = sw.points.last()?;
+            let last_ts = pts.last()?.0;
+            fall_max_drop_within_range(pts, hp.dt, last_ts)
+        }
+        0 => {
+            let last_price = pts.last()?.1;
+            if last_price > pts[0].1 {
+                return None;
+            }
+            let mut max_ts = pts[0].0;
+            let mut max_price = pts[0].1;
+            for &(p_ts, pp) in pts {
+                if pp > max_price {
+                    max_price = pp;
+                    max_ts = p_ts;
+                }
+            }
+            let last_ts = pts.last()?.0;
+            fall_max_drop_within_range(pts, max_ts, last_ts)
+        }
+        _ => None,
+    }
+}
+
+/// 从 TokenState 的 `_rel_price_trend` 计算 `nearestFallLegMaxDrop3sPct`
+/// （与 `trend_cognition_factors` 同一 `detect_swings_on_pairs` + TREND_SWING_PCT=5%）。
+pub fn nearest_fall_leg_max_drop3s_pct_from_state(state: &TokenState) -> Option<f64> {
+    let pts = crate::momentum::extract_rel_pairs(&state._rel_price_trend);
+    if pts.len() < 2 {
+        return None;
+    }
+    let sw = detect_swings_on_pairs(&pts, crate::swings::TREND_SWING_PCT);
+    let last_dir = sw.last_dir?;
+    nearest_fall_leg_max_drop3s_pct(&pts, &sw, last_dir)
+}
+
 fn rise_concentration_start(
     pts: &[(f64, f64)],
     leg_start_ts: f64,

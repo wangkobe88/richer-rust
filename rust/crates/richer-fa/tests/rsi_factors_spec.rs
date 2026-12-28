@@ -65,7 +65,11 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     ref_t.on_reliable_tick(12.0, 0.01, Some(101), 1450.0);
     ref_t.on_reliable_tick(11.0, 0.01, Some(102), 1900.0);
     ref_t.on_reliable_tick(11.5, 0.01, Some(102), 1901.0);
-    assert_eq!(snap, ref_t.snapshot());
+    // nearestFallLegMaxDrop3sPct 由 FA rsi_factors 从 state._rel_price_trend 摆动结构
+    // 填充（独立 RsiTracker 不持有该状态，默认 None）；其余 RSI 字段逐位一致。
+    let mut ref_snap = ref_t.snapshot();
+    ref_snap.nearest_fall_leg_max_drop3s_pct = snap.nearest_fall_leg_max_drop3s_pct;
+    assert_eq!(snap, ref_snap);
 }
 
 #[test]

@@ -142,7 +142,9 @@ impl FactorAggregator {
     }
 
     /// 当前代币的 RSI/量能/背离因子快照（合成因子，不进入全量因子表）。
-    /// 同时按当前持仓填充 `reboundFromBuyLowPct`（自买入后最低价上行幅度 %）。
+    /// 同时按当前持仓填充 `reboundFromBuyLowPct`（自买入后最低价上行幅度 %），
+    /// 并按 `_rel_price_trend` 摆动结构填充 `nearestFallLegMaxDrop3sPct`（买入点位
+    /// 最邻近的下跌腿内 3 秒最大跌幅 %）。
     pub fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
         self.states.get(token).map(|s| {
             let mut snap = s.rsi.snapshot();
@@ -157,6 +159,8 @@ impl FactorAggregator {
                     snap.rebound_from_buy_low_pct = Some((cur - low) / low * 100.0);
                 }
             }
+            snap.nearest_fall_leg_max_drop3s_pct =
+                crate::trend_cognition::nearest_fall_leg_max_drop3s_pct_from_state(s);
             snap
         })
     }
