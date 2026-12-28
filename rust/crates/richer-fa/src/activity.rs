@@ -173,6 +173,8 @@ pub(crate) fn activity_needs_wallet<S: crate::keys::KeyLookup>(
             "splitBuyBnb90",
             "splitBuyWallets90",
             "splitBuySharePct90",
+            "tailBuyBnb4s",
+            "tailBuyBnb6s",
         ]
         .iter()
         .any(|k| set.has_key(k)),
@@ -557,12 +559,13 @@ pub fn activity_factors(
     now_ms: TimeMs,
     fp: &FactorParams,
     needed: Option<&IndexSet<String>>,
+    machine_wallets: Option<&IndexSet<String>>,
 ) -> ActivityFactors {
     if !need_any(&ACTIVITY_FACTOR_KEYS, needed) {
         return ActivityFactors::empty();
     }
     let events = parse_activity_events(state, true, activity_needs_wallet(needed));
-    activity_factors_view(state, &events, now_ms, fp, needed)
+    activity_factors_view(state, &events, now_ms, fp, needed, machine_wallets)
 }
 
 pub(crate) fn activity_factors_view<S: crate::keys::KeyLookup>(
@@ -571,6 +574,7 @@ pub(crate) fn activity_factors_view<S: crate::keys::KeyLookup>(
     now_ms: TimeMs,
     fp: &FactorParams,
     needed: Option<&S>,
+    machine_wallets: Option<&IndexSet<String>>,
 ) -> ActivityFactors {
     if !need_any(&ACTIVITY_FACTOR_KEYS, needed) {
         return ActivityFactors::empty();
@@ -680,11 +684,23 @@ pub(crate) fn activity_factors_view<S: crate::keys::KeyLookup>(
             t15_max_buy = e_bnb;
         }
         if e_buy {
-            if e_ts >= w4 {
-                tail_buy4s += e_bnb;
-            }
-            if e_ts >= w6 {
-                tail_buy6s += e_bnb;
+            // tailBuyBnb4s/6s 剔除机器钱包（machine-wallets.json 名单；wallet=sender||trader
+            // 即活动事件 w 口径）。机器人刷量买单不算买入确认；名单缺失/为空时不剔除。
+            let is_machine = match machine_wallets {
+                Some(set) if !set.is_empty() => match &e.w {
+                    WalletKey::Str(w) => set.contains(*w),
+                    WalletKey::Owned(w) => set.contains(w.as_str()),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if !is_machine {
+                if e_ts >= w4 {
+                    tail_buy4s += e_bnb;
+                }
+                if e_ts >= w6 {
+                    tail_buy6s += e_bnb;
+                }
             }
         }
         if e_ts >= w300 {

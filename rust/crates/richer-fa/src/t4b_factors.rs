@@ -74,7 +74,14 @@ pub(crate) fn build_t4b_factors(
         Vec::new()
     };
     let activity: ActivityFactors = if need_any(&ACTIVITY_FACTOR_KEYS, needed) {
-        activity_factors_view(state, &act_events, now_ms, fp, needed)
+        activity_factors_view(
+            state,
+            &act_events,
+            now_ms,
+            fp,
+            needed,
+            shared.machine_wallets.as_ref(),
+        )
     } else {
         ActivityFactors::empty()
     };

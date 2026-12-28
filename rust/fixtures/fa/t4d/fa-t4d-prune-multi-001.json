@@ -1547,7 +1547,7 @@
       "anchorTickIsBuy": 0,
       "buyTickBnb": null,
       "tailBuyBnb4s": 0,
-      "tailBuyBnb6s": 4.1,
+      "tailBuyBnb6s": 4,
       "splitBuyBnb90": 0,
       "splitBuySharePct90": 0,
       "splitBuyWallets90": 0,
@@ -4056,5 +4056,5 @@
     }
   },
   "events": [],
-  "fixtureSha256": "078f3b407295997a33cdc66462aa7ded03913c2d932eb632321429e9d68b03b3"
+  "fixtureSha256": "53e53f6ba6887f1902c793ff25ae4919941669d357006b5b0a4007527fa38eb9"
 }

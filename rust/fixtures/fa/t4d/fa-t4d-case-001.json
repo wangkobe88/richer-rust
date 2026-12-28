@@ -3478,8 +3478,8 @@
       "anchor15sMaxBuyBnb": 0.1,
       "anchorTickIsBuy": 1,
       "buyTickBnb": 0.1,
-      "tailBuyBnb4s": 0.2,
-      "tailBuyBnb6s": 0.2,
+      "tailBuyBnb4s": 0.1,
+      "tailBuyBnb6s": 0.1,
       "splitBuyBnb90": 0,
       "splitBuySharePct90": 0,
       "splitBuyWallets90": 0,
@@ -6441,5 +6441,5 @@
     }
   },
   "events": [],
-  "fixtureSha256": "ee82122f9eef7998af237f85a092f0e87ddf112364c688b09f554f3d30e0438c"
+  "fixtureSha256": "79273f1324ac1c6ba6fc679ceacbb3dbba338879eb5f0be4e4596b5549a62f58"
 }

@@ -12786,7 +12786,7 @@
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 3.549383,
       "tailBuyBnb4s": 0.589,
-      "tailBuyBnb6s": 1.9053,
+      "tailBuyBnb6s": 1.5078,
       "actSellBnb": 3.6720369999999996,
       "actNetBnb": -0.12265399999999937,
       "actTotalBnb": 7.22142,
@@ -16057,8 +16057,8 @@
       "famousPartialHoldSharePct": 0,
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 6.80926,
-      "tailBuyBnb4s": 3.3713,
-      "tailBuyBnb6s": 4.1112,
+      "tailBuyBnb4s": 2.4631,
+      "tailBuyBnb6s": 3.203,
       "actSellBnb": 1.46863,
       "actNetBnb": 5.34063,
       "actTotalBnb": 8.27789,
@@ -17693,8 +17693,8 @@
       "famousPartialHoldSharePct": 0,
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 3.5400490000000002,
-      "tailBuyBnb4s": 1.9151,
-      "tailBuyBnb6s": 2.6714,
+      "tailBuyBnb4s": 1.3027,
+      "tailBuyBnb6s": 2.0589,
       "actSellBnb": 2.9702640000000002,
       "actNetBnb": 0.569785,
       "actTotalBnb": 6.510313,
@@ -19329,8 +19329,8 @@
       "famousPartialHoldSharePct": 0,
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 3.5400490000000002,
-      "tailBuyBnb4s": 1.9151,
-      "tailBuyBnb6s": 2.6714,
+      "tailBuyBnb4s": 1.3027,
+      "tailBuyBnb6s": 2.0589,
       "actSellBnb": 2.9702640000000002,
       "actNetBnb": 0.569785,
       "actTotalBnb": 6.510313,
@@ -20150,5 +20150,5 @@
     }
   },
   "events": [],
-  "fixtureSha256": "af2f1036d4f6167c08d309fd44eb9348f2a8bc2dfcbd4c61978faf91ee90b83e"
+  "fixtureSha256": "b811fddb7bf287850c124bda2e3d410b97e5b007e21ad082ca4e73fa1ea1644f"
 }

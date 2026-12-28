@@ -1204,3 +1204,72 @@ fn source_guards_no_panic_clock_or_numeric_round() {
     assert_eq!(ALMOST_LAUNCH_PCT, 10.0);
     let _ = QuietExitSnap::default();
 }
+
+#[test]
+fn tail_buy_excludes_machine_wallets_4s_6s_full_and_subset() {
+    let t0 = 1_700_000_000_000.0f64;
+    let now = t0 + 60_000.0;
+    let mut fa = make_fa(FaConfig::default());
+    register(&mut fa, "0xmach", t0, None);
+    let mut seq = 0i64;
+    let mut mk = |fa: &mut FactorAggregator, ts: f64, buy: bool, bnb: f64, sender: Option<&str>, trader: Option<&str>| {
+        seq += 1;
+        let mut t = base_tick(
+            "0xmach",
+            if buy { "buy" } else { "sell" },
+            ts,
+            2e-5,
+            bnb,
+        );
+        t.block_number = Some(100 + seq);
+        t.log_index = Some(seq);
+        t.sender_address = sender.map(|s| s.to_string());
+        t.trader_address = trader.map(|s| s.to_string());
+        fa.process_tick(&t, ProcessOptions { emit_factors: false, defer_wallet: false })
+            .expect("tick");
+    };
+    // 4s window buys: machine (sender) 0.2224 + normal 0.1404 = 0.3628
+    mk(&mut fa, now - 500.0, true, 0.2224, Some("0xmachine"), Some("0xrouter"));
+    mk(&mut fa, now - 3_000.0, true, 0.1404, Some("0xnormal"), Some("0xrouter"));
+    // 6s-only buys: normal 0.02 + machine (trader-only wallet) 0.5 -> 0.52
+    mk(&mut fa, now - 5_000.0, true, 0.02, Some("0xnormal2"), None);
+    mk(&mut fa, now - 5_500.0, true, 0.5, None, Some("0xbot"));
+    // in-window sell: never counted by tailBuy, still in actTotalBnb
+    mk(&mut fa, now - 1_000.0, false, 1.7, Some("0xseller"), None);
+
+    // ① roster absent: legacy semantics (machine included)
+    let f_none = fa.build_factor_map("0xmach", now).expect("factors");
+    assert!((num(&f_none, "tailBuyBnb4s") - 0.3628).abs() < 1e-12);
+    assert!((num(&f_none, "tailBuyBnb6s") - 0.8828).abs() < 1e-12);
+
+    // ② roster loaded: tailBuy4s/6s exclude machine wallets (sender or trader wallet)
+    fa.set_machine_wallets_for_test(Some(vec![
+        "0xMACHINE".to_string(),
+        "0xbot".to_string(),
+    ]));
+    let f = fa.build_factor_map("0xmach", now).expect("factors");
+    assert!((num(&f, "tailBuyBnb4s") - 0.1404).abs() < 1e-12);
+    assert!((num(&f, "tailBuyBnb6s") - 0.1604).abs() < 1e-12);
+    // actTotalBnb / actBuyBnb / actSellBnb remain all-wallet (machine still counts)
+    // 10s window: buys 0.2224+0.1404+0.02+0.5=0.8828, sells 1.7
+    assert!((num(&f, "actBuyBnb") - 0.8828).abs() < 1e-9);
+    assert!((num(&f, "actSellBnb") - 1.7).abs() < 1e-9);
+    assert!((num(&f, "actTotalBnb") - 2.5828).abs() < 1e-9);
+
+    // ③ needed-keys subset path (trigger factor map): same machine-excluded values
+    let needed: indexmap::IndexSet<String> = ["tailBuyBnb4s", "tailBuyBnb6s"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let f_sub = fa
+        .build_factor_map_with_needed("0xmach", now, Some(&needed))
+        .expect("subset factors");
+    assert!((num(&f_sub, "tailBuyBnb4s") - 0.1404).abs() < 1e-12);
+    assert!((num(&f_sub, "tailBuyBnb6s") - 0.1604).abs() < 1e-12);
+
+    // ④ empty roster behaves like absent roster
+    fa.set_machine_wallets_for_test(Some(vec![]));
+    let f_empty = fa.build_factor_map("0xmach", now).expect("factors");
+    assert!((num(&f_empty, "tailBuyBnb4s") - 0.3628).abs() < 1e-12);
+    assert!((num(&f_empty, "tailBuyBnb6s") - 0.8828).abs() < 1e-12);
+}

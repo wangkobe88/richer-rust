@@ -1125,7 +1125,14 @@ pub(crate) fn build_subset_factor_map_inner(
                 need("anchorTickIsBuy") || need("buyTickBnb") || need("anchor15sMaxBuyBnb");
             let need_wallet = crate::activity::activity_needs_wallet(Some(eff));
             let events = parse_activity_events(state, need_anchor, need_wallet);
-            let a = activity_factors_view(state, &events, now_ms, fp, Some(eff));
+            let a = activity_factors_view(
+                state,
+                &events,
+                now_ms,
+                fp,
+                Some(eff),
+                shared.machine_wallets.as_ref(),
+            );
             for k in act_keys {
                 factors.fields.insert(k.into(), activity_value(&a, k));
             }

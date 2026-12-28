@@ -7960,8 +7960,8 @@
       "famousPartialHoldSharePct": 0,
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 0.0999,
-      "tailBuyBnb4s": 0.0999,
-      "tailBuyBnb6s": 0.0999,
+      "tailBuyBnb4s": 0.05,
+      "tailBuyBnb6s": 0.05,
       "actSellBnb": 0.5499,
       "actNetBnb": -0.45000000000000007,
       "actTotalBnb": 0.6498,
@@ -9658,8 +9658,8 @@
       "famousPartialHoldSharePct": 0,
       "famousPartialSinceBuySec": null,
       "actBuyBnb": 0.17440000000000003,
-      "tailBuyBnb4s": 0.021,
-      "tailBuyBnb6s": 0.021,
+      "tailBuyBnb4s": 0.02,
+      "tailBuyBnb6s": 0.02,
       "actSellBnb": 0.132,
       "actNetBnb": 0.04240000000000002,
       "actTotalBnb": 0.3064,
@@ -13739,5 +13739,5 @@
     }
   },
   "events": [],
-  "fixtureSha256": "d655003a4804cc9edfc4cb4954ee872f0b6c8b524e299fdcc2691c7520ba758f"
+  "fixtureSha256": "a629482e5a47c7c9327927a301c2814514f61ef73bbb439a4c7521d7a459dd9f"
 }
