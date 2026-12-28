@@ -856,10 +856,27 @@ pub fn token_lifecycle_global_route(state: &WebAppState, req: &Request) -> Respo
     lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v, exp.as_deref())
 }
 
+/// `GET /api/pattern-types`：点位模式类型定义（买/卖模式，信号页「买入条件配置」按
+/// patternType 拆解展示用；每次请求现读配置=热生效，不依赖引擎重启）。
+pub fn pattern_types_route(state: &WebAppState) -> Response {
+    match load_pattern_type_config(state) {
+        Ok(cfg) => ok_data(serde_json::json!({
+            "version": cfg.version,
+            "fallbackLabel": cfg.fallback_label,
+            "patterns": cfg.definitions_json(),
+            "sellPatterns": cfg.sell_definitions_json(),
+        })),
+        Err(e) => error_json(500, &e),
+    }
+}
+
 /// 路由入口：`/api/experiment/:id/token-lifecycle` → `(experiment_id)`；
 /// `/api/token-lifecycle` → 全局（按 token 找最新 run）。
 pub fn route(state: &WebAppState, req: &Request) -> Option<Response> {
     let path = req.path();
+    if crate::w2::match_pattern(path, &["api", "pattern-types"]).is_some() {
+        return Some(pattern_types_route(state));
+    }
     if crate::w2::match_pattern(path, &["api", "token-lifecycle"]).is_some() {
         return Some(token_lifecycle_global_route(state, req));
     }

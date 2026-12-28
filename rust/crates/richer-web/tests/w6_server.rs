@@ -489,6 +489,18 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(spts_b[0]["signalId"], "sig-sell-new");
     assert_eq!(spts_b[0]["patternType"]["id"], "rsi_exhaust_stall");
 
+    // pattern-types definitions endpoint（信号卡「买入条件配置」按 patternType 拆解展示源）。
+    let r = http_request(addr, "GET", "/api/pattern-types", &[], None);
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["success"], true);
+    assert!(j["data"]["version"].as_str().unwrap().starts_with("PAT-"));
+    assert_eq!(j["data"]["patterns"].as_array().unwrap().len(), 5);
+    assert!(!j["data"]["patterns"][0]["condition"].as_str().unwrap().is_empty());
+    assert_eq!(j["data"]["sellPatterns"].as_array().unwrap().len(), 2);
+    assert!(j["data"]["sellPatterns"][0]["legNames"].is_array());
+    assert_eq!(j["data"]["sellPatterns"][0]["side"], "sell");
+
     // Missing token → 400.
     let r = http_request(addr, "GET", "/api/token-lifecycle", &[], None);
     assert_eq!(r.status, 400);

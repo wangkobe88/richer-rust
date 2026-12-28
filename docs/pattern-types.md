@@ -43,6 +43,8 @@
   - 实时/虚拟：`richer-engine/src/abstract/buy_path.rs`（买）/ `sell_path.rs`（卖）；默认配置由 `richer-cli` 读取 `config/pattern-types/default.json` 注入。
   - 回测：`richer-backtest/src/backtest_runtime.rs`（买/卖）；`richer-cli` 回测初始化注入。
   - 卖出分类严格腿绑定：`classify_sell_for_leg(leg_name, leg_condition, factors)` 先按 `legNames` 精确匹配卖腿名，再按腿条件串的模式子串唯一命中；不做因子兜底。
+- Web API：`GET /api/pattern-types` 返回买卖模式定义（`version/fallbackLabel/patterns/sellPatterns`，卖出模式含 `legNames`；每次请求现读配置=热生效），供信号卡「买入条件配置 / 卖出条件配置」按 patternType 拆解展示。
+  - 信号页信号卡（`experiment_signals.js`）：买信号「📋 买入条件配置（点位模式版）」拆成 **盘面类型 tokenType 子句 + 点位模式 patternType（名称/id/表达式+因子 chips）+ 其它要求（去掉 tokenType 子句与模式表达式后的剩余子句）**，原始 FA 因子表达式折叠在 `<details>` 内；无模式/拆不开时回落原表达式。卖信号命中卖出模式（`metadata.patternType` 或物化卖腿包内 `name` 匹配 `legNames`，RSI 分支 B 阈值差靠腿名绑定）时显示「点位模式 patternType 表达式 + 其它要求」，原始卖腿条件折叠在 `<details>` 内。
 - Web API：`/api/experiment/:id/token-lifecycle` 与 `/api/token-lifecycle` 响应新增
   `patternTypes` / `patternTypesVersion` / `patternFallbackLabel` / `patternPoints`，
   以及卖出侧 `sellPatternTypes` / `sellPatternPoints` / `sellPatternEvalFrames` / `sellPatternEvalPoints`。

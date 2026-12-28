@@ -266,6 +266,15 @@ impl PatternTypeConfig {
                 m.insert("description".into(), Value::String(p.description.clone()));
                 m.insert("condition".into(), Value::String(p.condition.clone()));
                 m.insert("side".into(), Value::String("sell".into()));
+                m.insert(
+                    "legNames".into(),
+                    Value::Array(
+                        p.leg_names
+                            .iter()
+                            .map(|n| Value::String(n.clone()))
+                            .collect(),
+                    ),
+                );
                 m.insert("otherRequirements".into(), Value::String(p.other_requirements.clone()));
                 m.insert("requiresPosition".into(), Value::Bool(p.requires_position));
                 Value::Object(m)

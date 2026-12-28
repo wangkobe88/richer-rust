@@ -467,6 +467,10 @@ class ExperimentSignals {
     // 卖信号类型卡显式提示「注册表未加载」，不静默缺表达式
     this._sellPointTypeRegistry = null;
     this._sellPointTypeRegistryError = '';
+    // 点位模式类型（patternType）定义：/api/pattern-types（信号卡「买入条件配置」按
+    // 盘面类型 tokenType + 点位模式 patternType + 其它要求 拆解展示用；null=未加载/失败回落原表达式）
+    this._patternTypeConfig = null;
+    this._patternTypeConfigPromise = null;
 
     this.init();
   }
@@ -1072,6 +1076,8 @@ class ExperimentSignals {
         this.updateExperimentHeader(experimentResponse.data);
         // T202 策略库形状：拉包物化腿供条件表达式/因子 chips 展示（旧内嵌腿形状零改动）
         await this._loadStrategyPackLegs();
+        // 点位模式定义（买入/卖出条件按 patternType 拆解展示；失败时条件区回落原始表达式）
+        await this.ensurePatternTypes();
 
         // 🔥 如果是回测实验，异步获取源实验的区块链信息（用于生成GMGN链接）
         if (this._isBacktest && this._sourceExperimentId) {
@@ -1824,6 +1830,109 @@ class ExperimentSignals {
       console.error('获取 Holder 序列失败:', error);
       return { success: false, data: [] };
     }
+  }
+
+  /**
+   * 加载点位模式类型定义（`/api/pattern-types`，memoized）——信号卡「买入条件配置」
+   * 按 盘面类型 tokenType + 点位模式 patternType + 其它要求 拆解展示用；失败不阻塞页面。
+   */
+  async ensurePatternTypes() {
+    if (this._patternTypeConfig) return this._patternTypeConfig;
+    if (!this._patternTypeConfigPromise) {
+      this._patternTypeConfigPromise = fetch('/api/pattern-types')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json && json.success && json.data) {
+            this._patternTypeConfig = {
+              version: json.data.version || '',
+              fallbackLabel: json.data.fallbackLabel || '',
+              patterns: Array.isArray(json.data.patterns) ? json.data.patterns : [],
+              sellPatterns: Array.isArray(json.data.sellPatterns) ? json.data.sellPatterns : [],
+            };
+            return this._patternTypeConfig;
+          }
+          return null;
+        })
+        .catch((err) => {
+          console.warn('⚠️ 点位模式定义加载失败（条件区回落原始表达式）:', err);
+          return null;
+        });
+    }
+    return this._patternTypeConfigPromise;
+  }
+
+  /**
+   * 解析信号对应的点位模式定义（patternType）：
+   * - 优先 metadata.patternType.id（新信号由引擎/回测写入）；
+   * - 买入：腿条件里模式表达式子串命中（config condition 为买腿条件精确子串）；
+   * - 卖出：先按触发卖腿绑定的 legNames 精确匹配（物化腿保留包内 name），再按表达式子串唯一命中。
+   * 无命中返回 null（调用方保持原表达式展示）。
+   */
+  _resolvePatternDefForSignal(side, legCondition, strategyId, metadata = {}) {
+    const cfg = this._patternTypeConfig;
+    if (!cfg) return null;
+    const defs = side === 'sell' ? (cfg.sellPatterns || []) : (cfg.patterns || []);
+    if (!defs.length) return null;
+    const metaPt = metadata && metadata.patternType;
+    if (metaPt && metaPt.id) {
+      const hit = defs.find((d) => d && d.id === metaPt.id);
+      if (hit) return hit;
+    }
+    if (side === 'sell') {
+      const leg = this._getLegForSignal('sell', strategyId);
+      const legName = leg && leg.name ? String(leg.name).trim() : '';
+      if (legName) {
+        const hit = defs.find((d) => d && Array.isArray(d.legNames)
+          && d.legNames.some((n) => String(n).trim() === legName));
+        if (hit) return hit;
+      }
+    }
+    if (legCondition) {
+      const hits = defs
+        .filter((d) => d && typeof d.condition === 'string' && d.condition && legCondition.includes(d.condition))
+        .sort((a, b) => b.condition.length - a.condition.length);
+      if (hits.length) return hits[0];
+    }
+    return null;
+  }
+
+  /** 按物化腿 id 取策略腿对象（无 id 取首腿，与 _getBuyCondition 同口径；不写留痕）。 */
+  _getLegForSignal(action, strategyId = null) {
+    const cfg = this.experimentConfig && this.experimentConfig.strategiesConfig;
+    if (!cfg) return null;
+    const strategies = action === 'buy' ? cfg.buyStrategies : cfg.sellStrategies;
+    if (!Array.isArray(strategies) || strategies.length === 0) return null;
+    const enriched = strategies.map((s, idx) => ({
+      ...s,
+      id: s.id || `${action}_${idx}_${s.priority || 0}`,
+    }));
+    if (strategyId) {
+      return enriched.find((s) => s.id === strategyId) || null;
+    }
+    return enriched[0] || null;
+  }
+
+  /**
+   * 把买腿条件拆成 patternType 版本三段：
+   * 盘面类型子句（tokenType == ...）+ 点位模式表达式（def.condition 精确子串）+
+   * 其它要求（剩余子句）。结构不符返回 null（调用方回落原表达式，不硬拆）。
+   */
+  _splitBuyConditionByPattern(condition, def) {
+    if (!condition || !def || typeof def.condition !== 'string' || !def.condition) return null;
+    let body = condition;
+    let tokenTypeClause = null;
+    const tokRe = /^(\(?tokenType\s*==\s*"[^"]*"(?:\s+OR\s+tokenType\s*==\s*"[^"]*")*\)?)\s+AND\s+/;
+    const m = tokRe.exec(body);
+    if (m) {
+      tokenTypeClause = m[1].trim();
+      body = body.slice(m[0].length);
+    }
+    const idx = body.indexOf(def.condition);
+    if (idx < 0) return null;
+    const before = body.slice(0, idx).trim().replace(/\s+AND\s*$/, '').trim();
+    const after = body.slice(idx + def.condition.length).trim().replace(/^AND\s+/, '').trim();
+    const otherRequirements = [before, after].filter(Boolean).join(' AND ');
+    return { tokenTypeClause, patternExpr: def.condition, otherRequirements };
   }
 
   /** 拉取代币生命周期分类段（实验级分类 run） */
@@ -5487,6 +5596,13 @@ class ExperimentSignals {
       const buyCondition = isManualTrade ? null : this._getBuyCondition('buy', strategyId);
       // 腿未命中留痕（紧跟查询取走，单次消费）
       const buyLegMiss = this._takeLegLookupMiss('buy', strategyId);
+      // 点位模式（patternType）拆解：买入条件 = 盘面类型 tokenType 子句 AND 点位模式表达式 AND 其它要求
+      const buyPatternDef = buyCondition
+        ? this._resolvePatternDefForSignal('buy', buyCondition, strategyId, metadata)
+        : null;
+      const buyPatternSplit = buyPatternDef
+        ? this._splitBuyConditionByPattern(buyCondition, buyPatternDef)
+        : null;
       // 获取购买轮次，用于显示对应的预检查条件
       const buyRound = pf.buyRound || 1;
       const preBuyCheckCondition = this._getPreBuyCheckCondition('buy', buyRound);
@@ -6098,20 +6214,65 @@ class ExperimentSignals {
         ? '<span class="ml-1 text-xs px-2 py-1 bg-red-200 text-red-900 rounded-full font-bold">🚫 永久阻断</span>'
         : '';
 
-      // 显示实验配置的策略条件
+      // 显示实验配置的策略条件（买入条件按 patternType 拆解：盘面类型 tokenType +
+      // 点位模式 patternType 表达式 + 其它要求；拆不开或模式未加载时回落原表达式）
+      let buyConditionHtml = '';
+      if (buyCondition) {
+        if (buyPatternDef && buyPatternSplit) {
+          const ptLabel = buyPatternDef.label || buyPatternDef.id;
+          const ptId = buyPatternDef.id;
+          const lc = metadata.tokenLifecycle && typeof metadata.tokenLifecycle === 'object' ? metadata.tokenLifecycle : null;
+          const tokClause = buyPatternSplit.tokenTypeClause
+            || (metadata.trendFactors && metadata.trendFactors.tokenType
+              ? `tokenType == "${metadata.trendFactors.tokenType}"` : '');
+          const tokNote = lc && lc.label ? `（${this._escapeHtml(String(lc.label))}）` : '';
+          buyConditionHtml = `
+            <div class="text-xs mb-1">
+              <span class="font-semibold text-amber-200">📋 买入条件配置（点位模式版）:</span>
+              ${this._packVersionNote ? `<span class="text-yellow-600">${this._escapeHtml(this._packVersionNote)}</span>` : ''}
+              <div class="mt-1 flex flex-wrap items-center gap-1">
+                <span class="px-1.5 py-0.5 rounded bg-sky-900 text-sky-200 font-semibold">盘面类型 tokenType</span>
+                ${tokClause
+                  ? `<code class="px-2 py-0.5 bg-gray-900 rounded text-xs text-sky-200 break-all">${this._escapeHtml(tokClause)}</code>${tokNote}${this._renderConditionFactorChips(tokClause, metadata)}`
+                  : '<span class="text-gray-400">（本腿无条件子句）</span>'}
+              </div>
+              <div class="mt-1">
+                <span class="px-1.5 py-0.5 rounded bg-purple-900 text-purple-200 font-semibold">点位模式 patternType</span>
+                <span class="ml-1 font-semibold text-purple-200">${this._escapeHtml(String(ptLabel))}</span>
+                <span class="text-purple-300">（${this._escapeHtml(String(ptId))}）</span>
+                <code class="ml-1 px-2 py-0.5 bg-gray-900 rounded text-xs text-purple-200 break-all">${this._escapeHtml(buyPatternSplit.patternExpr)}</code>
+                ${this._renderConditionFactorChips(buyPatternSplit.patternExpr, metadata)}
+              </div>
+              ${buyPatternSplit.otherRequirements ? `
+              <div class="mt-1">
+                <span class="px-1.5 py-0.5 rounded bg-amber-900 text-amber-200 font-semibold">其它要求</span>
+                <code class="ml-1 px-2 py-0.5 bg-gray-900 rounded text-xs text-amber-200 break-all">${this._escapeHtml(buyPatternSplit.otherRequirements)}</code>
+                ${this._renderConditionFactorChips(buyPatternSplit.otherRequirements, metadata)}
+              </div>` : ''}
+              <details class="mt-1">
+                <summary class="cursor-pointer text-xs text-amber-300 hover:text-amber-200">原始买腿条件（FA 因子表达式）</summary>
+                <code class="mt-1 inline-block px-2 py-0.5 bg-gray-900 rounded text-xs text-amber-200 break-all">${this._escapeHtml(buyCondition)}</code>
+                ${this._renderConditionFactorChips(buyCondition, metadata)}
+              </details>
+            </div>
+          `;
+        } else {
+          buyConditionHtml = `
+            <div class="text-xs mb-1">
+              <span class="font-semibold text-amber-200">📋 买入条件配置:</span>
+              <code class="ml-2 px-2 py-0.5 bg-gray-900 rounded text-xs text-amber-200 break-all">${this._escapeHtml(buyCondition)}</code>
+              ${this._packVersionNote ? `<span class="text-yellow-600">${this._escapeHtml(this._packVersionNote)}</span>` : ''}
+              ${this._renderConditionFactorChips(buyCondition, metadata)}
+            </div>
+          `;
+        }
+      }
       let strategyConfigHtml = '';
       if (buyCondition || buyLegMiss || preBuyCheckCondition || gmgnCheckCondition || pf.permanentBlockCondition) {
         strategyConfigHtml = `
           <div class="mb-2 pb-2 border-b border-amber-300">
             ${buyLegMiss ? `<div class="text-xs mb-1">${this._legLookupMissNote(buyLegMiss, 'text-amber-300')}</div>` : ''}
-            ${buyCondition ? `
-              <div class="text-xs mb-1">
-                <span class="font-semibold text-amber-200">📋 买入条件配置:</span>
-                <code class="ml-2 px-2 py-0.5 bg-gray-900 rounded text-xs text-amber-200 break-all">${this._escapeHtml(buyCondition)}</code>
-                ${this._packVersionNote ? `<span class="text-yellow-600">${this._escapeHtml(this._packVersionNote)}</span>` : ''}
-                ${this._renderConditionFactorChips(buyCondition, metadata)}
-              </div>
-            ` : ''}
+            ${buyConditionHtml}
             ${preBuyCheckCondition ? `
               <div class="text-xs">
                 <span class="font-semibold text-amber-200">🔍 预检查条件配置 (第${buyRound}轮${buyRound > 1 ? '购买' : ''}):</span>
@@ -6583,6 +6744,10 @@ class ExperimentSignals {
       const sellLegMiss = this._takeLegLookupMiss('sell', strategyId);
       const sellIsHardExitId = Object.prototype.hasOwnProperty.call(SELL_HARD_EXIT_LABELS, String(strategyId || ''));
       const sellThresholds = sellCondition ? this._parseBuyCondition(sellCondition) : {};
+      // 点位模式（patternType）拆解：卖出条件 = 点位模式表达式 + 其它要求（如 profitPercent 门槛）
+      const sellPatternDef = sellCondition
+        ? this._resolvePatternDefForSignal('sell', sellCondition, strategyId, metadata)
+        : null;
 
       // 辅助函数：格式化数值
       const formatNum = (val, decimals = 2) => val !== undefined && val !== null ? Number(val).toFixed(decimals) : 'N/A';
@@ -6593,7 +6758,37 @@ class ExperimentSignals {
       // 含 marketCap/realHoldDuration/entryMarketCap 等全部卖腿条件因子）
       let sellStrategyConfigHtml = '';
       if (sellCondition) {
-        sellStrategyConfigHtml = `
+        if (sellPatternDef) {
+          const ptLabel = sellPatternDef.label || sellPatternDef.id;
+          const ptId = sellPatternDef.id;
+          const otherReq = sellPatternDef.otherRequirements || '';
+          sellStrategyConfigHtml = `
+          <div class="mb-2 pb-2 border-b border-blue-300">
+            <div class="text-xs">
+              <span class="font-semibold text-blue-900">📋 卖出条件配置（点位模式版）:</span>
+              ${this._packVersionNote ? `<span class="text-yellow-700">${this._escapeHtml(this._packVersionNote)}</span>` : ''}
+              <div class="mt-1">
+                <span class="px-1.5 py-0.5 rounded bg-teal-200 text-teal-900 font-semibold">点位模式 patternType</span>
+                <span class="ml-1 font-semibold text-blue-900">${this._escapeHtml(String(ptLabel))}</span>
+                <span class="text-blue-800">（${this._escapeHtml(String(ptId))}）</span>
+                <code class="ml-1 px-2 py-0.5 bg-blue-200 rounded text-xs text-blue-900 break-all">${this._escapeHtml(String(sellPatternDef.condition))}</code>
+                ${this._renderConditionFactorChips(String(sellPatternDef.condition), metadata)}
+              </div>
+              ${otherReq ? `
+              <div class="mt-1">
+                <span class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 font-semibold">其它要求</span>
+                <span class="ml-1 text-blue-900">${this._escapeHtml(String(otherReq))}</span>
+              </div>` : ''}
+              <details class="mt-1">
+                <summary class="cursor-pointer text-xs text-blue-700 hover:text-blue-900">原始卖腿条件（策略包）</summary>
+                <code class="mt-1 inline-block px-2 py-0.5 bg-blue-200 rounded text-xs text-blue-900 break-all">${this._escapeHtml(sellCondition)}</code>
+                ${this._renderConditionFactorChips(sellCondition, metadata)}
+              </details>
+            </div>
+          </div>
+          `;
+        } else {
+          sellStrategyConfigHtml = `
           <div class="mb-2 pb-2 border-b border-blue-300">
             <div class="text-xs">
               <span class="font-semibold text-blue-900">📋 卖出条件配置:</span>
@@ -6603,6 +6798,7 @@ class ExperimentSignals {
             </div>
           </div>
         `;
+        }
       } else if (sellLegMiss && !sellIsHardExitId) {
         sellStrategyConfigHtml = `
           <div class="mb-2 pb-2 border-b border-blue-300">
