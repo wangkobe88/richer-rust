@@ -55,13 +55,12 @@
       "shortLabel": "RSI反转",
       "family": "sell_rsi_reversal",
       "color": "#14b8a6",
-      "description": "RSI 上涨后缩量反转卖点：10 交易块涨幅≥4% ∧ 量能收缩≤70% ∧ 价格较上块收盘下跌 ∧ RSI 回落。卖腿的 profitPercent 利润门槛（分支B≥6% / 分支C≥15%）属于卖腿「其它要求」，不纳入点位模式表达式。",
+      "description": "RSI 上涨后缩量反转卖点：10 交易块涨幅≥4% ∧ 量能收缩≤70% ∧ 价格较上块收盘下跌 ∧ RSI 回落。卖腿条件与该表达式同文（2026-12-28 用户裁定：只要求形态本身，无 profitPercent 门槛）。",
       "condition": "tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev",
       "legNames": [
-        "上涨后缩量反转全清（分支B：利润≥6%）",
-        "上涨后缩量反转全清（分支C：利润≥15%）"
+        "上涨后缩量反转全清（RSI 回落）"
       ],
-      "otherRequirements": "卖腿其它要求：分支B profitPercent >= 6 且 blockVolShrinkPct <= 65；分支C profitPercent >= 15 且 blockVolShrinkPct <= 70"
+      "otherRequirements": "无（卖腿条件与点位模式表达式同文）"
     },
     {
       "id": "rsi_exhaust_stall",
@@ -69,12 +68,12 @@
       "shortLabel": "RSI滞涨",
       "family": "sell_rsi_stall",
       "color": "#22c55e",
-      "description": "RSI 高位缩量滞涨卖点：10 交易块涨幅≥6% ∧ 量能收缩≤60% ∧ 当前块卖盘占比≥50% ∧ RSI 高位≥60。卖腿的 profitPercent ≥8% 属于卖腿「其它要求」，不纳入点位模式表达式。",
+      "description": "RSI 高位缩量滞涨卖点：10 交易块涨幅≥6% ∧ 量能收缩≤60% ∧ 当前块卖盘占比≥50% ∧ RSI 高位≥60。卖腿条件与该表达式同文（2026-12-28 用户裁定：只要求形态本身，无 profitPercent 门槛）。",
       "condition": "tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60",
       "legNames": [
-        "上涨后缩量滞涨全清（RSI 高位·分支A）"
+        "上涨后缩量滞涨全清（RSI 高位）"
       ],
-      "otherRequirements": "卖腿其它要求：profitPercent >= 8"
+      "otherRequirements": "无（卖腿条件与点位模式表达式同文）"
     }
   ]
 }

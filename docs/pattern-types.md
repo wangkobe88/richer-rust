@@ -3,14 +3,13 @@
 ## 概念
 
 - **买入点位** = **盘面类型（tokenType）** + **点位模式类型（patternType）** + **其它要求**。
-- **卖出点位**（基于卖腿，如 RSI 卖腿）= **点位模式类型（patternType）** + **其它要求**（如 `profitPercent` 利润门槛；卖腿没有 tokenType 维度）。
+- **卖出点位**（基于卖腿，如 RSI 卖腿）= **点位模式类型（patternType）** + **其它要求**（卖腿没有 tokenType 维度；2026-12-28 用户裁定 RSI 卖腿只要求形态本身，无 `profitPercent` 利润门槛）。
 
 - 盘面类型 = `config/token-lifecycle/default.json` 定义的生命周期类别（`tokenType`）。
 - 点位模式类型 = `config/pattern-types/default.json` 定义：买入模式在 `patterns`，卖出模式在 `sellPatterns`；每条模式有 `id / label / shortLabel / family / color / description / condition`（卖出模式另有 `legNames` 绑定卖腿名、`otherRequirements` 展示说明、`requiresPosition` 标记）。
   `condition` 是一段 ConditionEvaluator 因子表达式（不得引用 `tokenType`）；买入腿条件应包含对应模式表达式子串
-  （`buy condition = tokenType 子句 AND patternType 表达式 AND 其它要求`）；卖出腿条件 = `patternType 表达式 AND 其它要求`
-  （如 RSI 卖腿的 `profitPercent >= 6/8/15` 利润门槛归入其它要求，不写进 patternType 表达式，这样全生命周期无持仓逐帧扫描也能看到可卖点位）。
-- 其它要求 = 买入侧的连续可交易时长、`uniqueTraderCount`、`tailBuy*`、`famousBuySharePct` 等；卖出侧的 `profitPercent` 利润门槛等。
+  （`buy condition = tokenType 子句 AND patternType 表达式 AND 其它要求`）；卖出腿条件 = `patternType 表达式`（2026-12-28 主包 v40 起 RSI 卖腿与表达式同文，无利润门槛）。
+- 其它要求 = 买入侧的连续可交易时长、`uniqueTraderCount`、`tailBuy*`、`famousBuySharePct` 等；卖出侧现行无其它要求（`otherRequirements` 保留展示字段）。
 
 ## 默认模式（`config/pattern-types/default.json`）
 
@@ -26,11 +25,12 @@
 
 | id | 名称 | 短名 | 覆盖卖腿 / 其它要求 |
 |---|---|---|---|
-| `rsi_exhaust_reversal` | 上涨后缩量反转（RSI 回落） | RSI反转 | `rsiExhaustReversal`（其它要求 `profitPercent >= 6` / `blockVolShrinkPct <= 65`）、`rsiExhaustLateReversal`（其它要求 `profitPercent >= 15`） |
-| `rsi_exhaust_stall` | 上涨后缩量滞涨（RSI 高位） | RSI滞涨 | `rsiExhaustStall`（其它要求 `profitPercent >= 8`） |
+| `rsi_exhaust_reversal` | 上涨后缩量反转（RSI 回落） | RSI反转 | `rsiExhaustReversal`（条件与表达式同文，无其它要求） |
+| `rsi_exhaust_stall` | 上涨后缩量滞涨（RSI 高位） | RSI滞涨 | `rsiExhaustStall`（条件与表达式同文，无其它要求） |
 
-卖出点位模式表达式只保留卖点形态（如 `tradedBlkChg10Pct / blockVolShrinkPct / priceVsPrevBlockClosePct / rsiLife / curBlockSellSharePct`），
-`profitPercent` 利润门槛与分支更严格的量能子句属于「其它要求」；`legNames` 用于卖信号严格腿绑定分类（止损腿不会被因子同形误标）。
+卖出点位模式表达式即卖腿全部条件（`tradedBlkChg10Pct / blockVolShrinkPct / priceVsPrevBlockClosePct / rsiLife / curBlockSellSharePct`）；
+2026-12-28 用户裁定去掉 RSI 卖腿的 `profitPercent` 利润门槛（原分支B/C 合并为 `rsiExhaustReversal`，卖 23→22 腿）；
+`legNames` 用于卖信号严格腿绑定分类（止损腿不会被因子同形误标）。
 卖出点位模式在图表中使用独立绿/青色系（reversal `#14b8a6` / stall `#22c55e`），与买入点位的蓝/紫/黄/玫瑰/橙色调区分。
 
 ## 实现
@@ -61,7 +61,7 @@
 
 - `cargo test -p richer-strategy --lib pattern_type --offline`
   - 默认配置编译、5 个买入模式与 v39 买腿映射全覆盖（每条买腿恰命中 1 个模式；`hot_uptrend_pullback` 不覆盖主包任何旧腿）；
-  - 2 个 RSI 卖出模式与 v39 三条 RSI 卖腿映射全覆盖（其他卖腿/止损腿不命中）、严格腿绑定、requiresPosition 跳过逐帧扫描、其它要求字段；
+  - 2 个 RSI 卖出模式与主包两条 RSI 卖腿映射全覆盖（其他卖腿/止损腿不命中）、严格腿绑定、requiresPosition 跳过逐帧扫描、其它要求字段；卖腿条件与模式表达式同文、无 `profitPercent` 门槛；
   - 因子表分类 + 腿条件子串优先级；未知因子 / tokenType 引用 / 买卖 id 重复拒绝。
 - `cargo test -p richer-web --test w6_server --offline`
   - 生命周期 API 返回 patternTypes/patternPoints；旧信号按 trendFactors 回溯、新信号读 metadata.patternType。
