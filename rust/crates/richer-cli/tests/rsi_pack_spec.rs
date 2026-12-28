@@ -376,3 +376,37 @@ fn tbshare_candidate_pack_validates_and_high_liq_share_gate() {
         .as_str().unwrap().contains("tailBuyBnb4s >= 0.03 AND (tailBuyShare4s IS NULL OR (actTotalBnb >= 5"));
     assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
 }
+
+#[test]
+fn tbconfirm_candidate_pack_validates_and_adds_15s_bucket_and_sr_block_buy() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-tbconfirm.json"),
+    )
+    .expect("read tbconfirm pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse tbconfirm pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let tier = "(tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02))";
+    let old = "(tailBuyShare4s IS NULL OR (actTotalBnb >= 5 AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 OR actTotalBnb IS NULL) AND tailBuyShare4s >= 0.00667))";
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 25);
+    let mut tiered = 0; let mut sr = 0;
+    for l in legs {
+        let c = l["condition"].as_str().expect("condition");
+        let pr = l["priority"].as_i64().unwrap();
+        assert!(!c.contains(old), "旧 v43 share 子句应全部替换: prio {pr}");
+        if c.contains(tier) { tiered += 1; } else { assert_eq!(pr, 45); }
+        let is_sr = (25..=29).contains(&pr) || (35..=39).contains(&pr);
+        if is_sr {
+            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05"), "小反弹支须带 curBlockBuyBnb >= 0.05: prio {pr}");
+            sr += 1;
+        } else {
+            assert!(!c.contains("curBlockBuyBnb >= 0.05"), "非小反弹支不得带 curBlockBuyBnb>=0.05: prio {pr}");
+        }
+    }
+    assert_eq!(tiered, 24);
+    assert_eq!(sr, 10, "小反弹支 10 条买腿（P25-29/P35-39）");
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
+}
