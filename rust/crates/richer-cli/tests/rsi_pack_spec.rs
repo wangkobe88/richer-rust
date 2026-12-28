@@ -74,9 +74,9 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "max10sDropPct 过滤（不接急跌）: {c}"
         );
         let prio = l["priority"].as_i64().expect("priority number");
-        assert!(c.ends_with(" AND evenClusterHoldCircPct <= 41.9"), "v45 全买腿须带 evenClusterHoldCircPct <= 41.9: prio {prio} {c}");
+        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick < 1.9"), "v46 全买腿须带 idle < 1.9: prio {prio} {c}");
         if (25..=29).contains(&prio) || (35..=39).contains(&prio) {
-            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9"), "v44/v45 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
+            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9"), "v44/v45/v46 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
         } else {
             assert!(!c.contains("curBlockBuyBnb >= 0.05"), "v44 非小反弹支不得带 curBlockBuyBnb>=0.05: prio {prio}");
         }
@@ -544,12 +544,12 @@ fn sellrsi40_candidate_pack_validates_and_gates_rsi_floor() {
         }
     }
     assert_eq!(floored, 2);
-    let main_text = std::fs::read_to_string(
-        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    let v45_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-evencluster.json"),
     )
-    .expect("read main pack");
-    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
-    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v45 逐字相同");
+    .expect("read v45 equivalent pack");
+    let v45_v: serde_json::Value = serde_json::from_str(&v45_text).expect("parse v45 equivalent pack json");
+    assert_eq!(v["definition"]["buyLegs"], v45_v["definition"]["buyLegs"], "候选包买腿须与 v45 等价包逐字相同");
 }
 
 #[test]
@@ -572,13 +572,13 @@ fn profit10_candidate_pack_validates_and_raises_branch_b_profit_floor() {
         "(profitPercent >= 10 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
         "分支 B profitPercent 须为 >= 10"
     );
-    let main_text = std::fs::read_to_string(
-        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    let v45_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-evencluster.json"),
     )
-    .expect("read main pack");
-    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
-    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v45 逐字相同");
-    let main_sell = main_v["definition"]["sellLegs"].as_array().expect("main sellLegs");
+    .expect("read v45 equivalent pack");
+    let v45_v: serde_json::Value = serde_json::from_str(&v45_text).expect("parse v45 equivalent pack json");
+    assert_eq!(v["definition"]["buyLegs"], v45_v["definition"]["buyLegs"], "候选包买腿须与 v45 等价包逐字相同");
+    let main_sell = v45_v["definition"]["sellLegs"].as_array().expect("v45 sellLegs");
     for (a, b) in sell_legs.iter().zip(main_sell.iter()) {
         if a["id"] == "rsiExhaustReversal" {
             continue;
