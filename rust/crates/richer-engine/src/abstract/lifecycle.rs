@@ -1498,6 +1498,9 @@ impl AbstractEngine {
         for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
             fa_keys.insert_str(k);
         }
+        for k in richer_core::zigzag::SYNTHETIC_ZIGZAG_FACTOR_KEYS {
+            fa_keys.insert_str(k);
+        }
         for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             fa_keys.insert_str(k);
         }

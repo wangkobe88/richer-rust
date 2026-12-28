@@ -49,9 +49,11 @@ pub fn is_synthetic_derived_key(key: &str) -> bool {
     SYNTHETIC_DERIVED_FACTOR_KEYS.contains(&key)
 }
 
-/// 所有合成因子键（RSI 系列 + 派生系列）。
+/// 所有合成因子键（RSI 系列 + ZigZag 结构系列 + 派生系列）。
 pub fn is_synthetic_factor_key(key: &str) -> bool {
-    crate::rsi::is_synthetic_rsi_key(key) || is_synthetic_derived_key(key)
+    crate::rsi::is_synthetic_rsi_key(key)
+        || crate::zigzag::is_synthetic_zigzag_key(key)
+        || is_synthetic_derived_key(key)
 }
 
 /// 派生键依赖的 FA 键；非派生键返回空切片。

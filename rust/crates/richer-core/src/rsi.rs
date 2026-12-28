@@ -19,7 +19,10 @@
 //!
 //! 这些键不进入 FA 全量 490 因子表（键集/哈希被大量 parity fixture 锁定），
 //! 而是由 FA 状态按需快照、在买入/卖出条件评估前注入 `FactorResults`（与
-//! `tokenType` 同款特殊因子机制）。
+//! `tokenType` 同款特殊因子机制）。同一快照另挂 ZigZag 摆动结构合成因子
+//! （`crate::zigzag`，阈值 15%），随 RSI 快照一起注入评估前因子表。
+
+use crate::zigzag::ZigzagTracker;
 
 /// 固定块 RSI 周期列表（块数）。
 pub const FIXED_RSI_PERIODS: [usize; 4] = [2, 6, 20, 50];
@@ -152,11 +155,19 @@ pub struct RsiFactorSnapshot {
     pub rsi_swing_bear_div: Option<f64>,
     /// 当块下影收回率 ∈ [0,1]：`(close - low)/(high - low)`；块内振幅 <0.5% → 0.5。
     pub cur_blk_recovery_ratio: Option<f64>,
+    /// ZigZag（15%）已完成的「High→Low」回调折返次数（Low 确认=自低点反弹 ≥15%）。
+    pub zigzag_reversal_count: Option<f64>,
+    /// ZigZag（15%）完整折返周期次数（High→Low→后续 High）。
+    pub zigzag_cycle_count: Option<f64>,
+    /// 上述折返周期中后续 High 创新高的次数。
+    pub zigzag_cycle_new_high_count: Option<f64>,
+    /// 已完成 High→Low 回调的最大深度（%）。
+    pub zigzag_max_pullback_pct: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
-    /// 与 `SYNTHETIC_RSI_FACTOR_KEYS` 同序的键值对。
-    pub fn pairs(&self) -> [(&'static str, Option<f64>); 17] {
+    /// RSI/量能/背离合成键 + ZigZag 结构合成键（与注入顺序一致）。
+    pub fn pairs(&self) -> [(&'static str, Option<f64>); 21] {
         [
             ("rsiBlock2", self.rsi_block2),
             ("rsiBlock6", self.rsi_block6),
@@ -175,6 +186,10 @@ impl RsiFactorSnapshot {
             ("rsiSwingBullDiv", self.rsi_swing_bull_div),
             ("rsiSwingBearDiv", self.rsi_swing_bear_div),
             ("curBlkRecoveryRatio", self.cur_blk_recovery_ratio),
+            ("zigzagReversalCount", self.zigzag_reversal_count),
+            ("zigzagCycleCount", self.zigzag_cycle_count),
+            ("zigzagCycleNewHighCount", self.zigzag_cycle_new_high_count),
+            ("zigzagMaxPullbackPct", self.zigzag_max_pullback_pct),
         ]
     }
 }
@@ -251,6 +266,8 @@ pub struct RsiTracker {
     last_confirmed_low: Option<SwingAnchor>,
     high_track: Option<SwingTrack>,
     last_confirmed_high: Option<SwingAnchor>,
+    /// 15% ZigZag 折返结构（逐笔可靠价；合成因子）。
+    zigzag: ZigzagTracker,
 }
 
 impl RsiTracker {
@@ -276,6 +293,14 @@ impl RsiTracker {
             let ts = if ts_ms.is_finite() { ts_ms } else { 0.0 };
             (ts / 450.0).floor() as i64
         });
+        // ZigZag 结构逐笔可靠价推进（逐 tick，不是块收盘；旧块迟到行不喂）。
+        let zigzag_feed = match self.cur_block {
+            Some(cur) => bn >= cur,
+            None => true,
+        };
+        if zigzag_feed {
+            self.zigzag.on_price_tick(price_bnb);
+        }
         match self.cur_block {
             None => {
                 self.cur_block = Some(bn);
@@ -594,6 +619,19 @@ impl RsiTracker {
             rsi_swing_bull_div: swing_bull,
             rsi_swing_bear_div: swing_bear,
             cur_blk_recovery_ratio,
+            zigzag_reversal_count: self
+                .zigzag
+                .seen()
+                .then(|| self.zigzag.reversal_count() as f64),
+            zigzag_cycle_count: self.zigzag.seen().then(|| self.zigzag.cycle_count() as f64),
+            zigzag_cycle_new_high_count: self
+                .zigzag
+                .seen()
+                .then(|| self.zigzag.cycle_new_high_count() as f64),
+            zigzag_max_pullback_pct: self
+                .zigzag
+                .seen()
+                .then(|| self.zigzag.max_pullback_pct()),
         }
     }
 }

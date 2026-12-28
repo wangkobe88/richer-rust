@@ -35,6 +35,49 @@ fn rsi_synthetic_keys_accepted_in_buy_and_sell_conditions() {
 }
 
 #[test]
+fn zigzag_synthetic_keys_accepted_and_injected() {
+    let ks = FactorKeySets::baseline();
+    let legs: JsVal = serde_json::from_value(serde_json::json!([{
+        "condition": "zigzagCycleCount >= 1 AND zigzagReversalCount >= 1 AND zigzagCycleNewHighCount >= 0 AND zigzagMaxPullbackPct >= 15"
+    }]))
+    .unwrap();
+    let r = validate_legs("buy", &legs, &ks);
+    assert!(r.valid, "buy zigzag condition rejected: {:?}", r.errors);
+    let bad: JsVal = serde_json::from_value(serde_json::json!([{
+        "condition": "zigzagCycleCountTypo >= 1"
+    }]))
+    .unwrap();
+    assert!(!validate_legs("buy", &bad, &ks).valid);
+
+    let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(10.0))]);
+    let snap = RsiFactorSnapshot {
+        zigzag_reversal_count: Some(2.0),
+        zigzag_cycle_count: Some(1.0),
+        zigzag_cycle_new_high_count: Some(1.0),
+        zigzag_max_pullback_pct: Some(22.5),
+        ..Default::default()
+    };
+    let fr = base.with_extra_numbers(snap.pairs());
+    match &fr {
+        FactorResults::Object(obj) => {
+            assert_eq!(obj.get_str("zigzagReversalCount"), Some(&JsValue::Number(2.0)));
+            assert_eq!(obj.get_str("zigzagCycleCount"), Some(&JsValue::Number(1.0)));
+            assert_eq!(obj.get_str("zigzagCycleNewHighCount"), Some(&JsValue::Number(1.0)));
+            assert_eq!(obj.get_str("zigzagMaxPullbackPct"), Some(&JsValue::Number(22.5)));
+        }
+        other => panic!("unexpected FactorResults: {other:?}"),
+    }
+    // 缺数据（默认快照）→ 注入 Null（条件裸比较恒 false fail-closed）
+    let fr_null = base.with_extra_numbers(RsiFactorSnapshot::default().pairs());
+    match &fr_null {
+        FactorResults::Object(obj) => {
+            assert_eq!(obj.get_str("zigzagCycleCount"), Some(&JsValue::Null));
+        }
+        other => panic!("unexpected FactorResults: {other:?}"),
+    }
+}
+
+#[test]
 fn factor_results_extra_numbers_inject_and_keep_nulls() {
     let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(10.0))]);
     let snap = RsiFactorSnapshot {

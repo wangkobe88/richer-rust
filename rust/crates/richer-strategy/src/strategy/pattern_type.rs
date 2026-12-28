@@ -52,6 +52,9 @@ pub fn default_pattern_known_factor_keys() -> HashSet<String> {
     for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
         out.insert(k.to_string());
     }
+    for k in richer_core::zigzag::SYNTHETIC_ZIGZAG_FACTOR_KEYS {
+        out.insert(k.to_string());
+    }
     for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
         out.insert(k.to_string());
     }

@@ -128,6 +128,9 @@ pub fn build_backtest_strategy_bundle(
         for k in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
             set.insert_str(k);
         }
+        for k in richer_core::zigzag::SYNTHETIC_ZIGZAG_FACTOR_KEYS {
+            set.insert_str(k);
+        }
         for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             set.insert_str(k);
         }
@@ -177,7 +180,9 @@ pub fn build_backtest_strategy_bundle(
                 if k == "tokenType" {
                     continue;
                 }
-                if richer_core::rsi::is_synthetic_rsi_key(&k) {
+                if richer_core::rsi::is_synthetic_rsi_key(&k)
+                    || richer_core::zigzag::is_synthetic_zigzag_key(&k)
+                {
                     if !synthetic_rsi_keys.contains(&k) {
                         synthetic_rsi_keys.push(k);
                     }

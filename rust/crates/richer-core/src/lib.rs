@@ -28,6 +28,7 @@ pub mod time;
 pub mod timer;
 pub mod types;
 pub mod wallet_profile;
+pub mod zigzag;
 
 pub use error::{RicherError, RicherResult};
 pub use time::{Clock, FixedClock, ManualClock, SystemClock, TimeMs};

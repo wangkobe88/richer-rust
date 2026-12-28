@@ -83,6 +83,9 @@ pub fn validate_legs_value(side: &JsVal, legs: &JsVal, key_sets: &FactorKeySets)
         for key in richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS {
             k.insert_str(key);
         }
+        for key in richer_core::zigzag::SYNTHETIC_ZIGZAG_FACTOR_KEYS {
+            k.insert_str(key);
+        }
         for key in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             k.insert_str(key);
         }
