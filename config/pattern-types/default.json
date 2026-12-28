@@ -54,7 +54,7 @@
       "label": "上涨后缩量反转（RSI 回落）",
       "shortLabel": "RSI反转",
       "family": "sell_rsi_reversal",
-      "color": "#f472b6",
+      "color": "#14b8a6",
       "description": "RSI 上涨后缩量反转卖点：10 交易块涨幅≥4% ∧ 量能收缩≤70% ∧ 价格较上块收盘下跌 ∧ RSI 回落。卖腿的 profitPercent 利润门槛（分支B≥6% / 分支C≥15%）属于卖腿「其它要求」，不纳入点位模式表达式。",
       "condition": "tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev",
       "legNames": [
@@ -68,7 +68,7 @@
       "label": "上涨后缩量滞涨（RSI 高位）",
       "shortLabel": "RSI滞涨",
       "family": "sell_rsi_stall",
-      "color": "#ef4444",
+      "color": "#22c55e",
       "description": "RSI 高位缩量滞涨卖点：10 交易块涨幅≥6% ∧ 量能收缩≤60% ∧ 当前块卖盘占比≥50% ∧ RSI 高位≥60。卖腿的 profitPercent ≥8% 属于卖腿「其它要求」，不纳入点位模式表达式。",
       "condition": "tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60",
       "legNames": [
