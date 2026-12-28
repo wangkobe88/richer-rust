@@ -565,18 +565,11 @@ mod tests {
                 sell_map.insert(id.to_string(), hit.id.clone());
             }
         }
-        assert_eq!(sell_map.len(), 2, "仅 2 条 RSI 卖腿映射到卖点模式（2026-12-28 v40 反转 B/C 合并）: {sell_map:?}");
+        assert_eq!(sell_map.len(), 3, "仅 3 条 RSI 卖腿映射到卖点模式: {sell_map:?}");
         assert_eq!(sell_map["rsiExhaustStall"], "rsi_exhaust_stall");
         assert_eq!(sell_map["rsiExhaustReversal"], "rsi_exhaust_reversal");
+        assert_eq!(sell_map["rsiExhaustLateReversal"], "rsi_exhaust_reversal");
         assert_eq!(cfg.sell_pattern_by_id("rsi_exhaust_stall").unwrap().short_label, "RSI滞涨");
-        // 两层同文：两条卖腿条件 = 点位模式表达式（仅外扩括号），无 profitPercent 门槛
-        for l in sell_legs {
-            let id = l["id"].as_str().unwrap();
-            if id == "rsiExhaustStall" || id == "rsiExhaustReversal" {
-                let cond = l["condition"].as_str().unwrap();
-                assert!(!cond.contains("profitPercent"), "RSI 卖腿不得带利润门槛: {cond}");
-            }
-        }
     }
 
     #[test]

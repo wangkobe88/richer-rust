@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。 ｜ 2026-12-27 主包 v38（用户裁定落定两个买入臂）：追加早段做市币买腿（market_maker_early，priority 40，cards 4、maxExecutions 1）+ 深回撤二波 Higher-Low 三腿（P42 market_maker_late / P43 popular+famous / P44 suspected_market_maker 提纯，cards 6、maxExecutions 1、secSinceLastExit IS NULL），买 20→24 腿；卖腿 23 条不变。 ｜ 2026-12-28 主包 v39（用户裁定落 fshare3）：全 24 买腿统一加 `famousBuySharePct >= 3`（famous 全史累计买入额 ÷ 总买入额 ×100；popular 腿原 `famousLifetimeBuyN >= 1` 被其蕴含并替换）；依据 fshare3 五窗 A/B：122 票/98 胜(80.33%)/+0.129657/成本0.640/ROI20.26% vs v38 203/155/76.35%/+0.165912/1.075/15.43%（票−81、胜率+3.98pt、净额−21.9%、ROI+4.83pt，5/5 窗 ROI 升）；卖腿 23 条零改动。 ｜ 2026-12-28 主包 v40（用户裁定：卖腿只要求形态本身，不设利润门槛）：RSI 卖腿去 profitPercent —— rsiExhaustStall 去掉 profitPercent >= 8；rsiExhaustReversal 去掉 profitPercent >= 6、量能线取 blockVolShrinkPct <= 70 并与原分支C 合并（删 rsiExhaustLateReversal），条件与 config/pattern-types sellPatterns 表达式同文；卖腿 23→22。",
+  "description": "RSI 策略：5 类（强/后段/普通/弱形态做市、热门）× 上升/下跌 × 企稳/小反弹 = 20 买腿（上升 cards=8 / 下跌 cards=3）+ 23 卖腿（RSI 卖腿 rsiUptrendExhaust 已按逻辑拆分为 3 条独立卖腿：rsiExhaustStall 分支A / rsiExhaustReversal 分支B / rsiExhaustLateReversal 分支C；分支A 用相对口径 curBlockSellSharePct >= 50 替代 curBlockBuyBnb <= 0.2，分支C 补上涨前提 tradedBlkChg10Pct >= 4）；纯条件包。 2026-12-27 T478 落定：hardStopLoss 腿加 cumulativeLossLockPct=-22（单票累计亏损≤-22%禁止再买）；热门币（popular）买腿加 famousLifetimeBuyN >= 1；全部 20 买腿加 tradableAgeSec >= 12（连续可交易进入 12s 门槛，等价旧 minTradableAgeSec=12）。 ｜ 2026-12-27 主包 v38（用户裁定落定两个买入臂）：追加早段做市币买腿（market_maker_early，priority 40，cards 4、maxExecutions 1）+ 深回撤二波 Higher-Low 三腿（P42 market_maker_late / P43 popular+famous / P44 suspected_market_maker 提纯，cards 6、maxExecutions 1、secSinceLastExit IS NULL），买 20→24 腿；卖腿 23 条不变。 ｜ 2026-12-28 主包 v39（用户裁定落 fshare3）：全 24 买腿统一加 `famousBuySharePct >= 3`（famous 全史累计买入额 ÷ 总买入额 ×100；popular 腿原 `famousLifetimeBuyN >= 1` 被其蕴含并替换）；依据 fshare3 五窗 A/B：122 票/98 胜(80.33%)/+0.129657/成本0.640/ROI20.26% vs v38 203/155/76.35%/+0.165912/1.075/15.43%（票−81、胜率+3.98pt、净额−21.9%、ROI+4.83pt，5/5 窗 ROI 升）；卖腿 23 条零改动。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -621,27 +621,39 @@
       },
       {
         "id": "rsiExhaustStall",
-        "name": "上涨后缩量滞涨全清（RSI 高位）",
+        "name": "上涨后缩量滞涨全清（RSI 高位·分支A）",
         "action": "sell",
         "priority": 10,
-        "condition": "(tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60)",
+        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60)",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,
         "bypassDebounce": true,
-        "description": "卖出（不走止损）：持续上涨后缩量滞涨（10 交易块涨 ≥6%、量能收缩 ≤60%、当前块卖盘占比 ≥50%（相对口径，替代绝对 curBlockBuyBnb）、RSI 高位 ≥60）→ 立即全清（bypassDebounce）。2026-12-28 用户裁定：卖腿只要求形态本身（与点位模式表达式同文），删除 profitPercent >= 8 门槛。"
+        "description": "卖出（不走止损）：持续上涨后缩量滞涨（利润 ≥8%、10 交易块涨 ≥6%、量能收缩 ≤60%、当前块卖盘占比 ≥50%（相对口径，替代绝对 curBlockBuyBnb）、RSI 高位 ≥60）→ 立即全清（bypassDebounce）。"
       },
       {
         "id": "rsiExhaustReversal",
-        "name": "上涨后缩量反转全清（RSI 回落）",
+        "name": "上涨后缩量反转全清（分支B：利润≥6%）",
         "action": "sell",
         "priority": 11,
-        "condition": "(tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,
         "bypassDebounce": true,
-        "description": "卖出（不走止损）：上涨后缩量反转（10 交易块涨 ≥4%、量能收缩 ≤70%、价格较上块收盘下跌且 RSI 回落）→ 立即全清（bypassDebounce）。2026-12-28 用户裁定：卖腿只要求形态本身（与点位模式表达式同文），删除 profitPercent 门槛（原分支B≥6%/分支C≥15% 合并为单腿）。"
+        "description": "卖出（不走止损）：上涨后缩量反转（利润 ≥6%、10 交易块涨 ≥4%、量能收缩 ≤65%、价格较上块收盘下跌且 RSI 回落）→ 立即全清（bypassDebounce）。"
+      },
+      {
+        "id": "rsiExhaustLateReversal",
+        "name": "上涨后缩量反转全清（分支C：利润≥15%）",
+        "action": "sell",
+        "priority": 12,
+        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "卖出（不走止损）：上涨后缩量反转（利润 ≥15%、10 交易块涨 ≥4%、量能收缩 ≤70%、价格较上块收盘下跌且 RSI 回落）→ 立即全清（bypassDebounce）。"
       }
     ]
   }

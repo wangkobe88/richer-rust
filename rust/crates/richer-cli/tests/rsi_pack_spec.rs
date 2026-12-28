@@ -201,46 +201,30 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     }
     // 2026-12-27 四窗 A/B：删除 profitLockExit 5 腿（卖 30→25），走 RSI + 其余止损腿
     // 2026-12-27 agy 审计 P0-1：删除 4 条恒被卖门拒的 weakZhuang* 死检测腿（卖 25→21）
-    // 2026-12-28 主包 v40（用户裁定）：RSI 卖腿只要求形态本身（与点位模式表达式同文），删除 profitPercent 门槛；
-    // 原分支B（≥6%/shrink≤65）与分支C（≥15%/shrink≤70）合并为单腿 rsiExhaustReversal（卖 23→22 腿）。
+    // 2026-12-27 主包 v37：RSI 卖腿 rsiUptrendExhaust 拆为 3 条独立卖腿（+2 → 卖 23 腿）并落 splitref 分支A/C 修正
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
-    assert_eq!(sell_legs.len(), 22, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除；RSI 反转 B/C 合并（卖 23→22）");
+    assert_eq!(sell_legs.len(), 23, "profitLockExit 5 腿 + weakZhuang* 4 死腿已删除；RSI 卖腿拆 3 条（卖 21→23）");
     assert!(
         sell_legs.iter().all(|l| l["id"] != "rsiUptrendExhaust"),
         "旧合并 RSI 卖腿 rsiUptrendExhaust 应已被拆分替换"
     );
-    assert!(
-        sell_legs.iter().all(|l| l["id"] != "rsiExhaustLateReversal"),
-        "分支C rsiExhaustLateReversal 已并入 rsiExhaustReversal（无 profit 门槛后与分支B 冗余）"
-    );
     let stall = sell_legs.iter().find(|l| l["id"] == "rsiExhaustStall").expect("rsiExhaustStall");
     assert_eq!(stall["priority"], serde_json::json!(10));
     let stall_c = stall["condition"].as_str().expect("stall condition");
-    assert!(stall_c.contains("curBlockSellSharePct >= 50"), "滞涨须用相对口径 curBlockSellSharePct >= 50: {stall_c}");
-    assert!(!stall_c.contains("curBlockBuyBnb"), "滞涨不再用绝对口径 curBlockBuyBnb: {stall_c}");
-    assert!(stall_c.contains("rsiLife >= 60"), "滞涨须带 rsiLife >= 60: {stall_c}");
-    assert!(!stall_c.contains("profitPercent"), "滞涨只要求形态本身，不得带 profitPercent 门槛: {stall_c}");
+    assert!(stall_c.contains("curBlockSellSharePct >= 50"), "分支A 须用相对口径 curBlockSellSharePct >= 50: {stall_c}");
+    assert!(!stall_c.contains("curBlockBuyBnb"), "分支A 不再用绝对口径 curBlockBuyBnb: {stall_c}");
+    assert!(stall_c.contains("rsiLife >= 60"), "分支A 须带 rsiLife >= 60: {stall_c}");
     let rev = sell_legs.iter().find(|l| l["id"] == "rsiExhaustReversal").expect("rsiExhaustReversal");
     assert_eq!(rev["priority"], serde_json::json!(11));
     let rev_c = rev["condition"].as_str().expect("rev condition");
-    assert!(rev_c.contains("tradedBlkChg10Pct >= 4"), "反转须带上涨前提 tradedBlkChg10Pct >= 4: {rev_c}");
-    assert!(rev_c.contains("blockVolShrinkPct <= 70"), "反转量能线 <=70（原分支C）: {rev_c}");
-    assert!(rev_c.contains("priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev"), "反转条件: {rev_c}");
-    assert!(!rev_c.contains("profitPercent"), "反转只要求形态本身，不得带 profitPercent 门槛: {rev_c}");
-    // 两层同文：卖腿条件须含 pattern-types sellPatterns 的表达式原文
-    let pt_text = std::fs::read_to_string(root.join("config/pattern-types/default.json"))
-        .expect("read pattern-types");
-    let pt: serde_json::Value = serde_json::from_str(&pt_text).expect("parse pattern-types");
-    let sell_patterns = pt["sellPatterns"].as_array().expect("sellPatterns");
-    for (leg_c, pid) in [(stall_c, "rsi_exhaust_stall"), (rev_c, "rsi_exhaust_reversal")] {
-        let pat = sell_patterns
-            .iter()
-            .find(|p| p["id"] == pid)
-            .unwrap_or_else(|| panic!("sellPatterns 缺 {pid}"));
-        let expr = pat["condition"].as_str().expect("pattern condition");
-        assert!(leg_c.contains(expr), "卖腿条件须含点位模式表达式原文（两层同文, {pid}）: {leg_c}");
-    }
-    for l in [stall, rev] {
+    assert!(rev_c.contains("profitPercent >= 6 AND tradedBlkChg10Pct >= 4"), "分支B 条件: {rev_c}");
+    assert!(rev_c.contains("priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev"), "分支B 条件: {rev_c}");
+    let late = sell_legs.iter().find(|l| l["id"] == "rsiExhaustLateReversal").expect("rsiExhaustLateReversal");
+    assert_eq!(late["priority"], serde_json::json!(12));
+    let late_c = late["condition"].as_str().expect("late condition");
+    assert!(late_c.contains("profitPercent >= 15 AND tradedBlkChg10Pct >= 4"), "分支C 须补上涨前提 tradedBlkChg10Pct >= 4: {late_c}");
+    assert!(late_c.contains("blockVolShrinkPct <= 70"), "分支C 条件: {late_c}");
+    for l in [stall, rev, late] {
         assert_eq!(l["action"], serde_json::json!("sell"));
         assert_eq!(l["cards"], serde_json::json!("all"));
         assert_eq!(l["cooldownSec"], serde_json::json!(10));
