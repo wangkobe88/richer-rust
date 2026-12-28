@@ -311,3 +311,40 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "仅 hardStopLoss 带 cumulativeLossLockPct"
     );
 }
+
+#[test]
+fn tbscale_candidate_pack_validates_and_tiers_tail_buy_share() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-tbscale.json"),
+    )
+    .expect("read tbscale pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse tbscale pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let ks = FactorKeySets::baseline();
+    let res = validate_pack(&def, &ks);
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+
+    let tier = "(tailBuyShare4s IS NULL OR (actTotalBnb >= 5 AND tailBuyShare4s >= 0.08) OR (actTotalBnb >= 2 AND actTotalBnb < 5 AND tailBuyShare4s >= 0.03) OR ((actTotalBnb < 2 OR actTotalBnb IS NULL) AND tailBuyShare4s >= 0.00667))";
+    let old = "(tailBuyShare4s IS NULL OR tailBuyShare4s >= 0.00667)";
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 25, "买腿 25 条");
+    let mut tiered = 0;
+    for l in legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(!c.contains(old), "旧单线 share 子句应全部替换: prio {}", l["priority"]);
+        if c.contains(tier) {
+            tiered += 1;
+        } else {
+            assert_eq!(l["priority"], serde_json::json!(45), "仅 P45 不带 tail 条件");
+        }
+    }
+    assert_eq!(tiered, 24, "20 通用 + P40(补) + P42/43/44 = 24 条带三档 share 子句");
+    let p40 = legs.iter().find(|l| l["priority"] == serde_json::json!(40)).expect("P40");
+    let p40_c = p40["condition"].as_str().expect("P40 condition");
+    assert!(
+        p40_c.contains("tailBuyBnb4s >= 0.03 AND (tailBuyShare4s IS NULL OR (actTotalBnb >= 5"),
+        "P40 须在 tailBuyBnb4s >= 0.03 后追加三档 share 条件: {p40_c}"
+    );
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9, "卖腿 9 条沿用主包");
+}
