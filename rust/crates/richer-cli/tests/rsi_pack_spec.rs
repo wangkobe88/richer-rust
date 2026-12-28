@@ -586,3 +586,28 @@ fn profit10_candidate_pack_validates_and_raises_branch_b_profit_floor() {
         assert_eq!(a, b, "除分支 B 外其余卖腿须与主包 v45 逐字相同");
     }
 }
+
+#[test]
+fn idle19_candidate_pack_validates_and_gates_substantial_tick_idle() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-idle19.json"),
+    )
+    .expect("read idle19 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse idle19 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 25);
+    for l in buy_legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick >= 1.9"), "idle19 门缺失: prio {} {c}", l["priority"]);
+    }
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "候选包卖腿须与主包 v45 逐字相同");
+}
