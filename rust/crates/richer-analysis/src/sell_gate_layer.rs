@@ -5,8 +5,9 @@ use richer_strategy::JsVal;
 use serde_json::Value;
 
 use crate::factor_sell_filter::{
-    judge_factor_sell_filter_opt, JudgeFactorSellFilterResult, DOWNTREND_CONFIRM_DEPTH_PCT,
-    DOWNTREND_CONFIRM_SEC, MM_LOSS_BROKEN_GAP64_PCT, MM_LOSS_BROKEN_IDLE_SEC,
+    is_hard_stop_loss_condition, judge_factor_sell_filter_opt, JudgeFactorSellFilterResult,
+    DOWNTREND_CONFIRM_DEPTH_PCT, DOWNTREND_CONFIRM_SEC, MM_LOSS_BROKEN_GAP64_PCT,
+    MM_LOSS_BROKEN_IDLE_SEC,
 };
 use crate::jsutil::*;
 use crate::sell_side::dip_bounce_exit::DIP_BOUNCE_EXIT_BUY_TYPE;
@@ -76,9 +77,10 @@ pub fn sell_gate_def(id: &str) -> Option<SellGateDef> {
     }
 }
 
-pub const SELL_GATE_EXEMPT_LABELS: [(&str, &str); 9] = [
+pub const SELL_GATE_EXEMPT_LABELS: [(&str, &str); 10] = [
     ("mm_loss_broken", "做市亏损形态失去（T246）"),
     ("downtrend_confirmed", "下跌趋势确认且亏损（T257b）"),
+    ("hard_stop_loss", "硬止损兜底腿（T479）"),
     ("famous_cheap_exit", "famous 低价建仓止盈（T219）"),
     ("spike_trim", "冲高落袋 1 卡腿（T269）"),
     ("smart_unwound", "聪明钱大持仓已基本卖出（T318）"),
@@ -212,6 +214,7 @@ pub fn resolve_sell_gate_activation() -> Activation {
 pub struct Arms {
     pub stall_leg: bool,
     pub downtrend_leg: bool,
+    pub hard_stop_leg: bool,
     pub spike_leg: bool,
     pub spike_trim_exempt: bool,
     pub profit_lock_leg: bool,
@@ -258,6 +261,7 @@ impl Arms {
         JsVal::object_pairs([
             ("stallLeg", JsVal::Bool(self.stall_leg)),
             ("downtrendLeg", JsVal::Bool(self.downtrend_leg)),
+            ("hardStopLeg", JsVal::Bool(self.hard_stop_leg)),
             ("spikeLeg", JsVal::Bool(self.spike_leg)),
             ("spikeTrimExempt", JsVal::Bool(self.spike_trim_exempt)),
             ("profitLockLeg", JsVal::Bool(self.profit_lock_leg)),
@@ -469,6 +473,7 @@ pub fn evaluate_sell_gate_arms(
     let dip_bounce_exit_leg = false;
     let entry_small_sell_bundle_exit_leg =
         matches!(cond, Some(t) if is_entry_small_sell_bundle_exit_condition(t));
+    let hard_stop_leg = matches!(cond, Some(t) if is_hard_stop_loss_condition(t));
 
     let mm_loss_broken_exempt = false;
     let mm_shape_broken_long_exempt = false;
@@ -507,6 +512,8 @@ pub fn evaluate_sell_gate_arms(
         JsVal::str("mm_shape_broken")
     } else if downtrend_confirmed_exempt {
         JsVal::str("downtrend_confirmed")
+    } else if hard_stop_leg {
+        JsVal::str("hard_stop_loss")
     } else if famous_cheap_exit {
         JsVal::str("famous_cheap_exit")
     } else {
@@ -521,6 +528,7 @@ pub fn evaluate_sell_gate_arms(
         && !mm_shape_broken_long_exempt
         && !downtrend_confirmed_exempt
         && !downtrend_leg
+        && !hard_stop_leg
         && !famous_cheap_exit;
 
     // smart_hold
@@ -724,6 +732,7 @@ pub fn evaluate_sell_gate_arms(
     Arms {
         stall_leg,
         downtrend_leg,
+        hard_stop_leg,
         spike_leg,
         spike_trim_exempt,
         profit_lock_leg,
@@ -1044,8 +1053,20 @@ fn trigger_rule_of(id: &str, arms: &Arms) -> Option<&'static str> {
     const T443: &str = "T443 买入后小额捆绑砸盘确认离场腿：不受本门管";
     const T257: &str = "T257 下跌趋势确认腿：不受本门管";
     const T233: &str = "T233 断流腿：不受本门管";
+    const T479: &str = "T479 下跌止损腿（硬止损兜底）：不受本门管";
     match id {
-        "famous_hold" | "smart_hold" => {
+        "famous_hold" => {
+            if arms.entry_small_sell_bundle_exit_leg {
+                Some(T443)
+            } else if arms.downtrend_leg {
+                Some(T257)
+            } else if arms.hard_stop_leg {
+                Some(T479)
+            } else {
+                None
+            }
+        }
+        "smart_hold" => {
             if arms.entry_small_sell_bundle_exit_leg {
                 Some(T443)
             } else if arms.downtrend_leg {

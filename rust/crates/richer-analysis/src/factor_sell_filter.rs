@@ -15,6 +15,33 @@ pub const MM_LOSS_BROKEN_IDLE_SEC: f64 = 55.0;
 pub const DOWNTREND_CONFIRM_SEC: f64 = 15.0;
 pub const DOWNTREND_CONFIRM_DEPTH_PCT: f64 = 15.0;
 
+/// 硬止损腿（兜底）条件签名：condition 以 `profitPercent <= -<N>` 为首个合取项
+/// （如 `profitPercent <= -30` / `profitPercent <= -15`，可带后续 AND 子句）。
+/// 下跌止损 A/B/F/地板腿由 condition 含 `fallLegSec` 识别，两者合计=下跌止损腿。
+/// 命中该签名时 `famous_hold` 不再管辖（T479 用户裁定：下跌止损时 famous_hold 不拦）。
+pub fn is_hard_stop_loss_condition(cond_text: &str) -> bool {
+    let mut s = cond_text.trim_start();
+    loop {
+        let t = s.trim_start_matches('(').trim_start();
+        if t == s {
+            break;
+        }
+        s = t;
+    }
+    let rest = match s.strip_prefix("profitPercent") {
+        Some(r) => r.trim_start(),
+        None => return false,
+    };
+    let rest = match rest.strip_prefix("<=") {
+        Some(r) => r.trim_start(),
+        None => return false,
+    };
+    match rest.strip_prefix('-') {
+        Some(r) => matches!(r.chars().next(), Some(c) if c.is_ascii_digit()),
+        None => false,
+    }
+}
+
 pub const FAMOUS_DEFAULT_MIN_PROFIT_PCT: f64 = 50.0;
 pub const FAMOUS_DEFAULT_ALMOST_LAUNCH_PCT: f64 = 10.0;
 pub const FAMOUS_DEFAULT_CHEAP_EXIT_BUY_BNB: f64 = 0.2;
@@ -467,6 +494,7 @@ pub fn judge_factor_sell_filter(
     let fall_sec = fget("fallLegSecAfterEntry");
     let fall_depth = fget("fallLegDepthPctAfterEntry");
     let downtrend_leg_signature = matches!(&cond_text, Some(t) if t.contains("fallLegSec"));
+    let hard_stop_leg_signature = matches!(&cond_text, Some(t) if is_hard_stop_loss_condition(t));
     let downtrend_confirmed_exempt = matches!(&pp, JsVal::Number(n) if n.is_finite() && *n <= 0.0)
         && matches!(&fall_sec, JsVal::Number(n) if n.is_finite() && *n >= DOWNTREND_CONFIRM_SEC)
         && matches!(&fall_depth, JsVal::Number(n) if n.is_finite() && *n >= DOWNTREND_CONFIRM_DEPTH_PCT);
@@ -646,6 +674,7 @@ pub fn judge_factor_sell_filter(
         && fresh_within(&since_any_buy, &fh_prop("releaseNoBuySec"));
     let famous_hit = !mm_loss_broken_exempt
         && !downtrend_jurisdiction
+        && !hard_stop_leg_signature
         && !famous_cheap_exit
         && (!released(&recent_sell, &fh_prop("sellReleaseBnb")) || famous_state_hit)
         && (fresh_within(&since_last, &fh_prop("maxSinceBuySec")) || famous_state_hit);

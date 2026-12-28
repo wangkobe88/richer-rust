@@ -109,6 +109,51 @@ fn evaluate_with_cfg_dedupes_blocked_log_and_persist() {
 }
 
 #[test]
+fn hard_stop_loss_leg_exempt_from_famous_hold() {
+    let mut w = SellGateWrapper::new();
+    let _ = w.init(Some(&jsv(json!({"enabled": true}))), "exp-1").unwrap();
+    let token = jsv(json!({"token": "0xcf0d", "symbol": "SI"}));
+    // 复刻 b172bd46 SI 05:31:35.977 硬止损帧：famous 26s 前大买 / 仍持仓 7.16% / 17s 前新入场
+    let factors = jsv(json!({
+        "marketCap": 9.94,
+        "profitPercent": -32.9,
+        "currentVsLaunchPct": 120.33,
+        "sinceLastFamousBigBuySec": 26,
+        "recentFamousSellBnb": 0.789,
+        "sinceLastFamousAnyBuySec": 17,
+        "famousCopyWalletCircPct": 7.16,
+        "sinceLastSmartBigBuySec": 21,
+        "recentSmartSellBnb": 0.5162,
+        "smartCopyWalletCircPct": 0,
+        "smartBigPosRemainPct": 0,
+        "currentPrice": 0.2
+    }));
+    // 硬止损兜底腿（profitPercent <= -30）：famous_hold 不拦（零 log / 零落行 / log_seen 不记）
+    let hard_stop = jsv(json!({
+        "id": "sell_9_2",
+        "name": "卖出策略 P2",
+        "condition": "profitPercent <= -30"
+    }));
+    let out = w.evaluate(&token, &hard_stop, &factors, 1000.0, "exp-1");
+    assert_eq!(out.result.prop("blocked"), JsVal::Bool(false));
+    assert!(out.logs.is_empty());
+    assert!(out.persisted.is_none());
+    assert_eq!(w.log_seen().len(), 0);
+    assert_eq!(out.result.prop("gateLayer").prop("pass"), JsVal::Bool(true));
+
+    // 同因子下非止损腿仍被 famous_hold 拦
+    let other = jsv(json!({
+        "id": "sell_9_1",
+        "name": "卖出策略 P9",
+        "condition": "profitPercent >= 20"
+    }));
+    let out2 = w.evaluate(&token, &other, &factors, 2000.0, "exp-1");
+    assert_eq!(out2.result.prop("blocked"), JsVal::Bool(true));
+    assert_eq!(out2.result.prop("rule").as_str(), Some("famous_hold"));
+    assert!(out2.persisted.is_some());
+}
+
+#[test]
 fn blocked_signal_shape_keys_reason_and_created_at_fallback() {
     let token = jsv(json!({"token": "0xt", "symbol": "TKN"}));
     let strategy = jsv(json!({"id": "sell_0_0", "name": "卖出策略 P0"}));
