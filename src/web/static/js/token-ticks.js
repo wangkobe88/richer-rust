@@ -1662,6 +1662,9 @@ class TokenTicksPage {
     this._lifecycleWindow = { start, end };
     this._lifecyclePatternTypes = patternTypes;
     this._lifecyclePatternPoints = patternPoints;
+    // destroyChart 会清空逐帧命中缓存；图表创建前重新落位（轨道/悬停依赖）
+    this._lifecyclePatternEvalAll = patternEvalAll;
+    this._lifecyclePatternEvalPoints = patternEvalAll.filter(p => p._t >= start && p._t <= end);
     const self = this;
     const plugin = {
       id: 'lifecycleBand',
