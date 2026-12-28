@@ -33,6 +33,8 @@ class TokenTicksPage {
     this._lifecycleSignals = [];  // ticks 浏览页无交易信号：恒空
     this._lifecyclePatternTypes = [];   // patternType 定义（patternPoints 随生命周期 API 返回）
     this._lifecyclePatternPoints = [];  // BUY 信号点位模式点
+    this._lifecyclePatternEvalAll = [];    // 全生命周期逐帧评估命中（当前 patternTypes 配置）
+    this._lifecyclePatternEvalPoints = []; // 当前窗口内逐帧命中点
     this._chartWindow = null;     // 当前展示 ticks 的时间窗（生命周期图 X 轴跟随）
 
     // ⭐ famous 钱包名单（/api/rosters/famous-wallets，famous-copy-wallets.json 同源）：
@@ -1383,6 +1385,7 @@ class TokenTicksPage {
     const hasSegments = rawSegs.length > 0;
     const patternTypes = (data && Array.isArray(data.patternTypes)) ? data.patternTypes : [];
     const patternPointsRaw = (data && Array.isArray(data.patternPoints)) ? data.patternPoints : [];
+    const patternEvalRaw = (data && Array.isArray(data.patternEvalPoints)) ? data.patternEvalPoints : [];
     const destroyChart = () => {
       if (this.lifecycleChart) { try { this.lifecycleChart.destroy(); } catch (_e) { /* noop */ } this.lifecycleChart = null; }
       this._lifecycleSegments = [];
@@ -1390,6 +1393,8 @@ class TokenTicksPage {
       this._lifecycleHoverTime = null;
       this._lifecyclePatternTypes = [];
       this._lifecyclePatternPoints = [];
+      this._lifecyclePatternEvalAll = [];
+      this._lifecyclePatternEvalPoints = [];
     };
     const showEmpty = (msg) => {
       destroyChart();
@@ -1402,6 +1407,8 @@ class TokenTicksPage {
       tbody.textContent = '';
       const _ptb = document.getElementById('pattern-table-body');
       if (_ptb) _ptb.textContent = '';
+      const _peb = document.getElementById('pattern-eval-table-body');
+      if (_peb) _peb.textContent = '';
       versionEl.textContent = '';
     };
 
@@ -1455,6 +1462,13 @@ class TokenTicksPage {
       .sort((a, b) => a._t - b._t);
     this._lifecyclePatternTypes = patternTypes;
     this._lifecyclePatternPoints = patternPoints;
+    // 全生命周期逐帧评估命中（当前 pattern-types 配置驱动；当前窗口内的用于绘图/悬停）
+    const patternEvalAll = patternEvalRaw
+      .filter(p => p && Number.isFinite(p.t) && p.patternType && p.patternType.id)
+      .map(p => ({ ...p, _t: p.t }))
+      .sort((a, b) => a._t - b._t);
+    this._lifecyclePatternEvalAll = patternEvalAll;
+    this._lifecyclePatternEvalPoints = patternEvalAll.filter(p => p._t >= start && p._t <= end);
     // 分类段只在有 tick 的区块观察：相邻段之间的空区块时间（endTime → 下一段 startTime）
     // 类别状态延续上一段（状态机未观察到切换）。显示区间延展到下一段起点（左闭右开），
     // 色带与 hover 查段不留时间缝隙——否则落在空区块时间里的信号（如买入点位）会无类别；
@@ -1536,7 +1550,22 @@ class TokenTicksPage {
         sw.textContent = '◆';
         sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:12px;line-height:1`;
         const tx = document.createElement('span');
-        tx.textContent = `${pt.label || pt.id}（点位模式）`;
+        tx.textContent = `${pt.label || pt.id}（买入信号 · 点位模式）`;
+        item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+      }
+    }
+    {
+      // 逐帧命中（全生命周期表达式评估）：配置里每个 patternType 都列出，0 命中同样展示
+      for (const pt of (this._lifecyclePatternTypes || [])) {
+        if (!pt || !pt.id) continue;
+        const total = (this._lifecyclePatternEvalAll || []).filter(p => p.patternType && p.patternType.id === pt.id).length;
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap text-gray-400';
+        const sw = document.createElement('span');
+        sw.textContent = '●';
+        sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:11px;line-height:1`;
+        const tx = document.createElement('span');
+        tx.textContent = `${pt.label || pt.id}（逐帧命中 ${total} 帧）`;
         item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
       }
     }
@@ -1586,6 +1615,41 @@ class TokenTicksPage {
           tr.appendChild(td);
         }
         patternTbody.appendChild(tr);
+      }
+    }
+    const patternEvalTbody = document.getElementById('pattern-eval-table-body');
+    if (patternEvalTbody) {
+      patternEvalTbody.textContent = '';
+      const fmtEvalT = (ms) => ms == null ? '—' : new Date(ms).toLocaleString('zh-CN', { hour12: false });
+      const evalAll = this._lifecyclePatternEvalAll || [];
+      const EVAL_ROW_LIMIT = 2000;
+      for (const p of evalAll.slice(0, EVAL_ROW_LIMIT)) {
+        const tr = document.createElement('tr');
+        tr.className = 'border-t border-gray-700/60';
+        const pt = p.patternType || {};
+        const cells = [
+          fmtEvalT(p._t),
+          p.blockNumber == null ? '—' : String(p.blockNumber),
+          pt.label || '—',
+          pt.id || '—',
+          p.tokenType || '—',
+        ];
+        for (const c of cells) {
+          const td = document.createElement('td');
+          td.className = 'py-1 pr-3 whitespace-nowrap';
+          td.textContent = c;
+          tr.appendChild(td);
+        }
+        patternEvalTbody.appendChild(tr);
+      }
+      if (evalAll.length > EVAL_ROW_LIMIT) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'py-1 text-gray-400';
+        td.textContent = `共 ${evalAll.length} 帧命中，仅列出前 ${EVAL_ROW_LIMIT} 帧`;
+        tr.appendChild(td);
+        patternEvalTbody.appendChild(tr);
       }
     }
 
@@ -1649,7 +1713,26 @@ class TokenTicksPage {
     const bandBottom = area.bottom - 2;
     const bandTop = bandBottom - bandH;
     const rsiTop = area.top + 10;
-    let rsiBottom = bandTop - 14;
+    // 点位模式逐帧命中轨道（全生命周期逐帧评估）：每个当前窗口内有命中的
+    // patternType 一条轨道，位于 ◆ 买入信号点上方；无命中的模式不占轨道（图例仍列 0 帧）。
+    const evalPts = this._lifecyclePatternEvalPoints || [];
+    const evalLanes = [];
+    for (const def of (this._lifecyclePatternTypes || [])) {
+      if (!def || !def.id) continue;
+      const hits = evalPts.filter(p => p.patternType && p.patternType.id === def.id);
+      if (hits.length) evalLanes.push({ def, hits });
+    }
+    const lanesBottom = bandTop - 12;
+    const laneAvail = Math.max(0, lanesBottom - (rsiTop + 24));
+    let evalLanesShown = evalLanes;
+    if (evalLanesShown.length && evalLanesShown.length * 2 > laneAvail) {
+      evalLanesShown = evalLanesShown.slice(0, Math.max(0, Math.floor(laneAvail / 2)));
+    }
+    const laneH = evalLanesShown.length
+      ? Math.max(2, Math.min(5, Math.floor(laneAvail / evalLanesShown.length)))
+      : 0;
+    const lanesTop = lanesBottom - evalLanesShown.length * laneH;
+    let rsiBottom = evalLanesShown.length ? lanesTop - 6 : bandTop - 14;
     if (rsiBottom < rsiTop + 24) rsiBottom = rsiTop + 24;
     const yOfRsi = (v) => rsiBottom - (Math.max(0, Math.min(100, v)) / 100) * (rsiBottom - rsiTop);
     ctx.save();
@@ -1750,6 +1833,25 @@ class TokenTicksPage {
       for (const sg of strokes) {
         ctx.strokeStyle = sg.color;
         ctx.beginPath(); ctx.moveTo(sg.ax, sg.ay); ctx.lineTo(sg.bx, sg.by); ctx.stroke();
+      }
+    }
+
+    // 点位模式逐帧命中轨道（圆点=该区块帧表达式命中；轨迹=配置色）
+    if (evalLanesShown.length) {
+      for (let li = 0; li < evalLanesShown.length; li++) {
+        const lane = evalLanesShown[li];
+        const cy = lanesTop + li * laneH + laneH / 2;
+        ctx.strokeStyle = 'rgba(148,163,184,0.10)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(area.left, cy); ctx.lineTo(area.right, cy); ctx.stroke();
+        const color = lane.def.color || '#94a3b8';
+        const r = Math.max(1.4, Math.min(2.2, laneH / 2 - 0.4));
+        ctx.fillStyle = color;
+        for (const h of lane.hits) {
+          const px = x.getPixelForValue(h._t);
+          if (px < area.left - 1 || px > area.right + 1) continue;
+          ctx.beginPath(); ctx.arc(px, cy, r, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
 
@@ -1891,6 +1993,24 @@ class TokenTicksPage {
       if (nearPattern.tokenType) line(`当时盘面：${nearPattern.tokenType}`, 'text-gray-400');
       if (nearPattern.strategyName) line(`触发策略：${nearPattern.strategyName}`, 'text-gray-400');
       if (def && def.description) line(`模式定义：${def.description}`, 'text-gray-400 break-words');
+    }
+    const evalPtsWin = this._lifecyclePatternEvalPoints || [];
+    if (evalPtsWin.length) {
+      let nearestT = null;
+      let nearestDt = Infinity;
+      for (const p of evalPtsWin) {
+        const dt = Math.abs(p._t - t);
+        if (dt < nearestDt) { nearestDt = dt; nearestT = p._t; }
+      }
+      if (nearestT != null && nearestDt <= 2500) {
+        const frameHits = evalPtsWin.filter(p => p._t === nearestT);
+        for (const p of frameHits) {
+          const pt = p.patternType || {};
+          const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
+          line(`逐帧命中：${pt.label || pt.id}（${pt.shortLabel || pt.label || pt.id}） · ${fmt(nearestT)} · 区块 ${p.blockNumber == null ? '—' : p.blockNumber}${p.tokenType ? ' · 当时盘面 ' + p.tokenType : ''}`, 'text-gray-200 mt-1');
+          if (def && def.description) line(`模式定义：${def.description}`, 'text-gray-400 break-words');
+        }
+      }
     }
     tooltip.classList.remove('hidden');
     const cr = canvas.getBoundingClientRect();

@@ -117,6 +117,15 @@ impl PatternTypeConfig {
         self.classify(factors)
     }
 
+    /// 逐条求值全部模式（不短路；全生命周期逐帧评估/图表点位扫描用），
+    /// 返回配置顺序命中的所有模式定义。
+    pub fn matching_patterns(&self, factors: &FactorResults) -> Vec<&PatternTypeDef> {
+        self.patterns
+            .iter()
+            .filter(|p| matches!(eval_plan_bool(&p.plan, factors), Ok(true)))
+            .collect()
+    }
+
     /// 信号 metadata.patternType 形状（不含表达式全文，避免 metadata 膨胀）。
     pub fn metadata_json(&self, def: &PatternTypeDef) -> Value {
         let mut m = Map::new();
@@ -400,6 +409,25 @@ mod tests {
             .classify_for_leg(Some(&em_full), &stab_fr)
             .map(|p| p.id.clone());
         assert_eq!(leg_hit2.as_deref(), Some("early_mm_shallow_wash_reversal"));
+    }
+
+    #[test]
+    fn matching_patterns_evaluates_all_without_short_circuit() {
+        let known = default_pattern_known_factor_keys();
+        let raw = json!({
+            "version": 1,
+            "patterns": [
+                {"id": "p_ge1", "label": "ge1", "condition": "tradeCount >= 1"},
+                {"id": "p_ge2", "label": "ge2", "condition": "tradeCount >= 2"},
+                {"id": "p_ge9", "label": "ge9", "condition": "tradeCount >= 9"}
+            ]
+        });
+        let cfg = compile_pattern_type_config(&raw, Some(&known)).expect("compile");
+        let f = fr(json!({"tradeCount": 5.0}));
+        let ids: Vec<&str> = cfg.matching_patterns(&f).iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, vec!["p_ge1", "p_ge2"], "全部命中按配置顺序返回，不只首条");
+        // classify 仍只返回首个（既有语义不变）
+        assert_eq!(cfg.classify(&f).map(|p| p.id.as_str()), Some("p_ge1"));
     }
 
     #[test]

@@ -392,6 +392,11 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
     assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 4);
     assert!(j["data"]["patternTypesVersion"].as_str().unwrap().starts_with("PAT-"));
+    assert!(
+        j["data"]["patternEvalFrames"].as_u64().unwrap() >= 1,
+        "逐帧评估帧数（不依赖信号行）"
+    );
+    assert!(j["data"]["patternEvalPoints"].is_array(), "逐帧命中点数组恒在场");
     let pps = j["data"]["patternPoints"].as_array().unwrap();
     assert_eq!(pps.len(), 1, "旧信号用 trendFactors 表达式回溯分类");
     assert_eq!(pps[0]["signalId"], "sig-old");

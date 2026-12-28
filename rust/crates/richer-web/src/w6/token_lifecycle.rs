@@ -4,6 +4,9 @@
 //! token 的连续类别段（`token_lifecycle_segments`，按 start_block 升序），形状与
 //! 信号页「代币生命周期类别」图一致（可用 `from`/`to` 粗筛时间窗）。
 
+use std::collections::HashSet;
+
+use richer_backtest::pattern_scan::{scan_pattern_frames, PatternScanOptions, PatternScanSegment};
 use richer_core::rsi::RsiTracker;
 use richer_strategy::strategy::pattern_type::{
     compile_pattern_type_config, default_pattern_known_factor_keys, PatternTypeConfig,
@@ -58,12 +61,14 @@ const RSI_TICKS_MAX_ROWS: usize = 500_000;
 const RSI_MIN_PRICE_UPDATE_BNB: f64 = 0.002;
 
 fn fetch_rsi_ticks(state: &WebAppState, token: &str) -> Result<Vec<Value>, String> {
+    // 同时供 RSI 序列重建与点位模式逐帧扫描（FA 回放需要完整 tick 列，与回测
+    // TICK_SELECT_COLUMNS 同口径）。
     let mut rows: Vec<Value> = Vec::new();
     let mut offset: i64 = 0;
     loop {
         let q = Query::select_count(
             "wss_price_ticks",
-            "id, block_number, log_index, block_time, price_bnb, bnb_amount, price_outlier",
+            "id, token_address, block_number, log_index, block_time, trade_type, price_bnb, price_usd, bnb_amount, token_amount, sender_address, trader_address, tx_hash, platform, quote_token, price_outlier",
         )
         .eq("token_address", Value::String(token.to_string()))
         .eq("price_outlier", Value::Bool(false))
@@ -375,6 +380,44 @@ fn fetch_pattern_points(
     Ok(pts)
 }
 
+/// `wss_events` token_create 行（FA 注册需要的 token 元数据来源）。
+fn fetch_token_create_row(state: &WebAppState, token: &str) -> Result<Option<Value>, String> {
+    let q = Query::select("wss_events", "block_time, platform, payload")
+        .eq("kind", Value::String("token_create".to_string()))
+        .eq("token_address", Value::String(token.to_string()))
+        .order("block_time", true)
+        .limit(1);
+    let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
+    Ok(rows.into_iter().next())
+}
+
+/// 可交易类别集合（买腿引用口径的近似：当前生命周期配置里非退化类别
+/// = 非 fallback 且 family ∉ {cold, zhuang}；与主包 RSI 买腿 tokenType 引用集一致）。
+fn collect_tradable_types(
+    fallback: &str,
+    classes: &Value,
+    segs: &[(f64, Option<f64>, String, String, String)],
+) -> HashSet<String> {
+    let mut set = HashSet::new();
+    if let Some(arr) = classes.as_array() {
+        for c in arr {
+            let id = c.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let fam = c.get("family").and_then(|v| v.as_str()).unwrap_or("");
+            if !id.is_empty() && id != fallback && fam != "cold" && fam != "zhuang" {
+                set.insert(id.to_string());
+            }
+        }
+    }
+    if set.is_empty() {
+        for (_s, _e, ty, _label, fam) in segs {
+            if ty != fallback && fam != "cold" && fam != "zhuang" {
+                set.insert(ty.clone());
+            }
+        }
+    }
+    set
+}
+
 fn lifecycle_payload_response(
     state: &WebAppState,
     token: &str,
@@ -569,6 +612,71 @@ fn lifecycle_payload_response(
             return error_json(500, &msg);
         }
     };
+    // 全生命周期逐帧评估当前配置里的全部 patternType 表达式（每次请求现读配置，
+    // 新增/修改 patternType 刷新即生效；不落库）。
+    let create_row = match fetch_token_create_row(state, token) {
+        Ok(v) => v,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle token_create 读取失败: {msg}"));
+            return error_json(500, &msg);
+        }
+    };
+    let tradable_types = collect_tradable_types(&fallback, &classes, &all_segments_for_type);
+    let scan_segments: Vec<PatternScanSegment> = all_segments_for_type
+        .iter()
+        .map(|(s, e, tt, _label, fam)| PatternScanSegment {
+            start_ms: *s,
+            end_ms: *e,
+            token_type: tt.clone(),
+            family: fam.clone(),
+        })
+        .collect();
+    let roster_dir = state.roots.repo_root.join("config").join("rosters");
+    let roster_dir_s = roster_dir.to_string_lossy().to_string();
+    let scan = match scan_pattern_frames(&PatternScanOptions {
+        token,
+        token_create_row: create_row.as_ref(),
+        ticks: &tick_rows,
+        pattern_cfg: &pattern_cfg,
+        segments: &scan_segments,
+        tradable_types: &tradable_types,
+        fallback_type: &fallback,
+        min_tick_bnb: 0.001,
+        roster_dir: if roster_dir.is_dir() {
+            Some(roster_dir_s.as_str())
+        } else {
+            None
+        },
+    }) {
+        Ok(r) => r,
+        Err(msg) => {
+            state.logger.error(
+                "WebServer",
+                &format!("token-lifecycle 点位模式逐帧评估失败: {msg}"),
+            );
+            return error_json(500, &format!("点位模式逐帧评估失败: {msg}"));
+        }
+    };
+    let mut pattern_eval_points: Vec<Value> = Vec::with_capacity(scan.hits.len());
+    for hit in &scan.hits {
+        let Some(def) = pattern_cfg.pattern_by_id(&hit.pattern_id) else {
+            continue;
+        };
+        pattern_eval_points.push(serde_json::json!({
+            "t": hit.t,
+            "blockNumber": hit.block_number,
+            "patternType": {
+                "id": def.id,
+                "label": def.label,
+                "shortLabel": def.short_label,
+                "family": def.family,
+                "color": def.color,
+            },
+            "tokenType": hit.token_type,
+        }));
+    }
     let mut data = serde_json::json!({
         "available": available,
         "runId": run_id,
@@ -583,6 +691,8 @@ fn lifecycle_payload_response(
         "patternFallbackLabel": pattern_cfg.fallback_label,
         "patternTypes": pattern_cfg.definitions_json(),
         "patternPoints": pattern_points,
+        "patternEvalFrames": scan.frame_count,
+        "patternEvalPoints": pattern_eval_points,
     });
     if !available {
         data.as_object_mut()
