@@ -455,3 +455,42 @@ fn famretain_candidate_pack_validates_and_carries_famous_retention_gate() {
     }
     assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
 }
+
+#[test]
+fn stall15_candidate_pack_validates_and_unifies_stall_threshold_15s() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-stall15.json"),
+    )
+    .expect("read stall15 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse stall15 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "候选包买腿须与主包 v44 逐字相同");
+    let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs");
+    assert_eq!(sell_legs.len(), 9, "卖腿 9 条沿用主包");
+    let stall = sell_legs.iter().find(|l| l["id"] == "stallStop").expect("stallStop");
+    assert_eq!(
+        stall["condition"], "idleSecSinceLastSubstantialTick >= 15",
+        "断流止损统一 15s 单线（去 55s/稀疏盘 120s 两档）"
+    );
+    assert_eq!(stall["stalledScanAfterSec"], 15, "预扫门须同步 45→15");
+    assert_eq!(stall["priority"], 0);
+    assert_eq!(stall["cards"], "all");
+    assert_eq!(stall["bypassDebounce"], true);
+    assert_eq!(stall["cooldownSec"], 10);
+    let main_sell = main_v["definition"]["sellLegs"].as_array().expect("main sellLegs");
+    for (a, b) in sell_legs.iter().zip(main_sell.iter()) {
+        if a["id"] == "stallStop" {
+            continue;
+        }
+        assert_eq!(a, b, "除 stallStop 外其余卖腿须与主包 v44 逐字相同");
+    }
+}
