@@ -142,8 +142,23 @@ impl FactorAggregator {
     }
 
     /// 当前代币的 RSI/量能/背离因子快照（合成因子，不进入全量因子表）。
+    /// 同时按当前持仓填充 `reboundFromBuyLowPct`（自买入后最低价上行幅度 %）。
     pub fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
-        self.states.get(token).map(|s| s.rsi.snapshot())
+        self.states.get(token).map(|s| {
+            let mut snap = s.rsi.snapshot();
+            let pos = match s._last_position_key.as_deref() {
+                Some(k) if !k.is_empty() => s._positions.get(k),
+                _ => None,
+            };
+            if let Some(pos) = pos {
+                let low = pos.lowest_price_since_buy_bnb.cmp_num();
+                let cur = crate::util::js_or_zero(s.current_price_bnb);
+                if low > 0.0 && cur > 0.0 {
+                    snap.rebound_from_buy_low_pct = Some((cur - low) / low * 100.0);
+                }
+            }
+            snap
+        })
     }
 
     /// 当前代币的 RSI tracker 只读视图（图表回放/诊断）。

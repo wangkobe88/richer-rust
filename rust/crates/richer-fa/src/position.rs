@@ -706,6 +706,11 @@ pub fn accepted_position_peaks(state: &mut TokenState, price_bnb: f64, ts: TimeM
             pos.highest_price_since_buy_bnb = JsField::Value(price_bnb);
             pos.highest_price_since_buy_at = JsField::Value(ts);
         }
+        // 买入后最低价（只降不升；缺省/非正值时先以本次可靠价起算）。
+        let low = pos.lowest_price_since_buy_bnb.cmp_num();
+        if pos.lowest_price_since_buy_bnb.is_nullish() || !(low > 0.0) || price_bnb < low {
+            pos.lowest_price_since_buy_bnb = JsField::Value(price_bnb);
+        }
         if pos.mcap40_token_age_sec.is_nullish()
             && total_supply > 0.0
             && pos.highest_price_since_buy_bnb.cmp_num() * total_supply >= cap
@@ -1019,6 +1024,21 @@ impl FactorAggregator {
             )),
             highest_price_since_buy_bnb: JsField::Value(init_high),
             highest_price_since_buy_at: JsField::Value(high_at),
+            lowest_price_since_buy_bnb: {
+                let cur_bnb = js_or_zero(state.current_price_bnb);
+                let mut low = f64::INFINITY;
+                if anchor_bnb > 0.0 {
+                    low = low.min(anchor_bnb);
+                }
+                if cur_bnb > 0.0 {
+                    low = low.min(cur_bnb);
+                }
+                if low.is_finite() {
+                    JsField::Value(low)
+                } else {
+                    JsField::Null
+                }
+            },
             mcap40_token_age_sec: init_mcap40,
             highest_holders_since_buy: JsField::Value(js_or_zero(
                 state.holder_count as f64,

@@ -2035,6 +2035,8 @@ pub struct PositionState {
     pub entry_max_equal_bundle_wallets: JsField<f64>,
     pub highest_price_since_buy_bnb: JsField<f64>,
     pub highest_price_since_buy_at: JsField<TimeMs>,
+    /// 买入后持仓期最低可靠价（含买入价；只降不升；合成因子 reboundFromBuyLowPct 原料）。
+    pub lowest_price_since_buy_bnb: JsField<f64>,
     pub mcap40_token_age_sec: JsField<f64>,
     pub highest_holders_since_buy: JsField<f64>,
     pub highest_holders_since_buy_at: JsField<TimeMs>,

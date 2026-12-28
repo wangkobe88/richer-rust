@@ -34,7 +34,7 @@ pub const LIFECYCLE_RSI_MAX_PERIOD: usize = 50;
 const RSI_HISTORY_CAP: usize = 64;
 
 /// 合成因子键（不属 FA 490 键集；条件校验/触发键过滤共用单一真相）。
-pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 17] = [
+pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 18] = [
     "rsiBlock2",
     "rsiBlock6",
     "rsiBlock20",
@@ -52,6 +52,7 @@ pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 17] = [
     "rsiSwingBullDiv",
     "rsiSwingBearDiv",
     "curBlkRecoveryRatio",
+    "reboundFromBuyLowPct",
 ];
 
 pub fn is_synthetic_rsi_key(key: &str) -> bool {
@@ -163,11 +164,16 @@ pub struct RsiFactorSnapshot {
     pub zigzag_cycle_new_high_count: Option<f64>,
     /// 已完成 High→Low 回调的最大深度（%）。
     pub zigzag_max_pullback_pct: Option<f64>,
+    /// 当前价相对「买入后持仓期最低价」的上行幅度（%，正数）：
+    /// `(currentPrice - lowestPriceSinceBuy) / lowestPriceSinceBuy * 100`。
+    /// 持仓期最低价含买入价（未跌破买入价时恒等于 profitPercent）；
+    /// 由 FA `rsi_factors` 从持仓状态填充，非持仓/无有效价 → None（null fail-closed）。
+    pub rebound_from_buy_low_pct: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
     /// RSI/量能/背离合成键 + ZigZag 结构合成键（与注入顺序一致）。
-    pub fn pairs(&self) -> [(&'static str, Option<f64>); 21] {
+    pub fn pairs(&self) -> [(&'static str, Option<f64>); 22] {
         [
             ("rsiBlock2", self.rsi_block2),
             ("rsiBlock6", self.rsi_block6),
@@ -190,6 +196,7 @@ impl RsiFactorSnapshot {
             ("zigzagCycleCount", self.zigzag_cycle_count),
             ("zigzagCycleNewHighCount", self.zigzag_cycle_new_high_count),
             ("zigzagMaxPullbackPct", self.zigzag_max_pullback_pct),
+            ("reboundFromBuyLowPct", self.rebound_from_buy_low_pct),
         ]
     }
 }
@@ -632,6 +639,7 @@ impl RsiTracker {
                 .zigzag
                 .seen()
                 .then(|| self.zigzag.max_pullback_pct()),
+            rebound_from_buy_low_pct: None,
         }
     }
 }
