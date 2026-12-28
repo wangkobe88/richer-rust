@@ -390,7 +390,7 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 1);
     assert_eq!(j["data"]["segments"][0]["tokenType"], "cold");
     assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
-    assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 4);
+    assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 5);
     assert!(j["data"]["patternTypesVersion"].as_str().unwrap().starts_with("PAT-"));
     assert!(
         j["data"]["patternEvalFrames"].as_u64().unwrap() >= 1,

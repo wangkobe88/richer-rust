@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn default_config_compiles_and_covers_v39_buy_legs() {
         let cfg = load_cfg();
-        assert_eq!(cfg.patterns.len(), 4);
+        assert_eq!(cfg.patterns.len(), 5);
         assert!(cfg.version.starts_with("PAT-"));
         let text = std::fs::read_to_string(repo_config_path(
             "config/strategy-packs/trading-standard-rsi-v1.json",
@@ -374,6 +374,7 @@ mod tests {
         for p in [42, 43, 44] {
             assert_eq!(map[&p], "hl2_higher_low");
         }
+        assert!(cfg.pattern_by_id("hot_uptrend_pullback").is_some());
     }
 
     #[test]
