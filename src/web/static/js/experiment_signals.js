@@ -2179,25 +2179,53 @@ class ExperimentSignals {
    * 窗口外数据剔除，保持三图 X 轴显示范围一致；窗口内无点时回退全量
    */
   _lifecycleColors() {
-    // 深色页面校验过的类别色（dataviz 参考深色步进）；只按家族固定取色，
+    // 深色卡片表面（bg-gray-800=#1f2937）上按全对校验选出的类别色：
+    // dataviz validate_palette --mode dark --surface #1f2937 --pairs all 全部通过
+    // （CVD ΔE >= 11.2、常视 ΔE >= 15.6、对表面 >= 3:1）。生产四类家族
+    // mm/heat/cold/zhuang 任意两段相邻都可分；other（未分类）用中性灰+斜纹，
+    // 不占分类色相；holder/steady 为旧版家族留档色。只按家族固定取色，
     // 同一家族永不因出现顺序或筛选而换色。颜色不单独承担类别识别：段内有文字、
     // 图例和段表给出完整名称。
-    return ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+    return {
+      mm: '#2773ee',
+      heat: '#f3680f',
+      cold: '#3bb693',
+      zhuang: '#c13b9f',
+      holder: '#8c99dd',
+      steady: '#a75c51',
+      other: '#64748b',
+    };
   }
 
   _lifecycleColor(family) {
     const colors = this._lifecycleColors();
     const fixed = {
-      mm: 0, market_maker: 0, market_maker_regular: 0, strong_mm: 0,
-      heat: 1, hot: 1, high_heat: 1,
-      cold: 2, quiet: 2, low_activity: 2,
-      zhuang: 3, weak_zhuang: 3, holder: 4, high_hold: 4, famous: 4,
-      steady: 5, trend: 5, other: 6,
+      mm: 'mm', market_maker: 'mm', market_maker_regular: 'mm', strong_mm: 'mm',
+      market_maker_early: 'mm', market_maker_late: 'mm', suspected_market_maker: 'mm',
+      heat: 'heat', hot: 'heat', high_heat: 'heat',
+      cold: 'cold', quiet: 'cold', low_activity: 'cold',
+      zhuang: 'zhuang', weak_zhuang: 'zhuang',
+      holder: 'holder', high_hold: 'holder', famous: 'holder',
+      steady: 'steady', trend: 'steady',
+      other: 'other',
     };
+    if (!family) return '#94a3b8';
     if (Object.prototype.hasOwnProperty.call(fixed, family)) return colors[fixed[family]];
+    const extras = [colors.mm, colors.heat, colors.cold, colors.zhuang, colors.holder, colors.steady];
     let h = 0;
-    for (let i = 0; i < String(family || '').length; i++) h = (h * 31 + String(family)[i].charCodeAt(i)) >>> 0;
-    return colors[h % colors.length];
+    for (let i = 0; i < String(family).length; i++) h = (h * 31 + String(family)[i].charCodeAt(i)) >>> 0;
+    return extras[h % extras.length];
+  }
+
+  _lifecycleInk(family) {
+    // 色带内文字墨色：浅青(cold)/亮橙(heat)/浅紫(holder) 深墨（WCAG >= 6），
+    // 蓝/zhuang/steady/other 白字（APCA >= 71）。文字始终是文本色，不穿类别色。
+    const dark = {
+      cold: 1, quiet: 1, low_activity: 1,
+      heat: 1, hot: 1, high_heat: 1,
+      holder: 1, high_hold: 1, famous: 1,
+    };
+    return dark[family] ? '#0b1220' : '#f8fafc';
   }
 
   /**
@@ -2372,6 +2400,20 @@ class ExperimentSignals {
       item.textContent = '━ 折线=动态生命周期 RSI（线色=当时类别；周期随交易块数增长）';
       legend.appendChild(item);
     }
+    if ((this._lifecycleSignals || []).length) {
+      for (const [txt, css] of [
+        ['买入信号', 'border-top-color:rgba(52,211,153,0.75)'],
+        ['卖出信号', 'border-top-color:rgba(248,113,113,0.75)'],
+      ]) {
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap text-gray-400';
+        const sw = document.createElement('span');
+        sw.style.cssText = `width:10px;height:0;border-top:2px solid;display:inline-block;${css}`;
+        const tx = document.createElement('span');
+        tx.textContent = txt;
+        item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+      }
+    }
     {
       const seenPatterns = new Map();
       for (const p of (this._lifecyclePatternPoints || [])) {
@@ -2504,27 +2546,28 @@ class ExperimentSignals {
     ctx.save();
     ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
 
-    // RSI 参考网格线 30/50/70 + 刻度数字
+    // RSI 参考网格线 30/50/70 + 刻度数字（30/70 阈值虚线、50 中性实线细网格）
     ctx.font = '10px system-ui, -apple-system, sans-serif';
     ctx.textBaseline = 'middle';
     for (const level of [30, 50, 70]) {
       const py = yOfRsi(level);
-      ctx.strokeStyle = level === 50 ? 'rgba(148,163,184,0.20)' : 'rgba(148,163,184,0.32)';
+      const threshold = level !== 50;
+      ctx.strokeStyle = threshold ? 'rgba(148,163,184,0.26)' : 'rgba(148,163,184,0.14)';
       ctx.lineWidth = 1;
-      ctx.setLineDash(level === 50 ? [2, 4] : [4, 4]);
+      ctx.setLineDash(threshold ? [3, 4] : []);
       ctx.beginPath(); ctx.moveTo(area.left, py); ctx.lineTo(area.right, py); ctx.stroke();
-      ctx.fillStyle = 'rgba(148,163,184,0.78)';
+      ctx.fillStyle = 'rgba(148,163,184,0.80)';
       ctx.fillText(String(level), area.left + 3, py - 6);
     }
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(203,213,225,0.82)';
+    ctx.fillStyle = 'rgba(203,213,225,0.85)';
     ctx.fillText('RSI', area.left + 3, area.top + 4);
 
     // 信号竖线（在 RSI/色带之下，细线）
     for (const s of (this._lifecycleSignals || [])) {
       const px = x.getPixelForValue(s._t);
       if (px < area.left || px > area.right) continue;
-      ctx.strokeStyle = s.action === 'buy' ? 'rgba(52,211,153,0.55)' : 'rgba(248,113,113,0.55)';
+      ctx.strokeStyle = s.action === 'buy' ? 'rgba(52,211,153,0.48)' : 'rgba(248,113,113,0.48)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(px, area.top + 2); ctx.lineTo(px, area.bottom); ctx.stroke();
     }
@@ -2550,7 +2593,8 @@ class ExperimentSignals {
       const short = pt.shortLabel || '';
       if (short && px > area.left + 10 && px < area.right - 28) {
         ctx.font = '9px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = color;
+        // 短名用文本色（灰白）而不是系列色：颜色由左侧菱形承担，避免与类别色混淆
+        ctx.fillStyle = '#e5e7eb';
         ctx.textBaseline = 'bottom';
         ctx.fillText(short, px + 6, py - 1);
       }
@@ -2566,48 +2610,74 @@ class ExperimentSignals {
     );
     if (pts.length === 1) {
       const p = pts[0];
+      const cx = x.getPixelForValue(p.t);
+      const cy = yOfRsi(p.rsiLife);
+      ctx.fillStyle = '#1f2937';
+      ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = this._lifecycleRsiColor(p);
-      ctx.beginPath();
-      ctx.arc(x.getPixelForValue(p.t), yOfRsi(p.rsiLife), 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 2.8, 0, Math.PI * 2); ctx.fill();
     } else if (pts.length > 1) {
-      ctx.lineWidth = 1.8;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
+      const strokes = [];
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1];
         const b = pts[i];
         const ax = x.getPixelForValue(a.t);
         const bx = x.getPixelForValue(b.t);
         if (bx < area.left - 2 || ax > area.right + 2) continue;
-        ctx.strokeStyle = this._lifecycleRsiColor(b.family ? b : (a.family ? a : null));
-        ctx.beginPath();
-        ctx.moveTo(ax, yOfRsi(a.rsiLife));
-        ctx.lineTo(bx, yOfRsi(b.rsiLife));
-        ctx.stroke();
+        strokes.push({
+          ax, ay: yOfRsi(a.rsiLife), bx, by: yOfRsi(b.rsiLife),
+          color: this._lifecycleRsiColor(b.family ? b : (a.family ? a : null)),
+        });
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      // 先铺一层卡片底色描边，把折线从 30/50/70 参考线里托出来，再画类别色折线
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#1f2937';
+      for (const sg of strokes) {
+        ctx.beginPath(); ctx.moveTo(sg.ax, sg.ay); ctx.lineTo(sg.bx, sg.by); ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      for (const sg of strokes) {
+        ctx.strokeStyle = sg.color;
+        ctx.beginPath(); ctx.moveTo(sg.ax, sg.ay); ctx.lineTo(sg.bx, sg.by); ctx.stroke();
       }
     }
 
     // 生命周期类别色带（底部条带；颜色只辅助，图例/悬停/段表给精确名称）
     if (!(this._lifecycleSegments || []).length) {
-      ctx.fillStyle = 'rgba(148,163,184,0.22)';
+      ctx.fillStyle = 'rgba(148,163,184,0.16)';
       ctx.fillRect(area.left + 1, bandTop, Math.max(1, area.right - area.left - 2), bandH);
       ctx.font = '11px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = 'rgba(203,213,225,0.75)';
+      ctx.fillStyle = 'rgba(203,213,225,0.78)';
       ctx.textBaseline = 'middle';
       ctx.fillText('无生命周期分类段（仅 RSI）', area.left + 6, bandTop + bandH / 2);
     } else {
+      const otherColor = this._lifecycleColors().other;
       for (const s of (this._lifecycleSegments || [])) {
         const x0 = Math.max(area.left, x.getPixelForValue(s.displayStart));
         const x1 = Math.min(area.right, x.getPixelForValue(s.displayEnd));
         if (!(x1 > x0)) continue;
         const color = this._lifecycleColor(s.family);
-        ctx.fillStyle = color;
         const gap = (x1 - x0) > 4 ? 1 : 0;
-        ctx.fillRect(x0 + gap, bandTop, Math.max(1, x1 - x0 - gap * 2), bandH);
+        const bx = x0 + gap;
+        const bw = Math.max(1, x1 - x0 - gap * 2);
+        ctx.fillStyle = color;
+        ctx.fillRect(bx, bandTop, bw, bandH);
+        if (color === otherColor) {
+          // 未分类=中性灰 + 45° 斜纹（不占分类色相；与有色类别的色觉缺陷分离靠纹理兜底）
+          ctx.save();
+          ctx.beginPath(); ctx.rect(bx, bandTop, bw, bandH); ctx.clip();
+          ctx.strokeStyle = 'rgba(15,23,42,0.32)';
+          ctx.lineWidth = 2;
+          for (let sx = bx - bandH; sx < bx + bw + bandH; sx += 8) {
+            ctx.beginPath(); ctx.moveTo(sx, bandBottom); ctx.lineTo(sx + bandH, bandTop); ctx.stroke();
+          }
+          ctx.restore();
+        }
         if ((x1 - x0) > 36) {
-          ctx.font = '11px system-ui, -apple-system, sans-serif';
-          ctx.fillStyle = '#f8fafc';
+          ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = this._lifecycleInk(s.family);
           ctx.textBaseline = 'middle';
           const label = s.label || s.tokenType;
           const maxW = (x1 - x0) - 8;
