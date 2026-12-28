@@ -189,6 +189,14 @@ fn sample_state() -> Value {
         "gmgn_wallet_profiles": [
             {"address": W1, "tags": ["arbitrager", "other"], "created_at_sec": 1700000000, "stats_period": "30d", "buy_count": 1, "sell_count": 2, "token_num": 3, "realized_profit": "4.5", "winrate": "0.5"},
         ],
+        "token_lifecycle_runs": [
+            {"id": 7, "experiment_id": "old-exp", "classifier_version": "TL-old", "definitions": {"fallback": "other", "classes": []}, "source": "engine", "status": "active", "created_at": "2026-12-24T22:00:00.000Z"},
+            {"id": 8, "experiment_id": EXP, "classifier_version": "TL-new", "definitions": {"fallback": "other", "classes": [{"tokenType": "cold"}]}, "source": "engine", "status": "active", "created_at": "2026-12-24T23:00:00.000Z"},
+        ],
+        "token_lifecycle_segments": [
+            {"id": 101, "run_id": 7, "token_address": TOKEN_A, "token_type": "popular", "label": "热门币", "family": "heat", "start_block": 1, "start_time": T0, "end_block": 2, "end_time": T1, "rule": "old", "evidence": null},
+            {"id": 102, "run_id": 8, "token_address": TOKEN_A, "token_type": "cold", "label": "冷门币", "family": "cold", "start_block": 1, "start_time": T0, "end_block": 2, "end_time": T1, "rule": "new", "evidence": null},
+        ],
     })
 }
 
@@ -337,6 +345,75 @@ fn loopback_w6_pages_and_api_roundtrips() {
     );
     assert_eq!(r.status, 200);
     assert_eq!(r.json()["data"][W1]["tags"], json!(["arbitrager", "other"]));
+
+    // token-lifecycle: experiment-scoped route + global (latest run containing token).
+    let r = http_request(
+        addr,
+        "GET",
+        &format!("/api/experiment/{EXP}/token-lifecycle?token={TOKEN_A}"),
+        &[],
+        None,
+    );
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["success"], true);
+    assert_eq!(j["data"]["available"], true);
+    assert_eq!(j["data"]["runId"], 8);
+    assert_eq!(j["data"]["classifierVersion"], "TL-new");
+    assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 1);
+    assert_eq!(j["data"]["segments"][0]["tokenType"], "cold");
+    assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
+
+    let r = http_request(
+        addr,
+        "GET",
+        &format!("/api/token-lifecycle?token={TOKEN_A}"),
+        &[],
+        None,
+    );
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["data"]["available"], true, "global picks latest run by created_at");
+    assert_eq!(j["data"]["runId"], 8);
+    assert_eq!(j["data"]["classifierVersion"], "TL-new");
+    assert_eq!(j["data"]["segments"][0]["tokenType"], "cold");
+    assert_eq!(j["data"]["segments"][0]["label"], "冷门币");
+    assert_eq!(j["data"]["segments"][0]["startTime"], 1_798_153_200_000i64);
+    assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
+    assert_eq!(j["data"]["reason"], serde_json::Value::Null);
+
+    // Optional experiment pin → old run.
+    let r = http_request(
+        addr,
+        "GET",
+        &format!("/api/token-lifecycle?token={TOKEN_A}&experiment=old-exp"),
+        &[],
+        None,
+    );
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["data"]["runId"], 7);
+    assert_eq!(j["data"]["segments"][0]["tokenType"], "popular");
+
+    // Token without lifecycle segments → available=false + no_run (RSI still returned).
+    let r = http_request(
+        addr,
+        "GET",
+        &format!("/api/token-lifecycle?token={TOKEN_B}"),
+        &[],
+        None,
+    );
+    assert_eq!(r.status, 200);
+    let j = r.json();
+    assert_eq!(j["data"]["available"], false);
+    assert_eq!(j["data"]["reason"], "no_run");
+    assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 0);
+    assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
+
+    // Missing token → 400.
+    let r = http_request(addr, "GET", "/api/token-lifecycle", &[], None);
+    assert_eq!(r.status, 400);
+    assert_eq!(r.json(), json!({"success": false, "error": "缺少必需参数: token"}));
 
     // Unknown paths / method misses → 404 Not found.
     for (m, p) in [

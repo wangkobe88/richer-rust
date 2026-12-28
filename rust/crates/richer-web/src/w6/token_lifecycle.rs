@@ -192,38 +192,61 @@ fn build_rsi_series(rows: &[Value]) -> Vec<Value> {
     out
 }
 
-pub fn token_lifecycle_route(
+const RUN_COLUMNS: &str = "id, classifier_version, definitions, source, status, created_at";
+
+/// 1. 按实验取最新分类 run（`created_at` 倒序）。
+fn fetch_run_for_experiment(
     state: &WebAppState,
     experiment_id: &str,
-    req: &Request,
-) -> Response {
-    let token = match qv(req, "token") {
-        Some(Value::String(s)) if !s.is_empty() => s,
-        _ => return error_json(400, "缺少必需参数: token"),
-    };
-    let from_ms = to_ms(qv(req, "from").as_ref());
-    let to_ms_v = to_ms(qv(req, "to").as_ref());
+) -> Result<Option<Value>, String> {
+    let run_q = Query::select("token_lifecycle_runs", RUN_COLUMNS)
+        .eq("experiment_id", Value::String(experiment_id.to_string()))
+        .order("created_at", false)
+        .limit(1);
+    repo::rows(state.db.as_ref(), run_q)
+        .map(|rows| rows.into_iter().next())
+        .map_err(|e| e.message)
+}
 
-    // 1. 最新分类 run
-    let run_q = Query::select(
-        "token_lifecycle_runs",
-        "id, classifier_version, definitions, source, status, created_at",
-    )
-    .eq("experiment_id", Value::String(experiment_id.to_string()))
-    .order("created_at", false)
-    .limit(1);
-    let run = match repo::rows(state.db.as_ref(), run_q) {
-        Ok(rows) => rows.into_iter().next(),
-        Err(e) => {
-            state
-                .logger
-                .error("WebServer", &format!("token-lifecycle run 读取失败: {}", e.message));
-            return error_json(500, &e.message);
+/// 全局（与实验无关）取最新分类 run：该 token 有分类段的 run 里 `created_at` 最新的一条。
+/// 同一 token 可能出现在多个实验的 run 里（如 0xb6da… 在 runs 68/82/88/175/293），
+/// ticks 浏览页没有实验上下文，取最新 run 的段（与信号页「实验最新 run」语义一致）。
+fn fetch_run_for_token(state: &WebAppState, token: &str) -> Result<Option<Value>, String> {
+    let seg_q = Query::select("token_lifecycle_segments", "run_id")
+        .eq("token_address", Value::String(token.to_string()))
+        .order("id", false)
+        .limit(2000);
+    let seg_rows = repo::rows(state.db.as_ref(), seg_q).map_err(|e| e.message)?;
+    let mut ids: Vec<Value> = Vec::new();
+    for r in &seg_rows {
+        if let Some(run_id) = r.get("run_id") {
+            if !run_id.is_null() && !ids.iter().any(|prev| prev == run_id) {
+                ids.push(run_id.clone());
+            }
         }
-    };
+    }
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    let run_q = Query::select("token_lifecycle_runs", RUN_COLUMNS)
+        .in_list("id", ids)
+        .order("created_at", false)
+        .limit(1);
+    repo::rows(state.db.as_ref(), run_q)
+        .map(|rows| rows.into_iter().next())
+        .map_err(|e| e.message)
+}
+
+fn lifecycle_payload_response(
+    state: &WebAppState,
+    token: &str,
+    run: Option<&Value>,
+    from_ms: Option<f64>,
+    to_ms_v: Option<f64>,
+) -> Response {
     let mut segments: Vec<Value> = Vec::new();
     let mut all_segments_for_type: Vec<(f64, Option<f64>, String, String, String)> = Vec::new();
-    if let Some(run) = run.as_ref() {
+    if let Some(run) = run {
         let run_id = num_or_str_id(run.get("id"));
         // 2. 该 token 的分类段（start_block 升序）
         let seg_q = Query::select(
@@ -231,7 +254,7 @@ pub fn token_lifecycle_route(
             "id, token_address, token_type, label, family, start_block, start_time, end_block, end_time, rule, evidence",
         )
         .eq("run_id", run_id.clone())
-        .eq("token_address", Value::String(token.clone()))
+        .eq("token_address", Value::String(token.to_string()))
         .order("start_block", true)
         .limit(5000);
         let seg_rows = match repo::rows(state.db.as_ref(), seg_q) {
@@ -301,7 +324,7 @@ pub fn token_lifecycle_route(
     }
 
     // 3. RSI 核心指标序列（从 wss_price_ticks 按可靠价重放；无生命周期 run 也返回）
-    let tick_rows = match fetch_rsi_ticks(state, &token) {
+    let tick_rows = match fetch_rsi_ticks(state, token) {
         Ok(r) => r,
         Err(msg) => {
             state
@@ -357,7 +380,7 @@ pub fn token_lifecycle_route(
     }
 
     let (available, run_id, classifier_version, source, status, fallback, classes) =
-        if let Some(run) = run.as_ref() {
+        if let Some(run) = run {
             let defs = run.get("definitions").cloned().unwrap_or(Value::Null);
             let fallback = defs
                 .get("fallback")
@@ -408,9 +431,66 @@ pub fn token_lifecycle_route(
     ok_data(data)
 }
 
-/// 路由入口：`/api/experiment/:id/token-lifecycle` → `(experiment_id)`.
+pub fn token_lifecycle_route(
+    state: &WebAppState,
+    experiment_id: &str,
+    req: &Request,
+) -> Response {
+    let token = match qv(req, "token") {
+        Some(Value::String(s)) if !s.is_empty() => s,
+        _ => return error_json(400, "缺少必需参数: token"),
+    };
+    let from_ms = to_ms(qv(req, "from").as_ref());
+    let to_ms_v = to_ms(qv(req, "to").as_ref());
+    let run = match fetch_run_for_experiment(state, experiment_id) {
+        Ok(r) => r,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle run 读取失败: {}", msg));
+            return error_json(500, &msg);
+        }
+    };
+    lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v)
+}
+
+/// 全局路由（ticks 浏览页，与实验无关）：
+/// `GET /api/token-lifecycle?token=<地址>[&experiment=<id>&from=…&to=…]`
+/// 无 `experiment` 时取该 token 有分类段的最新 run。
+pub fn token_lifecycle_global_route(state: &WebAppState, req: &Request) -> Response {
+    let token = match qv(req, "token") {
+        Some(Value::String(s)) if !s.is_empty() => s,
+        _ => return error_json(400, "缺少必需参数: token"),
+    };
+    let from_ms = to_ms(qv(req, "from").as_ref());
+    let to_ms_v = to_ms(qv(req, "to").as_ref());
+    let exp = match qv(req, "experiment") {
+        Some(Value::String(s)) if !s.is_empty() => Some(s),
+        _ => None,
+    };
+    let run_res = match exp {
+        Some(id) => fetch_run_for_experiment(state, &id),
+        None => fetch_run_for_token(state, &token),
+    };
+    let run = match run_res {
+        Ok(r) => r,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle run 读取失败: {}", msg));
+            return error_json(500, &msg);
+        }
+    };
+    lifecycle_payload_response(state, &token, run.as_ref(), from_ms, to_ms_v)
+}
+
+/// 路由入口：`/api/experiment/:id/token-lifecycle` → `(experiment_id)`；
+/// `/api/token-lifecycle` → 全局（按 token 找最新 run）。
 pub fn route(state: &WebAppState, req: &Request) -> Option<Response> {
     let path = req.path();
+    if crate::w2::match_pattern(path, &["api", "token-lifecycle"]).is_some() {
+        return Some(token_lifecycle_global_route(state, req));
+    }
     let p = route_params!(crate::w2::match_pattern(
         path,
         &["api", "experiment", ":id", "token-lifecycle"]

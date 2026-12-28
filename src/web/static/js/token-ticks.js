@@ -22,6 +22,16 @@ class TokenTicksPage {
     this.candleChart = null;   // 区块 K 线主图（candlestick）
     this.volumeChart = null;   // 区块 K 线副图（成交量 bar）
 
+    // 代币生命周期类别与核心指标（与信号页同款：类别色带 + 动态 RSI 折线；数据源 /api/token-lifecycle）
+    this.lifecycleChart = null;
+    this._lastLifecycle = null;   // 生命周期分类 API 返回（init 拉一次）
+    this._lifecycleSegments = [];
+    this._lifecycleRsiSeries = [];
+    this._lifecycleHoverTime = null;
+    this._lifecycleWindow = null;
+    this._lifecycleSignals = [];  // ticks 浏览页无交易信号：恒空
+    this._chartWindow = null;     // 当前展示 ticks 的时间窗（生命周期图 X 轴跟随）
+
     // ⭐ famous 钱包名单（/api/rosters/famous-wallets，famous-copy-wallets.json 同源）：
     // 价格图 famous 操作标记的数据源（与 signals 页同款）；null=未加载/拉取失败
     // （零标记 fail-open 不阻塞主图）
@@ -109,7 +119,8 @@ class TokenTicksPage {
     // fail-open；必须在 _loadBpSets 之前——?bp= 直达路径内部会直接画图，晚到名单会漏标记）
     await Promise.all([this.ensureFamousRoster(), this.ensureSmartRoster(), this.ensureArbBotRoster()]);
     await this._loadBpSets();   // BP 点位先到（图叠画依赖 bpPoints 已就位）
-    await this._loadChartData();
+    await Promise.all([this._loadChartData(), this._loadLifecycle()]);
+    this._renderLifecycleForWindow();
     await this._loadTableData();
   }
 
@@ -591,6 +602,9 @@ class TokenTicksPage {
       if (!result.success || !result.data?.length) {
         document.getElementById('chart-wrapper').style.display = 'none';
         document.getElementById('candle-chart-wrapper').style.display = 'none';
+        const lcWrap = document.getElementById('lifecycle-chart-wrapper');
+        if (lcWrap) lcWrap.classList.add('hidden');
+        this._chartWindow = null;
         return;
       }
       document.getElementById('chart-wrapper').style.display = 'block';
@@ -599,17 +613,42 @@ class TokenTicksPage {
         const ms = new Date(t.block_time).getTime();
         if (!Number.isFinite(ms)) return acc;
         if (acc.time == null || ms < acc.time) acc.time = ms;
+        if (acc.lastTime == null || ms > acc.lastTime) acc.lastTime = ms;
         if (t.block_number != null && (acc.block == null || t.block_number < acc.block)) acc.block = t.block_number;
         return acc;
-      }, { time: null, block: null });
+      }, { time: null, lastTime: null, block: null });
       this.firstTickTime = firstTick.time;
       this.firstTickBlock = firstTick.block;
+      // 生命周期图 X 轴跟随当前展示的 ticks 窗口（与气泡/K 线数据同源）
+      this._chartWindow = (firstTick.time != null && firstTick.lastTime != null)
+        ? { trimStart: firstTick.time, trimEnd: firstTick.lastTime, pinned: false }
+        : null;
       this._initBubbleChart(result.data);
       this._initCandleChart(result.data);
+      this._renderLifecycleForWindow();
     } catch (err) {
       console.error('加载图表数据失败:', err);
       document.getElementById('chart-wrapper').style.display = 'none';
       document.getElementById('candle-chart-wrapper').style.display = 'none';
+      const lcWrap = document.getElementById('lifecycle-chart-wrapper');
+      if (lcWrap) lcWrap.classList.add('hidden');
+      this._chartWindow = null;
+    }
+  }
+
+  /** 拉取代币生命周期分类段 + 动态 RSI（全局接口，与实验无关；run=该 token 所属最新 run） */
+  async _loadLifecycle() {
+    try {
+      const params = new URLSearchParams({ token: this.tokenAddress });
+      const response = await fetch(`/api/token-lifecycle?${params}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const json = await response.json();
+      this._lastLifecycle = (json?.success && json.data)
+        ? json.data
+        : { available: false, reason: 'fetch_failed', segments: [], rsiSeries: [] };
+    } catch (error) {
+      console.warn('获取生命周期分类失败:', error);
+      this._lastLifecycle = { available: false, reason: 'fetch_failed', segments: [], rsiSeries: [] };
     }
   }
 
@@ -1248,6 +1287,446 @@ class TokenTicksPage {
     this.currentPage = 1;
     await Promise.all([this._loadChartData(), this._loadTableData()]);
   }
+
+  _lifecycleColors() {
+    // 深色页面校验过的类别色（dataviz 参考深色步进）；只按家族固定取色，
+    // 同一家族永不因出现顺序或筛选而换色。颜色不单独承担类别识别：段内有文字、
+    // 图例和段表给出完整名称。
+    return ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+  }
+
+  _lifecycleColor(family) {
+    const colors = this._lifecycleColors();
+    const fixed = {
+      mm: 0, market_maker: 0, market_maker_regular: 0, strong_mm: 0,
+      heat: 1, hot: 1, high_heat: 1,
+      cold: 2, quiet: 2, low_activity: 2,
+      zhuang: 3, weak_zhuang: 3, holder: 4, high_hold: 4, famous: 4,
+      steady: 5, trend: 5, other: 6,
+    };
+    if (Object.prototype.hasOwnProperty.call(fixed, family)) return colors[fixed[family]];
+    let h = 0;
+    for (let i = 0; i < String(family || '').length; i++) h = (h * 31 + String(family)[i].charCodeAt(i)) >>> 0;
+    return colors[h % colors.length];
+  }
+
+  /**
+   * 代币生命周期类别带：X 轴与当前展示窗口一致（共享 _chartWindow），不重新计算窗口。
+   * 没有分类 run 时显示明确空态，不画假色带。
+   */
+  _lifecycleRsiColor(pt) {
+    if (pt && pt.family) return this._lifecycleColor(pt.family);
+    return '#94a3b8';
+  }
+
+  /**
+   * 代币生命周期类别与核心指标：类别色带 + 动态生命周期 RSI 折线
+   * （与信号页同款；折线按点位所处生命周期类别着色；X 轴跟随当前展示的 ticks 窗口）。
+   * 没有分类 run 时仍可只画 RSI（无类别色带、折线灰色），不伪造类别。
+   */
+  _renderLifecycleForWindow() {
+    if (this._lastLifecycle === null) return;
+    const wrapper = document.getElementById('lifecycle-chart-wrapper');
+    if (!wrapper) return;
+    wrapper.classList.remove('hidden');
+    const canvas = document.getElementById('lifecycle-chart');
+    const empty = document.getElementById('lifecycle-empty');
+    const tooltip = document.getElementById('lifecycle-tooltip');
+    const legend = document.getElementById('lifecycle-legend');
+    const versionEl = document.getElementById('lifecycle-version');
+    const tbody = document.getElementById('lifecycle-table-body');
+    const data = this._lastLifecycle;
+    const rawSegs = (data && data.available && Array.isArray(data.segments)) ? data.segments : [];
+    const rsiSeriesRaw = (data && Array.isArray(data.rsiSeries)) ? data.rsiSeries : [];
+    const rsiSeries = rsiSeriesRaw
+      .filter(p => p && Number.isFinite(p.t) && (Number.isFinite(p.rsiLife) || Number.isFinite(p.rsiBlock2)))
+      .sort((a, b) => a.t - b.t);
+    const hasSegments = rawSegs.length > 0;
+    const destroyChart = () => {
+      if (this.lifecycleChart) { try { this.lifecycleChart.destroy(); } catch (_e) { /* noop */ } this.lifecycleChart = null; }
+      this._lifecycleSegments = [];
+      this._lifecycleRsiSeries = [];
+      this._lifecycleHoverTime = null;
+    };
+    const showEmpty = (msg) => {
+      destroyChart();
+      canvas.style.display = 'none';
+      empty.textContent = msg;
+      empty.classList.remove('hidden');
+      empty.style.display = 'flex';
+      legend.textContent = '';
+      if (tooltip) tooltip.classList.add('hidden');
+      tbody.textContent = '';
+      versionEl.textContent = '';
+    };
+
+    if (!hasSegments && rsiSeries.length === 0) {
+      const reason = data && data.reason === 'no_run'
+        ? '该代币尚无生命周期分类数据（且暂无可算 RSI 的可靠价格 tick）'
+        : '暂无代币生命周期分类与 RSI 数据';
+      showEmpty(reason);
+      return;
+    }
+
+    const win = this._chartWindow;
+    // 共享展示窗口口径（与散点图/K线/Holder 一致）：数据窗口=trimStart..trimEnd；
+    // 时间标注窗=annStart..annEnd；非钉轴时 X 轴范围再并入标注时刻（信号可能落在末笔 tick 之后）。
+    const sigLo = win ? (win.annStart != null ? win.annStart : win.trimStart) : null;
+    const sigHi = win ? (win.annEnd != null ? win.annEnd : win.trimEnd) : null;
+    const segTimes = hasSegments
+      ? rawSegs.flatMap(s => [s.startTime, s.endTime ?? s.startTime]).filter(Number.isFinite)
+      : [];
+    const rsiTimes = rsiSeries.map(p => p.t).filter(Number.isFinite);
+    const allTimes = segTimes.length ? segTimes : rsiTimes;
+    const segMin = allTimes.length ? Math.min(...allTimes) : NaN;
+    const segMax = allTimes.length ? Math.max(...allTimes) : NaN;
+    let trimStart = win ? win.trimStart : segMin;
+    let trimEnd = win ? win.trimEnd : segMax;
+    if (!(Number.isFinite(trimStart) && Number.isFinite(trimEnd)) || trimEnd <= trimStart) {
+      trimEnd = Number.isFinite(trimStart) ? trimStart + 60000 : NaN;
+    }
+    if (!(Number.isFinite(trimStart) && Number.isFinite(trimEnd))) {
+      showEmpty('暂无可展示的时间窗口');
+      return;
+    }
+    // ticks 浏览页与实验无关：无交易信号竖线
+    const sigs = [];
+    // X 轴范围与三图同款：钉轴=窗口两端；非钉轴=窗口界 ∪ 本图时间标注（信号）位置
+    let axisStart = trimStart;
+    let axisEnd = trimEnd;
+    if (!(win && win.pinned)) {
+      for (const s of sigs) {
+        if (s._t < axisStart) axisStart = s._t;
+        if (s._t > axisEnd) axisEnd = s._t;
+      }
+    }
+    this._lifecycleSignals = sigs;
+    const start = axisStart;
+    const end = axisEnd;
+    // 分类段只在有 tick 的区块观察：相邻段之间的空区块时间（endTime → 下一段 startTime）
+    // 类别状态延续上一段（状态机未观察到切换）。显示区间延展到下一段起点（左闭右开），
+    // 色带与 hover 查段不留时间缝隙——否则落在空区块时间里的信号（如买入点位）会无类别；
+    // 段原始 endTime/endBlock 保留（段表/悬停文案仍按原始段展示）。
+    const sortedRaw = rawSegs.slice().sort((a, b) => a.startTime - b.startTime);
+    const segs = sortedRaw
+      .map((s, i) => {
+        const next = sortedRaw[i + 1];
+        const rawEnd = s.endTime == null ? end : s.endTime;
+        const coverEnd = next
+          ? (Number.isFinite(next.startTime) && next.startTime > s.startTime ? next.startTime : rawEnd)
+          : Math.max(rawEnd, end);
+        return { ...s, rawEnd, displayStart: Math.max(start, s.startTime), displayEnd: Math.min(end, coverEnd) };
+      })
+      .filter(s => Number.isFinite(s.displayStart) && Number.isFinite(s.displayEnd) && s.displayEnd > s.displayStart);
+    const rsiInWindow = rsiSeries.filter(p => p.t >= start && p.t <= end);
+    if (!segs.length && !rsiInWindow.length) {
+      showEmpty('当前展示窗口内没有分类段或 RSI 点位');
+      return;
+    }
+
+    if (data && data.available) {
+      versionEl.textContent = `分类版本 ${data.classifierVersion || '—'} · ${data.source === 'backfill' ? '离线回填' : '引擎运行'}`;
+    } else {
+      versionEl.textContent = '此代币尚无生命周期分类 run · 仅显示 RSI 核心指标（折线灰色）';
+    }
+    // 图例：类别名称用文字，色块只是辅助；折线颜色=当时代币类别
+    const present = new Map();
+    for (const s of segs) present.set(s.tokenType, s);
+    legend.textContent = '';
+    for (const s of present.values()) {
+      const item = document.createElement('span');
+      item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
+      const sw = document.createElement('span');
+      sw.style.cssText = `width:10px;height:10px;border-radius:2px;background:${this._lifecycleColor(s.family)};display:inline-block`;
+      const tx = document.createElement('span');
+      tx.textContent = s.label || s.tokenType;
+      item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+    }
+    if (!segs.length) {
+      const item = document.createElement('span');
+      item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
+      const sw = document.createElement('span');
+      sw.style.cssText = 'width:10px;height:10px;border-radius:2px;background:#94a3b8;display:inline-block';
+      const tx = document.createElement('span');
+      tx.textContent = '无生命周期分类段';
+      item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+    }
+    {
+      const item = document.createElement('span');
+      item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap text-gray-400';
+      item.textContent = '━ 折线=动态生命周期 RSI（线色=当时类别；周期随交易块数增长）';
+      legend.appendChild(item);
+    }
+
+    // 段表（不依赖颜色的精确读法）
+    tbody.textContent = '';
+    for (const s of segs) {
+      const tr = document.createElement('tr');
+      tr.className = 'border-t border-gray-700/60';
+      const fmt = (ms) => ms == null ? '—' : new Date(ms).toLocaleString('zh-CN', { hour12: false });
+      const cells = [
+        fmt(s.startTime),
+        s.endTime == null ? '—' : fmt(s.endTime),
+        s.endBlock == null ? String(s.startBlock) : `${s.startBlock}–${s.endBlock}`,
+        s.label || s.tokenType,
+        s.endBlock == null ? '—' : String(Math.max(1, s.endBlock - s.startBlock + 1)),
+        s.rule || '—',
+      ];
+      for (const c of cells) {
+        const td = document.createElement('td');
+        td.className = 'py-1 pr-3 whitespace-nowrap';
+        td.textContent = c;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+
+    canvas.style.display = 'block';
+    empty.classList.add('hidden');
+    empty.style.display = 'none';
+    destroyChart();
+    this._lifecycleSegments = segs;
+    this._lifecycleRsiSeries = rsiSeries;
+    this._lifecycleWindow = { start, end };
+    const self = this;
+    const plugin = {
+      id: 'lifecycleBand',
+      afterDatasetsDraw(chart) { self._drawLifecycleBand(chart); },
+    };
+    this.lifecycleChart = new Chart(canvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        datasets: [{
+          data: [{ x: start, y: 0 }, { x: end, y: 0 }],
+          borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: false,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        layout: { padding: { left: 0, right: 0, top: 2, bottom: 0 } },
+        scales: {
+          // X 轴与散点图/K线图/Holder 同款（同一窗口范围 + 同款时间刻度格式与上限）
+          x: {
+            type: 'time',
+            ...(win && win.pinned ? { min: start, max: end } : { suggestedMin: start, suggestedMax: end }),
+            time: {
+              tooltipFormat: 'HH:mm:ss',
+              displayFormats: { second: 'HH:mm:ss', minute: 'HH:mm', hour: 'MM-dd HH:mm' },
+            },
+            ticks: { font: { size: 10 }, maxTicksLimit: 12, autoSkip: true },
+            title: { display: true, text: '时间' },
+          },
+          y: { display: false, min: -1, max: 1 },
+        },
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        onHover: (event, _els, chart) => self._onLifecycleHover(event, chart),
+      },
+      plugins: [plugin],
+    });
+    canvas.onmouseleave = () => {
+      self._lifecycleHoverTime = null;
+      if (tooltip) tooltip.classList.add('hidden');
+      if (self.lifecycleChart) self.lifecycleChart.draw();
+    };
+  }
+
+  _drawLifecycleBand(chart) {
+    const area = chart.chartArea;
+    const x = chart.scales && chart.scales.x;
+    if (!area || !x) return;
+    const ctx = chart.ctx;
+    const bandH = 22;
+    const bandBottom = area.bottom - 2;
+    const bandTop = bandBottom - bandH;
+    const rsiTop = area.top + 10;
+    let rsiBottom = bandTop - 14;
+    if (rsiBottom < rsiTop + 24) rsiBottom = rsiTop + 24;
+    const yOfRsi = (v) => rsiBottom - (Math.max(0, Math.min(100, v)) / 100) * (rsiBottom - rsiTop);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
+
+    // RSI 参考网格线 30/50/70 + 刻度数字
+    ctx.font = '10px system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (const level of [30, 50, 70]) {
+      const py = yOfRsi(level);
+      ctx.strokeStyle = level === 50 ? 'rgba(148,163,184,0.20)' : 'rgba(148,163,184,0.32)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash(level === 50 ? [2, 4] : [4, 4]);
+      ctx.beginPath(); ctx.moveTo(area.left, py); ctx.lineTo(area.right, py); ctx.stroke();
+      ctx.fillStyle = 'rgba(148,163,184,0.78)';
+      ctx.fillText(String(level), area.left + 3, py - 6);
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(203,213,225,0.82)';
+    ctx.fillText('RSI', area.left + 3, area.top + 4);
+
+    // 信号竖线（在 RSI/色带之下，细线）
+    for (const s of (this._lifecycleSignals || [])) {
+      const px = x.getPixelForValue(s._t);
+      if (px < area.left || px > area.right) continue;
+      ctx.strokeStyle = s.action === 'buy' ? 'rgba(52,211,153,0.55)' : 'rgba(248,113,113,0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, area.top + 2); ctx.lineTo(px, area.bottom); ctx.stroke();
+    }
+
+    // 动态生命周期 RSI 折线：按点位所处生命周期的 family 着色
+    const win = this._lifecycleWindow || {};
+    const start = win.start != null ? win.start : -Infinity;
+    const end = win.end != null ? win.end : Infinity;
+    const pts = (this._lifecycleRsiSeries || []).filter(
+      p => Number.isFinite(p.rsiLife) && p.t >= start && p.t <= end,
+    );
+    if (pts.length === 1) {
+      const p = pts[0];
+      ctx.fillStyle = this._lifecycleRsiColor(p);
+      ctx.beginPath();
+      ctx.arc(x.getPixelForValue(p.t), yOfRsi(p.rsiLife), 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pts.length > 1) {
+      ctx.lineWidth = 1.8;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const ax = x.getPixelForValue(a.t);
+        const bx = x.getPixelForValue(b.t);
+        if (bx < area.left - 2 || ax > area.right + 2) continue;
+        ctx.strokeStyle = this._lifecycleRsiColor(b.family ? b : (a.family ? a : null));
+        ctx.beginPath();
+        ctx.moveTo(ax, yOfRsi(a.rsiLife));
+        ctx.lineTo(bx, yOfRsi(b.rsiLife));
+        ctx.stroke();
+      }
+    }
+
+    // 生命周期类别色带（底部条带；颜色只辅助，图例/悬停/段表给精确名称）
+    if (!(this._lifecycleSegments || []).length) {
+      ctx.fillStyle = 'rgba(148,163,184,0.22)';
+      ctx.fillRect(area.left + 1, bandTop, Math.max(1, area.right - area.left - 2), bandH);
+      ctx.font = '11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(203,213,225,0.75)';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('无生命周期分类段（仅 RSI）', area.left + 6, bandTop + bandH / 2);
+    } else {
+      for (const s of (this._lifecycleSegments || [])) {
+        const x0 = Math.max(area.left, x.getPixelForValue(s.displayStart));
+        const x1 = Math.min(area.right, x.getPixelForValue(s.displayEnd));
+        if (!(x1 > x0)) continue;
+        const color = this._lifecycleColor(s.family);
+        ctx.fillStyle = color;
+        const gap = (x1 - x0) > 4 ? 1 : 0;
+        ctx.fillRect(x0 + gap, bandTop, Math.max(1, x1 - x0 - gap * 2), bandH);
+        if ((x1 - x0) > 36) {
+          ctx.font = '11px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = '#f8fafc';
+          ctx.textBaseline = 'middle';
+          const label = s.label || s.tokenType;
+          const maxW = (x1 - x0) - 8;
+          let text = label;
+          while (text.length > 1 && ctx.measureText(text).width > maxW) text = text.slice(0, -1);
+          if (text !== label) text = text.slice(0, -1) + '…';
+          ctx.fillText(text, x0 + 4, bandTop + bandH / 2);
+        }
+      }
+    }
+
+    if (this._lifecycleHoverTime != null) {
+      const px = x.getPixelForValue(this._lifecycleHoverTime);
+      if (px >= area.left && px <= area.right) {
+        ctx.strokeStyle = 'rgba(229,231,235,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px, area.top); ctx.lineTo(px, area.bottom); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _onLifecycleHover(event, chart) {
+    const tooltip = document.getElementById('lifecycle-tooltip');
+    const canvas = document.getElementById('lifecycle-chart');
+    const wrapper = document.getElementById('lifecycle-chart-wrapper');
+    if (!tooltip || !canvas || !wrapper || !event || event.x == null || !chart.scales || !chart.scales.x) return;
+    const t = chart.scales.x.getValueForPixel(event.x);
+    this._lifecycleHoverTime = t;
+    const segs = this._lifecycleSegments || [];
+    let idx = -1;
+    for (let i = 0; i < segs.length; i++) {
+      if (t >= segs[i].displayStart && t < segs[i].displayEnd) { idx = i; break; }
+    }
+    const rsiSeries = this._lifecycleRsiSeries || [];
+    let rsiPt = null;
+    for (const p of rsiSeries) {
+      if (p.t <= t + 1) rsiPt = p; else break;
+    }
+    if (!rsiPt && rsiSeries.length && t < rsiSeries[0].t) rsiPt = rsiSeries[0];
+    if (idx < 0 && !rsiPt) {
+      tooltip.classList.add('hidden');
+      chart.draw();
+      return;
+    }
+    const s = idx >= 0 ? segs[idx] : null;
+    const prev = idx > 0 ? segs[idx - 1] : null;
+    const fmt = (ms) => new Date(ms).toLocaleString('zh-CN', { hour12: false });
+    const fmtN = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '—';
+    tooltip.textContent = '';
+    const line = (text, cls = '') => {
+      const div = document.createElement('div');
+      if (cls) div.className = cls;
+      div.textContent = text;
+      tooltip.appendChild(div);
+    };
+    const head = document.createElement('div');
+    head.className = 'font-semibold text-white mb-1 flex items-center gap-1.5';
+    const sw = document.createElement('span');
+    const headColor = s ? this._lifecycleColor(s.family) : this._lifecycleRsiColor(rsiPt);
+    sw.style.cssText = `width:9px;height:9px;border-radius:2px;background:${headColor};display:inline-block`;
+    head.appendChild(sw);
+    head.appendChild(document.createTextNode(s ? (s.label || s.tokenType) : 'RSI 核心指标'));
+    tooltip.appendChild(head);
+    if (s) {
+      line(`${fmt(s.startTime)} → ${s.endTime == null ? '观察中' : fmt(s.endTime)}`);
+      line(`区块 ${s.startBlock}${s.endBlock == null ? '' : '–' + s.endBlock} · 持续 ${s.endBlock == null ? '—' : Math.max(1, s.endBlock - s.startBlock + 1)} 区块`);
+      if (prev) line(`上一个类别：${prev.label || prev.tokenType}`, 'text-gray-400');
+      line(`切换依据：${s.rule || '—'}`, 'text-gray-400');
+    } else {
+      line('当前点位无生命周期分类段', 'text-gray-400');
+    }
+    if (rsiPt) {
+      const period = Number.isFinite(rsiPt.rsiLifePeriod) ? Math.round(rsiPt.rsiLifePeriod) : '—';
+      line(`动态 RSI: ${fmtN(rsiPt.rsiLife)} · 周期 ${period} · 上一块 ${fmtN(rsiPt.rsiLifePrev)} · Δ ${fmtN(rsiPt.rsiLifeDelta ?? (Number.isFinite(rsiPt.rsiLife) && Number.isFinite(rsiPt.rsiLifePrev) ? rsiPt.rsiLife - rsiPt.rsiLifePrev : NaN))}`, 'text-gray-200 mt-1');
+      line(`固定块 RSI 2/6/20/50: ${fmtN(rsiPt.rsiBlock2)} / ${fmtN(rsiPt.rsiBlock6)} / ${fmtN(rsiPt.rsiBlock20)} / ${fmtN(rsiPt.rsiBlock50)}`, 'text-gray-400');
+      line(`价格较上块收盘: ${fmtN(rsiPt.priceVsPrevBlockClosePct)}% · 量能收缩: ${fmtN(rsiPt.blockVolShrinkPct)}% · 量能3块均: ${fmtN(rsiPt.blockVolMa3Bnb, 3)} BNB`, 'text-gray-400');
+    }
+    if (s) {
+      const ev = s.evidence && typeof s.evidence === 'object' ? Object.entries(s.evidence) : [];
+      if (ev.length) {
+        const parts = ev.slice(0, 10).map(([k, v]) => `${k}=${typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(2)) : String(v)}`);
+        line('因子：' + parts.join(' · '), 'text-gray-400 break-words');
+      }
+    }
+    const near = (this._lifecycleSignals || []).filter(sig => Math.abs(sig._t - t) <= 2500)
+      .sort((a, b) => Math.abs(a._t - t) - Math.abs(b._t - t))[0];
+    if (near) {
+      const meta = near.metadata || {};
+      const pt = meta.pointType && (meta.pointType.type || meta.pointType);
+      const _lc = meta.tokenLifecycle || (meta.pointType && meta.pointType.tokenLifecycle);
+      const lt = _lc && (_lc.tokenType || _lc.type);
+      line(`附近信号：${near.action === 'buy' ? '买入' : '卖出'}${pt ? ' · 点位 ' + pt : ''}${lt ? ' · 当时类别 ' + lt : ''}`, 'text-gray-300 mt-1');
+    }
+    tooltip.classList.remove('hidden');
+    const cr = canvas.getBoundingClientRect();
+    const wr = wrapper.getBoundingClientRect();
+    let left = cr.left - wr.left + event.x + 12;
+    let top = cr.top - wr.top + 4;
+    const tw = tooltip.offsetWidth || 220;
+    if (left + tw > wrapper.clientWidth - 8) left = Math.max(8, cr.left - wr.left + event.x - tw - 12);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${Math.max(4, top)}px`;
+    chart.draw();
+  }
+
 
   // ── 工具 ────────────────────────────────────────────────────
   _fmtBnb(b) {
