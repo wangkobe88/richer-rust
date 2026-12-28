@@ -35,13 +35,16 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             c.contains(" AND tradableAgeSec >= 12 AND "),
             "全部买腿须带 tradableAgeSec >= 12（连续可交易 12s 门槛）: {c}"
         );
+        assert!(
+            c.contains("famousBuySharePct >= 3"),
+            "全部买腿须带 famousBuySharePct >= 3（2026-12-28 用户裁定落 fshare3）: {c}"
+        );
+        assert!(!c.contains("famousLifetimeBuyN"), "famousLifetimeBuyN >= 1 已被 famousBuySharePct 替换: {c}");
         if c.starts_with("tokenType == \"popular\"") {
             assert!(
-                c.contains("tokenType == \"popular\" AND famousLifetimeBuyN >= 1 AND "),
-                "热门币买腿须带 famousLifetimeBuyN >= 1（2026-12-27 用户裁定落买入腿）: {c}"
+                c.contains("tokenType == \"popular\" AND famousBuySharePct >= 3 AND "),
+                "热门币买腿须带 famousBuySharePct >= 3: {c}"
             );
-        } else {
-            assert!(!c.contains("famousLifetimeBuyN >= 1"), "非热门币买腿不带 famousLifetimeBuyN 约束: {c}");
         }
         let start = c.find('"').expect("tokenType quote") + 1;
         let end = c[start..].find('"').expect("tokenType quote end") + start;
@@ -160,6 +163,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "uniqueTraderCount >= 14",
         "holdersExDust >= 10",
         "maxBlockBuyCircPct <= 62.8",
+        "famousBuySharePct >= 3",
     ] {
         assert!(em_c.contains(need), "early-mm 缺子句 {need}: {em_c}");
     }
@@ -167,7 +171,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // P42/43/44 hl2v2：深回撤二波 higher-low（secSinceLastExit IS NULL / maxExecutions 1 / cards 6）
     let hl_prefixes = [
         "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND ",
-        "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousLifetimeBuyN >= 1 AND ",
+        "tokenType == \"popular\" AND secSinceLastExit IS NULL AND famousBuySharePct >= 3 AND ",
         "tokenType == \"suspected_market_maker\" AND secSinceLastExit IS NULL AND actTotalBnb30s >= 2.4 AND bundle2WalletBnbSharePct >= 50 AND firstBlockBuySupplyPct < 25 AND ",
     ];
     for (idx, l) in new_legs[1..].iter().enumerate() {
@@ -190,6 +194,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)",
             "(max10sDropPct IS NULL OR max10sDropPct < 60)",
             "maxBlockBuyCircPct <= 62.8",
+            "famousBuySharePct >= 3",
         ] {
             assert!(c.contains(need), "hl2v2 腿[{idx}] 缺子句 {need}: {c}");
         }
