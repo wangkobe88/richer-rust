@@ -218,6 +218,25 @@ fn sample_state() -> Value {
                     "patternType": {"id": "downtrend_small_rebound", "label": "下跌后小反弹", "family": "rebound", "color": "#c084fc"},
                     "trendFactors": {"tokenType": "other"}
                 }
+            },
+            {
+                "id": "sig-sell-old", "experiment_id": EXP, "token_address": TOKEN_A, "signal_type": "SELL", "action": "sell",
+                "reason": "上涨后缩量反转全清（分支B：利润≥6%）", "created_at": T1,
+                "metadata": {
+                    "strategyName": "上涨后缩量反转全清（分支B：利润≥6%）",
+                    "profitPercent": 7.5,
+                    "trendFactors": {"tokenType": "cold", "rsiLife": 40.0, "rsiLifePrev": 50.0}
+                }
+            },
+            {
+                "id": "sig-sell-new", "experiment_id": EXP, "token_address": TOKEN_B, "signal_type": "SELL", "action": "sell",
+                "reason": "上涨后缩量滞涨全清（RSI 高位·分支A）", "created_at": T5,
+                "metadata": {
+                    "strategyName": "上涨后缩量滞涨全清（RSI 高位·分支A）",
+                    "profitPercent": 12.0,
+                    "patternType": {"id": "rsi_exhaust_stall", "label": "上涨后缩量滞涨（RSI 高位）", "side": "sell"},
+                    "trendFactors": {"tokenType": "other"}
+                }
             }
         ],
     })
@@ -402,6 +421,19 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(pps[0]["signalId"], "sig-old");
     assert_eq!(pps[0]["patternType"]["id"], "shrink_pullback_stabilize");
     assert_eq!(pps[0]["patternType"]["label"], "缩量下跌企稳");
+    assert_eq!(j["data"]["sellPatternTypes"].as_array().unwrap().len(), 2);
+    assert_eq!(j["data"]["sellPatternTypes"][0]["side"], "sell");
+    assert!(j["data"]["sellPatternEvalPoints"].is_array(), "卖出逐帧命中点数组恒在场");
+    assert!(
+        j["data"]["sellPatternEvalFrames"].as_u64().unwrap() >= 1,
+        "卖出逐帧评估帧数"
+    );
+    let spts = j["data"]["sellPatternPoints"].as_array().unwrap();
+    assert_eq!(spts.len(), 1, "旧卖信号按 strategyName 匹配 legNames 回溯");
+    assert_eq!(spts[0]["signalId"], "sig-sell-old");
+    assert_eq!(spts[0]["action"], "sell");
+    assert_eq!(spts[0]["patternType"]["id"], "rsi_exhaust_reversal");
+    assert_eq!(spts[0]["profitPercent"], 7.5);
 
     let r = http_request(
         addr,
@@ -452,6 +484,10 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(pps_b.len(), 1, "新信号读 metadata.patternType");
     assert_eq!(pps_b[0]["signalId"], "sig-new");
     assert_eq!(pps_b[0]["patternType"]["id"], "downtrend_small_rebound");
+    let spts_b = j["data"]["sellPatternPoints"].as_array().unwrap();
+    assert_eq!(spts_b.len(), 1, "新卖信号读 metadata.patternType");
+    assert_eq!(spts_b[0]["signalId"], "sig-sell-new");
+    assert_eq!(spts_b[0]["patternType"]["id"], "rsi_exhaust_stall");
 
     // Missing token → 400.
     let r = http_request(addr, "GET", "/api/token-lifecycle", &[], None);

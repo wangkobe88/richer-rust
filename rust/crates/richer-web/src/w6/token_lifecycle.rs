@@ -285,39 +285,83 @@ fn classify_signal_pattern(meta: &Map<String, Value>, cfg: &PatternTypeConfig) -
     cfg.classify(&fr).cloned()
 }
 
-/// 取该 token 的 BUY 信号点位模式点（供信号页 / ticks 页生命周期图与表格标注）。
-/// experiment_id 缺省时取该 token 最近一条 BUY 信号所在实验。
+/// 分类单条 SELL 信号的点位模式：优先读新信号 metadata.patternType.id；旧信号按
+/// strategyName（或 reason）匹配卖出模式 `legNames`。卖出分类严格腿绑定，不做因子兜底。
+fn classify_sell_signal_pattern(
+    meta: &Map<String, Value>,
+    reason: Option<&str>,
+    cfg: &PatternTypeConfig,
+) -> Option<PatternTypeDef> {
+    if let Some(id) = meta
+        .get("patternType")
+        .and_then(|v| v.get("id"))
+        .and_then(|v| v.as_str())
+    {
+        if let Some(def) = cfg.sell_pattern_by_id(id) {
+            return Some(def.clone());
+        }
+    }
+    let name = meta
+        .get("strategyName")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .or_else(|| reason.map(|s| s.trim()).filter(|s| !s.is_empty()))?;
+    cfg.sell_patterns
+        .iter()
+        .find(|p| p.leg_names.iter().any(|x| x.trim() == name))
+        .cloned()
+}
+
+/// 解析该 token 信号所属实验：显式 experiment_id 优先；否则取最近 BUY 信号所在实验，
+/// 无 BUY 时回落最近 SELL 信号所在实验。
+fn resolve_signal_experiment_id(
+    state: &WebAppState,
+    token: &str,
+    experiment_id: Option<&str>,
+) -> Result<Option<String>, String> {
+    if let Some(id) = experiment_id.filter(|s| !s.is_empty()) {
+        return Ok(Some(id.to_string()));
+    }
+    for sig_type in ["BUY", "SELL"] {
+        let q = Query::select("strategy_signals", "experiment_id")
+            .eq("token_address", Value::String(token.to_string()))
+            .eq("signal_type", Value::String(sig_type.to_string()))
+            .order("created_at", false)
+            .limit(1);
+        let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
+        if let Some(exp) = rows
+            .first()
+            .and_then(|r| r.get("experiment_id"))
+            .and_then(|v| v.as_str())
+        {
+            return Ok(Some(exp.to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// 取该 token 的 BUY / SELL 信号点位模式点（供信号页 / ticks 页生命周期图与表格标注）。
+/// experiment_id 缺省时按 `resolve_signal_experiment_id` 解析所属实验。
 fn fetch_pattern_points(
     state: &WebAppState,
     token: &str,
     experiment_id: Option<&str>,
     cfg: &PatternTypeConfig,
+    side: &str,
 ) -> Result<Vec<Value>, String> {
-    let exp_id = match experiment_id {
-        Some(id) if !id.is_empty() => Some(id.to_string()),
-        _ => {
-            let q = Query::select("strategy_signals", "experiment_id")
-                .eq("token_address", Value::String(token.to_string()))
-                .eq("signal_type", Value::String("BUY".to_string()))
-                .order("created_at", false)
-                .limit(1);
-            let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
-            rows.first()
-                .and_then(|r| r.get("experiment_id"))
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
-        }
+    let exp_id = match resolve_signal_experiment_id(state, token, experiment_id)? {
+        Some(id) => id,
+        None => return Ok(Vec::new()),
     };
-    let Some(exp_id) = exp_id else {
-        return Ok(Vec::new());
-    };
+    let sig_type = if side == "sell" { "SELL" } else { "BUY" };
     let q = Query::select(
         "strategy_signals",
         "id, experiment_id, created_at, action, reason, metadata",
     )
     .eq("experiment_id", Value::String(exp_id))
     .eq("token_address", Value::String(token.to_string()))
-    .eq("signal_type", Value::String("BUY".to_string()))
+    .eq("signal_type", Value::String(sig_type.to_string()))
     .order("created_at", true)
     .limit(1000);
     let rows = repo::rows(state.db.as_ref(), q).map_err(|e| e.message)?;
@@ -326,7 +370,13 @@ fn fetch_pattern_points(
         let Some(meta) = r.get("metadata").and_then(|v| v.as_object()) else {
             continue;
         };
-        let Some(def) = classify_signal_pattern(meta, cfg) else {
+        let reason = r.get("reason").and_then(|v| v.as_str());
+        let def = if side == "sell" {
+            classify_sell_signal_pattern(meta, reason, cfg)
+        } else {
+            classify_signal_pattern(meta, cfg)
+        };
+        let Some(def) = def else {
             continue;
         };
         let Some(t) = to_ms(r.get("created_at")) else {
@@ -335,6 +385,7 @@ fn fetch_pattern_points(
         let strategy_name = meta
             .get("strategyName")
             .cloned()
+            .or_else(|| r.get("reason").cloned())
             .unwrap_or(Value::Null);
         let token_type = meta
             .get("trendFactors")
@@ -354,7 +405,11 @@ fn fetch_pattern_points(
             "action".into(),
             r.get("action")
                 .cloned()
-                .unwrap_or_else(|| Value::String("buy".to_string())),
+                .unwrap_or_else(|| Value::String(if side == "sell" { "sell" } else { "buy" }.to_string())),
+        );
+        m.insert(
+            "side".into(),
+            Value::String(if side == "sell" { "sell" } else { "buy" }.to_string()),
         );
         m.insert(
             "patternType".into(),
@@ -369,6 +424,11 @@ fn fetch_pattern_points(
         m.insert("tokenType".into(), token_type);
         m.insert("strategyName".into(), strategy_name);
         m.insert("reason".into(), r.get("reason").cloned().unwrap_or(Value::Null));
+        if side == "sell" {
+            if let Some(pf) = meta.get("profitPercent") {
+                m.insert("profitPercent".into(), pf.clone());
+            }
+        }
         pts.push(Value::Object(m));
     }
     pts.sort_by(|a, b| {
@@ -603,12 +663,21 @@ fn lifecycle_payload_response(
             return error_json(500, &msg);
         }
     };
-    let pattern_points = match fetch_pattern_points(state, token, experiment_id, &pattern_cfg) {
+    let pattern_points = match fetch_pattern_points(state, token, experiment_id, &pattern_cfg, "buy") {
         Ok(v) => v,
         Err(msg) => {
             state
                 .logger
-                .error("WebServer", &format!("token-lifecycle 点位模式读取失败: {msg}"));
+                .error("WebServer", &format!("token-lifecycle 买入点位模式读取失败: {msg}"));
+            return error_json(500, &msg);
+        }
+    };
+    let sell_pattern_points = match fetch_pattern_points(state, token, experiment_id, &pattern_cfg, "sell") {
+        Ok(v) => v,
+        Err(msg) => {
+            state
+                .logger
+                .error("WebServer", &format!("token-lifecycle 卖出点位模式读取失败: {msg}"));
             return error_json(500, &msg);
         }
     };
@@ -660,22 +729,43 @@ fn lifecycle_payload_response(
         }
     };
     let mut pattern_eval_points: Vec<Value> = Vec::with_capacity(scan.hits.len());
+    let mut sell_pattern_eval_points: Vec<Value> = Vec::new();
     for hit in &scan.hits {
-        let Some(def) = pattern_cfg.pattern_by_id(&hit.pattern_id) else {
-            continue;
-        };
-        pattern_eval_points.push(serde_json::json!({
-            "t": hit.t,
-            "blockNumber": hit.block_number,
-            "patternType": {
-                "id": def.id,
-                "label": def.label,
-                "shortLabel": def.short_label,
-                "family": def.family,
-                "color": def.color,
-            },
-            "tokenType": hit.token_type,
-        }));
+        if hit.side == "sell" {
+            let Some(def) = pattern_cfg.sell_pattern_by_id(&hit.pattern_id) else {
+                continue;
+            };
+            sell_pattern_eval_points.push(serde_json::json!({
+                "t": hit.t,
+                "blockNumber": hit.block_number,
+                "side": "sell",
+                "patternType": {
+                    "id": def.id,
+                    "label": def.label,
+                    "shortLabel": def.short_label,
+                    "family": def.family,
+                    "color": def.color,
+                },
+                "tokenType": hit.token_type,
+            }));
+        } else {
+            let Some(def) = pattern_cfg.pattern_by_id(&hit.pattern_id) else {
+                continue;
+            };
+            pattern_eval_points.push(serde_json::json!({
+                "t": hit.t,
+                "blockNumber": hit.block_number,
+                "side": "buy",
+                "patternType": {
+                    "id": def.id,
+                    "label": def.label,
+                    "shortLabel": def.short_label,
+                    "family": def.family,
+                    "color": def.color,
+                },
+                "tokenType": hit.token_type,
+            }));
+        }
     }
     let mut data = serde_json::json!({
         "available": available,
@@ -693,6 +783,10 @@ fn lifecycle_payload_response(
         "patternPoints": pattern_points,
         "patternEvalFrames": scan.frame_count,
         "patternEvalPoints": pattern_eval_points,
+        "sellPatternTypes": pattern_cfg.sell_definitions_json(),
+        "sellPatternPoints": sell_pattern_points,
+        "sellPatternEvalFrames": scan.frame_count,
+        "sellPatternEvalPoints": sell_pattern_eval_points,
     });
     if !available {
         data.as_object_mut()

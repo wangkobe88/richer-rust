@@ -60,7 +60,8 @@
       "legNames": [
         "上涨后缩量反转全清（分支B：利润≥6%）",
         "上涨后缩量反转全清（分支C：利润≥15%）"
-      ]
+      ],
+      "otherRequirements": "卖腿其它要求：分支B profitPercent >= 6 且 blockVolShrinkPct <= 65；分支C profitPercent >= 15 且 blockVolShrinkPct <= 70"
     },
     {
       "id": "rsi_exhaust_stall",
@@ -72,7 +73,8 @@
       "condition": "tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60",
       "legNames": [
         "上涨后缩量滞涨全清（RSI 高位·分支A）"
-      ]
+      ],
+      "otherRequirements": "卖腿其它要求：profitPercent >= 8"
     }
   ]
 }

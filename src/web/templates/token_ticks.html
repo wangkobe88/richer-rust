@@ -158,7 +158,7 @@
                 <div class="p-4 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="text-lg font-semibold text-white">代币生命周期类别与核心指标</h2>
-                        <span class="text-xs text-gray-400">色带=每个区块的主类别 · 折线=动态生命周期 RSI（线色=当时类别；周期随交易块数增长） · 悬停看 RSI 与切换依据 · ●逐帧命中轨道=按当前 config/pattern-types 逐区块评估全部点位模式表达式（改配置刷新即重算） · ◆=买入信号点位模式（颜色=模式配置色，图例/悬停/下表给名称）</span>
+                        <span class="text-xs text-gray-400">色带=每个区块的主类别 · 折线=动态生命周期 RSI（线色=当时类别；周期随交易块数增长） · 悬停看 RSI 与切换依据 · ●逐帧命中轨道=按当前 config/pattern-types 逐区块评估全部点位模式表达式（改配置刷新即重算） · ◆=买入信号点位模式 / ▼=卖出信号点位模式（颜色=模式配置色，图例/悬停/下表给名称）</span>
                     </div>
                     <span id="lifecycle-version" class="text-xs text-gray-500"></span>
                 </div>
@@ -180,7 +180,7 @@
                     </div>
                 </details>
                 <details id="pattern-table-wrap" class="border-t border-gray-700 px-4 py-2 text-xs text-gray-300">
-                    <summary class="cursor-pointer text-gray-400 select-none">点位模式列表（pattern Type · 买入信号）</summary>
+                    <summary class="cursor-pointer text-gray-400 select-none">点位模式列表（pattern Type · 买入/卖出信号）</summary>
                     <div class="overflow-x-auto mt-2">
                         <table class="w-full text-left border-collapse">
                             <thead><tr class="text-gray-400"><th class="py-1 pr-3">时间</th><th class="py-1 pr-3">动作</th><th class="py-1 pr-3">点位模式</th><th class="py-1 pr-3">模式 id</th><th class="py-1 pr-3">当时盘面</th><th class="py-1">触发策略</th></tr></thead>
@@ -189,10 +189,10 @@
                     </div>
                 </details>
                 <details id="pattern-eval-table-wrap" class="border-t border-gray-700 px-4 py-2 text-xs text-gray-300">
-                    <summary class="cursor-pointer text-gray-400 select-none">点位模式逐帧命中（全生命周期逐区块评估 · 当前 pattern-types 配置）</summary>
+                    <summary class="cursor-pointer text-gray-400 select-none">点位模式逐帧命中（全生命周期逐区块评估 · 当前 pattern-types 配置 · 买入/卖出）</summary>
                     <div class="overflow-x-auto mt-2">
                         <table class="w-full text-left border-collapse">
-                            <thead><tr class="text-gray-400"><th class="py-1 pr-3">时间</th><th class="py-1 pr-3">区块</th><th class="py-1 pr-3">点位模式</th><th class="py-1 pr-3">模式 id</th><th class="py-1">当时盘面</th></tr></thead>
+                            <thead><tr class="text-gray-400"><th class="py-1 pr-3">时间</th><th class="py-1 pr-3">区块</th><th class="py-1 pr-3">方向</th><th class="py-1 pr-3">点位模式</th><th class="py-1 pr-3">模式 id</th><th class="py-1">当时盘面</th></tr></thead>
                             <tbody id="pattern-eval-table-body"></tbody>
                         </table>
                     </div>
@@ -246,6 +246,6 @@
 
     <!-- T320 famous 行为分组口径（famous 标记浮框「分组: …」行；须先于 token-ticks.js 加载） -->
     <script src="/static/js/famous_behavior.js?v=1"></script>
-    <script src="/static/js/token-ticks.js?v=1.21"></script>
+    <script src="/static/js/token-ticks.js?v=1.22"></script>
 </body>
 </html>

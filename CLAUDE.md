@@ -420,7 +420,7 @@ Token URL → URL 分类（含 IPFS metadata 解包）→ 数据抓取 → Pre-C
 - 删实验=DB 级联（每张实验归属表 experiment_id → experiments ON DELETE CASCADE，web 层只删行）
 - 关键表：experiments / strategy_signals / trades / experiment_tokens / token_monitoring_pool / `wss_price_ticks`（UNIQUE(tx_hash,log_index) 首写者持有行；sender_address=tx.from；quote_token 标记 flap 非 BNB 计价盘）/ `wss_events`（token_create/graduation/token_quote_set 低频事件通道，token 级全局不挂实验）/ strategy_library / token_profiles / wallet_offline_profiles / token_position_analyses、narrative_analysis_rounds（CASCADE 挂 experiments）/ token_narrative / case_collections 四表 / gmgn_wallet_profiles / experiment_time_series_data（**停写**，历史保留）
 - 链支持 BSC-only：其它链历史实验可读（未知 chain id 原样落穿），交易/配置查询非 BSC throw
-- 配置：`config/default.json`（fourmemeWs/flapWs 段）/ `config/narrative-engine.json`（jev+engine 段，JSON 单一真相源）/ `config/pattern-types/default.json`（点位模式类型 patternType 定义：id/label/shortLabel/family/color/condition；买入条件=tokenType 子句 AND patternType 表达式 AND 其它要求；实现/API/图表标记见 `docs/pattern-types.md`）/ `config/.env`（ANKR_WS_URL / AVE_API_KEY / SUPABASE_URL / SUPABASE_ANON_KEY / ENCRYPTION_KEY / SILICONFLOW_FALLBACK_KEY 等）
+- 配置：`config/default.json`（fourmemeWs/flapWs 段）/ `config/narrative-engine.json`（jev+engine 段，JSON 单一真相源）/ `config/pattern-types/default.json`（点位模式类型 patternType 定义：买入 `patterns` / 卖出 `sellPatterns`；id/label/shortLabel/family/color/condition，卖出另含 legNames/otherRequirements/requiresPosition；买入条件=tokenType 子句 AND patternType 表达式 AND 其它要求，卖出条件=patternType 表达式 AND 其它要求；实现/API/图表标记见 `docs/pattern-types.md`）/ `config/.env`（ANKR_WS_URL / AVE_API_KEY / SUPABASE_URL / SUPABASE_ANON_KEY / ENCRYPTION_KEY / SILICONFLOW_FALLBACK_KEY 等）
 - AVE API token 格式 `{address}-{chain}`（如 `0x123…abc-bsc`）；AVE 只用于 holder/预检工具与分析端点，不用于发现或价格
 
 ## 红线汇总

@@ -486,6 +486,67 @@ fn emit_sell_metadata_stall_close_and_emit_metadata() {
 }
 
 #[test]
+fn emit_sell_metadata_pattern_type_from_sell_patterns() {
+    let mut w = simple_started();
+    w.seed_holding("0xaaa", "AAA", 1.0, 2.0);
+    w.seed_holding("0xbbb", "BBB", 1.0, 2.0);
+    let raw = json!({
+        "version": 1,
+        "patterns": [{"id": "b", "label": "B", "condition": "tradeCount >= 1"}],
+        "sellPatterns": [{
+            "id": "rsi_exhaust_reversal",
+            "label": "上涨后缩量反转（RSI 回落）",
+            "condition": "tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev",
+            "legNames": ["上涨后缩量反转全清（分支B：利润≥6%）"],
+            "otherRequirements": "profitPercent >= 6"
+        }]
+    });
+    let known = richer_strategy::strategy::pattern_type::default_pattern_known_factor_keys();
+    w.engine.pattern_type_config = Some(
+        richer_strategy::strategy::pattern_type::compile_pattern_type_config(&raw, Some(&known))
+            .unwrap(),
+    );
+    let strat_rsi = jsv(json!({
+        "id": "sell_21_11", "name": "上涨后缩量反转全清（分支B：利润≥6%）",
+        "cards": "all", "bypassDebounce": true, "action": "sell", "sellPercentage": 1,
+        "conditionText": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)"
+    }));
+    let token = w.engine.get_token("0xaaa").unwrap().clone();
+    let factors = jf(merge_obj(
+        base_factors(30.0, 2.6),
+        json!({"tradedBlkChg10Pct": 10.0, "blockVolShrinkPct": 50.0,
+               "priceVsPrevBlockClosePct": -1.0, "rsiLife": 40.0, "rsiLifePrev": 50.0}),
+    ));
+    let out = w.engine.emit_sell_signal(&token, &strat_rsi, &factors, None, None, None);
+    assert!(out.success, "{out:?}");
+    {
+        let rows = w.signals.0.borrow();
+        let row = rows.rows.values().find(|r| r["token_address"] == "0xaaa").unwrap();
+        let meta = row["metadata"].as_object().unwrap();
+        assert_eq!(meta["patternType"]["id"], "rsi_exhaust_reversal");
+        assert_eq!(meta["patternType"]["side"], "sell");
+    }
+    // 未绑定模式的普通止损卖腿不写 patternType
+    let strat_stop = jsv(json!({
+        "id": "sell_9_2", "name": "硬止损-浮亏30%全清(兜底)",
+        "cards": "all", "bypassDebounce": true, "action": "sell", "sellPercentage": 1,
+        "conditionText": "profitPercent <= -30"
+    }));
+    let token_b = w.engine.get_token("0xbbb").unwrap().clone();
+    let factors_b = jf(merge_obj(
+        base_factors(-35.0, 1.3),
+        json!({"tradedBlkChg10Pct": 10.0, "blockVolShrinkPct": 50.0,
+               "priceVsPrevBlockClosePct": -1.0, "rsiLife": 40.0, "rsiLifePrev": 50.0}),
+    ));
+    let out_b = w.engine.emit_sell_signal(&token_b, &strat_stop, &factors_b, None, None, None);
+    assert!(out_b.success, "{out_b:?}");
+    let rows = w.signals.0.borrow();
+    let row_b = rows.rows.values().find(|r| r["token_address"] == "0xbbb").unwrap();
+    let meta_b = row_b["metadata"].as_object().unwrap();
+    assert!(meta_b.get("patternType").is_none(), "止损腿不写 patternType: {meta_b:?}");
+}
+
+#[test]
 fn stop_loss_rules_and_emit() {
     let pack = pure_pack(
         json!([{"condition": "tokenAgeSec >= 3"}]),

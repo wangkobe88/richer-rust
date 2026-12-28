@@ -2061,6 +2061,17 @@ impl BacktestRuntime {
         if let Some(lc) = &lifecycle_meta {
             metadata.insert("tokenLifecycle".into(), lc.clone());
         }
+        if let Some(pt_cfg) = self.pattern_type_config.as_ref() {
+            let pt_fr = richer_strategy::FactorResults::from_js_value(&factors_val.to_js_value());
+            let leg_cond = strategy
+                .map(|s| s.condition_text.as_str())
+                .or_else(|| strategy_val.get("conditionText").and_then(|v| v.as_str()));
+            if let Some(def) =
+                pt_cfg.classify_sell_for_leg(Some(strat_name.as_str()), leg_cond, &pt_fr)
+            {
+                metadata.insert("patternType".into(), pt_cfg.sell_metadata_json(def));
+            }
+        }
         if is_stall_sell_leg(Some(&strategy_js)) {
             if let Some(sc) = stall_trigger_context(Some(&factors_val), Some(&strategy_js)) {
                 metadata.insert("stallClose".into(), jsval_to_json(&sc));

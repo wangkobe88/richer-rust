@@ -585,6 +585,15 @@ impl AbstractEngine {
                 metadata.insert(k.clone(), jsval_to_json(v));
             }
         }
+        if let Some(pt_cfg) = self.pattern_type_config.as_ref() {
+            let pt_fr = factor_results_from_jsval(factors);
+            let leg_cond = strategy.prop("conditionText").as_str().map(|s| s.to_string());
+            if let Some(def) =
+                pt_cfg.classify_sell_for_leg(Some(sname.as_str()), leg_cond.as_deref(), &pt_fr)
+            {
+                metadata.insert("patternType".into(), pt_cfg.sell_metadata_json(def));
+            }
+        }
         let factors_json = build_factor_values_for_time_series(factors);
         let mut factors_obj = Map::new();
         factors_obj.insert("trendFactors".into(), factors_json);

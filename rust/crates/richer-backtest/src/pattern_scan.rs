@@ -65,6 +65,8 @@ pub struct PatternScanOptions<'a> {
 pub struct PatternScanHit {
     pub t: f64,
     pub block_number: i64,
+    /// `"buy"` = 买入点位模式（`patterns`）；`"sell"` = 卖出点位模式（`sellPatterns`）。
+    pub side: &'static str,
     pub pattern_id: String,
     pub token_type: Option<String>,
 }
@@ -128,7 +130,7 @@ fn jsonval_num(v: Option<&JsonValue>) -> Option<f64> {
 /// 模式表达式引用到的 FA 因子键（跳过合成键；派生合成键补其依赖 FA 键）。
 fn pattern_needed_fa_keys(cfg: &PatternTypeConfig) -> Vec<String> {
     let mut set: HashSet<String> = HashSet::new();
-    for p in cfg.patterns.iter() {
+    for p in cfg.patterns.iter().chain(cfg.sell_patterns.iter()) {
         for k in &p.refs {
             if richer_core::synthetic::is_synthetic_factor_key(k) {
                 for dep in richer_core::synthetic::synthetic_dependency_keys(k) {
@@ -443,6 +445,16 @@ pub fn scan_pattern_frames(opts: &PatternScanOptions) -> Result<PatternScanResul
             result.hits.push(PatternScanHit {
                 t: frame_ts,
                 block_number: blk.bn,
+                side: "buy",
+                pattern_id: def.id.clone(),
+                token_type: token_type.clone(),
+            });
+        }
+        for def in opts.pattern_cfg.matching_sell_patterns_for_scan(&fr) {
+            result.hits.push(PatternScanHit {
+                t: frame_ts,
+                block_number: blk.bn,
+                side: "sell",
                 pattern_id: def.id.clone(),
                 token_type: token_type.clone(),
             });
@@ -591,5 +603,52 @@ mod tests {
         assert_eq!(age, Some(1.0));
         assert_eq!(total, Some(6.0));
         assert_eq!(out, None);
+    }
+
+    #[test]
+    fn scans_sell_patterns_with_side_and_skips_position_required() {
+        let known = default_pattern_known_factor_keys();
+        let raw = json!({
+            "version": 1,
+            "patterns": [{"id": "p_all", "label": "有成交", "condition": "tradeCount >= 1"}],
+            "sellPatterns": [
+                {"id": "s_all", "label": "卖点", "condition": "tradeCount >= 1", "requiresPosition": false},
+                {"id": "s_pos", "label": "持仓卖点", "condition": "profitPercent >= 1", "requiresPosition": true}
+            ]
+        });
+        let pattern_cfg = compile_pattern_type_config(&raw, Some(&known)).expect("compile");
+        let t0 = ms_of("2026-12-28T00:00:00.000Z");
+        let create = json!({
+            "block_time": "2026-12-28T00:00:00.000Z",
+            "platform": "fourmeme",
+            "payload": {
+                "totalSupply": 1000000000.0, "symbol": "T", "name": "T",
+                "txHash": "0xcreate", "creator": "0xdev", "launchPriceBnb": 1e-9
+            }
+        });
+        let ticks = vec![tick(100, 1, "2026-12-28T00:00:00.000Z", 0.1)];
+        let segments = vec![PatternScanSegment {
+            start_ms: t0, end_ms: Some(t0 + 10_000.0),
+            token_type: "market_maker_regular".to_string(), family: "mm".to_string(),
+        }];
+        let tradable: HashSet<String> = ["market_maker_regular".to_string()].into_iter().collect();
+        let res = scan_pattern_frames(&PatternScanOptions {
+            token: "0xtok",
+            token_create_row: Some(&create),
+            ticks: &ticks,
+            pattern_cfg: &pattern_cfg,
+            segments: &segments,
+            tradable_types: &tradable,
+            fallback_type: "other",
+            min_tick_bnb: 0.001,
+            roster_dir: None,
+        })
+        .expect("scan");
+        let got: Vec<(&str, &str)> = res
+            .hits
+            .iter()
+            .map(|h| (h.side, h.pattern_id.as_str()))
+            .collect();
+        assert_eq!(got, vec![("buy", "p_all"), ("sell", "s_all")]);
     }
 }

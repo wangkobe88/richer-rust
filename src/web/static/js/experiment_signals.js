@@ -399,6 +399,10 @@ class ExperimentSignals {
     this._lifecyclePatternPoints = [];  // 当前窗口内 BUY 信号的点位模式点
     this._lifecyclePatternEvalAll = [];    // 全生命周期逐帧评估命中（当前 patternTypes 配置）
     this._lifecyclePatternEvalPoints = []; // 当前窗口内逐帧命中点
+    this._lifecycleSellPatternTypes = [];
+    this._lifecycleSellPatternPoints = [];
+    this._lifecycleSellPatternEvalAll = [];
+    this._lifecycleSellPatternEvalPoints = [];
 
     // 🔥 观察信号（OBSERVE）图表标注数据：per-token 单独拉取——列表 fetch 在默认/
     // action 筛选视图会排除 OBSERVE 行（防挤占 limit），标注不能依赖 this.signals
@@ -2242,7 +2246,7 @@ class ExperimentSignals {
   _patternPointColor(p) {
     const pt = (p && p.patternType) || {};
     if (typeof pt.color === 'string' && pt.color) return pt.color;
-    const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
+    const def = (this._lifecyclePatternTypes || []).concat(this._lifecycleSellPatternTypes || []).find(x => x && x.id === pt.id);
     return (def && def.color) || '#94a3b8';
   }
 
@@ -2272,6 +2276,9 @@ class ExperimentSignals {
     const patternTypes = (data && Array.isArray(data.patternTypes)) ? data.patternTypes : [];
     const patternPointsRaw = (data && Array.isArray(data.patternPoints)) ? data.patternPoints : [];
     const patternEvalRaw = (data && Array.isArray(data.patternEvalPoints)) ? data.patternEvalPoints : [];
+    const sellPatternTypes = (data && Array.isArray(data.sellPatternTypes)) ? data.sellPatternTypes : [];
+    const sellPatternPointsRaw = (data && Array.isArray(data.sellPatternPoints)) ? data.sellPatternPoints : [];
+    const sellPatternEvalRaw = (data && Array.isArray(data.sellPatternEvalPoints)) ? data.sellPatternEvalPoints : [];
     const destroyChart = () => {
       if (this.lifecycleChart) { try { this.lifecycleChart.destroy(); } catch (_e) { /* noop */ } this.lifecycleChart = null; }
       this._lifecycleSegments = [];
@@ -2281,6 +2288,10 @@ class ExperimentSignals {
       this._lifecyclePatternPoints = [];
       this._lifecyclePatternEvalAll = [];
       this._lifecyclePatternEvalPoints = [];
+      this._lifecycleSellPatternTypes = [];
+      this._lifecycleSellPatternPoints = [];
+      this._lifecycleSellPatternEvalAll = [];
+      this._lifecycleSellPatternEvalPoints = [];
     };
     const showEmpty = (msg) => {
       destroyChart();
@@ -2346,20 +2357,28 @@ class ExperimentSignals {
     this._lifecycleSignals = sigs;
     const start = axisStart;
     const end = axisEnd;
-    const patternPoints = patternPointsRaw
+    const mapPatternPoints = (raw) => raw
       .filter(p => p && Number.isFinite(p.t) && p.patternType && p.patternType.id)
       .map(p => ({ ...p, _t: p.t }))
       .filter(p => p._t >= start && p._t <= end)
       .sort((a, b) => a._t - b._t);
+    const patternPoints = mapPatternPoints(patternPointsRaw);
+    const sellPatternPoints = mapPatternPoints(sellPatternPointsRaw);
     this._lifecyclePatternTypes = patternTypes;
+    this._lifecycleSellPatternTypes = sellPatternTypes;
     this._lifecyclePatternPoints = patternPoints;
+    this._lifecycleSellPatternPoints = sellPatternPoints;
     // 全生命周期逐帧评估命中（当前 pattern-types 配置驱动；当前窗口内的用于绘图/悬停）
-    const patternEvalAll = patternEvalRaw
+    const mapPatternEval = (raw, side) => raw
       .filter(p => p && Number.isFinite(p.t) && p.patternType && p.patternType.id)
-      .map(p => ({ ...p, _t: p.t }))
+      .map(p => ({ ...p, _side: side, _t: p.t }))
       .sort((a, b) => a._t - b._t);
+    const patternEvalAll = mapPatternEval(patternEvalRaw, 'buy');
+    const sellPatternEvalAll = mapPatternEval(sellPatternEvalRaw, 'sell');
     this._lifecyclePatternEvalAll = patternEvalAll;
+    this._lifecycleSellPatternEvalAll = sellPatternEvalAll;
     this._lifecyclePatternEvalPoints = patternEvalAll.filter(p => p._t >= start && p._t <= end);
+    this._lifecycleSellPatternEvalPoints = sellPatternEvalAll.filter(p => p._t >= start && p._t <= end);
     // 分类段只在有 tick 的区块观察：相邻段之间的空区块时间（endTime → 下一段 startTime）
     // 类别状态延续上一段（状态机未观察到切换）。显示区间延展到下一段起点（左闭右开），
     // 色带与 hover 查段不留时间缝隙——否则落在空区块时间里的信号（如买入点位）会无类别；
@@ -2444,9 +2463,24 @@ class ExperimentSignals {
         tx.textContent = `${pt.label || pt.id}（买入信号 · 点位模式）`;
         item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
       }
+      const seenSell = new Map();
+      for (const p of (this._lifecycleSellPatternPoints || [])) {
+        const pt = p.patternType || {};
+        if (pt.id && !seenSell.has(pt.id)) seenSell.set(pt.id, pt);
+      }
+      for (const pt of seenSell.values()) {
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
+        const sw = document.createElement('span');
+        sw.textContent = '▼';
+        sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:12px;line-height:1`;
+        const tx = document.createElement('span');
+        tx.textContent = `${pt.label || pt.id}（卖出信号 · 点位模式）`;
+        item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+      }
     }
     {
-      // 逐帧命中（全生命周期表达式评估）：配置里每个 patternType 都列出，0 命中同样展示
+      // 逐帧命中（全生命周期表达式评估）：买卖配置里每个 patternType 都列出，0 命中同样展示
       for (const pt of (this._lifecyclePatternTypes || [])) {
         if (!pt || !pt.id) continue;
         const total = (this._lifecyclePatternEvalAll || []).filter(p => p.patternType && p.patternType.id === pt.id).length;
@@ -2456,7 +2490,23 @@ class ExperimentSignals {
         sw.textContent = '●';
         sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:11px;line-height:1`;
         const tx = document.createElement('span');
-        tx.textContent = `${pt.label || pt.id}（逐帧命中 ${total} 帧）`;
+        tx.textContent = `${pt.label || pt.id}（买入逐帧命中 ${total} 帧）`;
+        item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
+      }
+      for (const pt of (this._lifecycleSellPatternTypes || [])) {
+        if (!pt || !pt.id) continue;
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5 whitespace-nowrap text-gray-400';
+        const sw = document.createElement('span');
+        sw.textContent = '●';
+        sw.style.cssText = `color:${pt.color || '#94a3b8'};font-size:11px;line-height:1`;
+        const tx = document.createElement('span');
+        if (pt.requiresPosition) {
+          tx.textContent = `${pt.label || pt.id}（卖出 · 需持仓，仅信号分类）`;
+        } else {
+          const total = (this._lifecycleSellPatternEvalAll || []).filter(p => p.patternType && p.patternType.id === pt.id).length;
+          tx.textContent = `${pt.label || pt.id}（卖出逐帧命中 ${total} 帧）`;
+        }
         item.appendChild(sw); item.appendChild(tx); legend.appendChild(item);
       }
     }
@@ -2487,13 +2537,18 @@ class ExperimentSignals {
     if (patternTbody) {
       patternTbody.textContent = '';
       const fmtPatternT = (ms) => ms == null ? '—' : new Date(ms).toLocaleString('zh-CN', { hour12: false });
-      for (const p of (this._lifecyclePatternPoints || [])) {
+      const allPatternPoints = [
+        ...(this._lifecyclePatternPoints || []).map(p => ({ ...p, _side: 'buy' })),
+        ...(this._lifecycleSellPatternPoints || []).map(p => ({ ...p, _side: 'sell' })),
+      ].sort((a, b) => a._t - b._t || (a._side === 'buy' ? -1 : 1));
+      for (const p of allPatternPoints) {
         const tr = document.createElement('tr');
         tr.className = 'border-t border-gray-700/60';
         const pt = p.patternType || {};
+        const actionLabel = p.action === 'buy' ? '买入' : (p.action === 'sell' ? '卖出' : (p.action || '—'));
         const cells = [
           fmtPatternT(p._t),
-          p.action === 'buy' ? '买入' : (p.action || '—'),
+          actionLabel,
           pt.label || '—',
           pt.id || '—',
           p.tokenType || '—',
@@ -2512,7 +2567,10 @@ class ExperimentSignals {
     if (patternEvalTbody) {
       patternEvalTbody.textContent = '';
       const fmtEvalT = (ms) => ms == null ? '—' : new Date(ms).toLocaleString('zh-CN', { hour12: false });
-      const evalAll = this._lifecyclePatternEvalAll || [];
+      const evalAll = [
+        ...(this._lifecyclePatternEvalAll || []).map(p => ({ ...p, _side: 'buy' })),
+        ...(this._lifecycleSellPatternEvalAll || []).map(p => ({ ...p, _side: 'sell' })),
+      ].sort((a, b) => a._t - b._t || (a._side === 'buy' ? -1 : 1));
       const EVAL_ROW_LIMIT = 2000;
       for (const p of evalAll.slice(0, EVAL_ROW_LIMIT)) {
         const tr = document.createElement('tr');
@@ -2521,6 +2579,7 @@ class ExperimentSignals {
         const cells = [
           fmtEvalT(p._t),
           p.blockNumber == null ? '—' : String(p.blockNumber),
+          p._side === 'sell' ? '卖出' : '买入',
           pt.label || '—',
           pt.id || '—',
           p.tokenType || '—',
@@ -2536,7 +2595,7 @@ class ExperimentSignals {
       if (evalAll.length > EVAL_ROW_LIMIT) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 5;
+        td.colSpan = 6;
         td.className = 'py-1 text-gray-400';
         td.textContent = `共 ${evalAll.length} 帧命中，仅列出前 ${EVAL_ROW_LIMIT} 帧`;
         tr.appendChild(td);
@@ -2552,10 +2611,14 @@ class ExperimentSignals {
     this._lifecycleRsiSeries = rsiSeries;
     this._lifecycleWindow = { start, end };
     this._lifecyclePatternTypes = patternTypes;
+    this._lifecycleSellPatternTypes = sellPatternTypes;
     this._lifecyclePatternPoints = patternPoints;
+    this._lifecycleSellPatternPoints = sellPatternPoints;
     // destroyChart 会清空逐帧命中缓存；图表创建前重新落位（轨道/悬停依赖）
     this._lifecyclePatternEvalAll = patternEvalAll;
     this._lifecyclePatternEvalPoints = patternEvalAll.filter(p => p._t >= start && p._t <= end);
+    this._lifecycleSellPatternEvalAll = sellPatternEvalAll;
+    this._lifecycleSellPatternEvalPoints = sellPatternEvalAll.filter(p => p._t >= start && p._t <= end);
     const self = this;
     const plugin = {
       id: 'lifecycleBand',
@@ -2610,13 +2673,20 @@ class ExperimentSignals {
     // 点位模式逐帧命中轨道（全生命周期逐帧评估）：每个当前窗口内有命中的
     // patternType 一条轨道，位于 ◆ 买入信号点上方；无命中的模式不占轨道（图例仍列 0 帧）。
     const evalPts = this._lifecyclePatternEvalPoints || [];
+    const sellEvalPts = this._lifecycleSellPatternEvalPoints || [];
     const evalLanes = [];
     for (const def of (this._lifecyclePatternTypes || [])) {
       if (!def || !def.id) continue;
       const hits = evalPts.filter(p => p.patternType && p.patternType.id === def.id);
-      if (hits.length) evalLanes.push({ def, hits });
+      if (hits.length) evalLanes.push({ def, hits, side: 'buy' });
     }
-    const lanesBottom = bandTop - 12;
+    for (const def of (this._lifecycleSellPatternTypes || [])) {
+      if (!def || !def.id || def.requiresPosition) continue;
+      const hits = sellEvalPts.filter(p => p.patternType && p.patternType.id === def.id);
+      if (hits.length) evalLanes.push({ def, hits, side: 'sell' });
+    }
+    const hasSellMarks = (this._lifecycleSellPatternPoints || []).length > 0;
+    const lanesBottom = bandTop - (hasSellMarks ? 32 : 12);
     const laneAvail = Math.max(0, lanesBottom - (rsiTop + 24));
     let evalLanesShown = evalLanes;
     if (evalLanesShown.length && evalLanesShown.length * 2 > laneAvail) {
@@ -2626,7 +2696,7 @@ class ExperimentSignals {
       ? Math.max(2, Math.min(5, Math.floor(laneAvail / evalLanesShown.length)))
       : 0;
     const lanesTop = lanesBottom - evalLanesShown.length * laneH;
-    let rsiBottom = evalLanesShown.length ? lanesTop - 6 : bandTop - 14;
+    let rsiBottom = evalLanesShown.length ? lanesTop - 6 : bandTop - (hasSellMarks ? 32 : 14);
     if (rsiBottom < rsiTop + 24) rsiBottom = rsiTop + 24;
     const yOfRsi = (v) => rsiBottom - (Math.max(0, Math.min(100, v)) / 100) * (rsiBottom - rsiTop);
     ctx.save();
@@ -2657,12 +2727,13 @@ class ExperimentSignals {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(px, area.top + 2); ctx.lineTo(px, area.bottom); ctx.stroke();
     }
-    // 点位模式（patternType）标记：生命周期色带上方小菱形（颜色=模式配置色；图例/悬停/表格给名称）
+    // 点位模式（patternType）标记：买入 = 生命周期色带上方第一行小菱形 ◆；
+    // 卖出 = 第一行之上小倒三角 ▼（颜色=模式配置色；图例/悬停/表格给名称）。
     for (const p of (this._lifecyclePatternPoints || [])) {
       const px = x.getPixelForValue(p._t);
       if (px < area.left || px > area.right) continue;
       const color = this._patternPointColor(p);
-      const py = bandTop - 6;
+      const py = bandTop - 7;
       const r = 4.2;
       ctx.save();
       ctx.fillStyle = color;
@@ -2683,6 +2754,32 @@ class ExperimentSignals {
         ctx.fillStyle = '#e5e7eb';
         ctx.textBaseline = 'bottom';
         ctx.fillText(short, px + 6, py - 1);
+      }
+      ctx.restore();
+    }
+    for (const p of (this._lifecycleSellPatternPoints || [])) {
+      const px = x.getPixelForValue(p._t);
+      if (px < area.left || px > area.right) continue;
+      const color = this._patternPointColor(p);
+      const py = bandTop - 20;
+      const r = 4.2;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = 'rgba(15,23,42,0.95)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py + r);
+      ctx.lineTo(px + r, py - r);
+      ctx.lineTo(px - r, py - r);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      const pt = p.patternType || {};
+      const short = pt.shortLabel || '';
+      if (short && px > area.left + 10 && px < area.right - 28) {
+        ctx.font = '9px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = '#e5e7eb';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(short, px + 6, py);
       }
       ctx.restore();
     }
@@ -2878,17 +2975,27 @@ class ExperimentSignals {
       const mpt = meta.patternType && (meta.patternType.label || meta.patternType.id);
       line(`附近信号：${near.action === 'buy' ? '买入' : '卖出'}${pt ? ' · 点位 ' + pt : ''}${lt ? ' · 当时类别 ' + lt : ''}${mpt ? ' · 点位模式 ' + mpt : ''}`, 'text-gray-300 mt-1');
     }
-    const nearPattern = (this._lifecyclePatternPoints || []).filter(p => Math.abs(p._t - t) <= 2500)
+    const allPatternPoints = [
+      ...(this._lifecyclePatternPoints || []).map(p => ({ ...p, _side: 'buy' })),
+      ...(this._lifecycleSellPatternPoints || []).map(p => ({ ...p, _side: 'sell' })),
+    ];
+    const nearPattern = allPatternPoints.filter(p => Math.abs(p._t - t) <= 2500)
       .sort((a, b) => Math.abs(a._t - t) - Math.abs(b._t - t))[0];
     if (nearPattern) {
       const pt = nearPattern.patternType || {};
-      const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
-      line(`点位模式：${pt.label || pt.id || '—'}（${pt.id || '—'}）`, 'text-gray-200 mt-1');
+      const def = (this._lifecyclePatternTypes || []).concat(this._lifecycleSellPatternTypes || []).find(x => x && x.id === pt.id);
+      const sideLabel = nearPattern._side === 'sell' ? '卖出' : '买入';
+      line(`点位模式（${sideLabel}）：${pt.label || pt.id || '—'}（${pt.id || '—'}）`, 'text-gray-200 mt-1');
       if (nearPattern.tokenType) line(`当时盘面：${nearPattern.tokenType}`, 'text-gray-400');
       if (nearPattern.strategyName) line(`触发策略：${nearPattern.strategyName}`, 'text-gray-400');
+      if (nearPattern._side === 'sell' && Number.isFinite(nearPattern.profitPercent)) line(`当时浮盈：${nearPattern.profitPercent.toFixed(2)}%`, 'text-gray-400');
       if (def && def.description) line(`模式定义：${def.description}`, 'text-gray-400 break-words');
+      if (def && def.otherRequirements) line(`其它要求：${def.otherRequirements}`, 'text-gray-400 break-words');
     }
-    const evalPtsWin = this._lifecyclePatternEvalPoints || [];
+    const evalPtsWin = [
+      ...(this._lifecyclePatternEvalPoints || []).map(p => ({ ...p, _side: 'buy' })),
+      ...(this._lifecycleSellPatternEvalPoints || []).map(p => ({ ...p, _side: 'sell' })),
+    ];
     if (evalPtsWin.length) {
       let nearestT = null;
       let nearestDt = Infinity;
@@ -2900,9 +3007,11 @@ class ExperimentSignals {
         const frameHits = evalPtsWin.filter(p => p._t === nearestT);
         for (const p of frameHits) {
           const pt = p.patternType || {};
-          const def = (this._lifecyclePatternTypes || []).find(x => x && x.id === pt.id);
-          line(`逐帧命中：${pt.label || pt.id}（${pt.shortLabel || pt.label || pt.id}） · ${fmt(nearestT)} · 区块 ${p.blockNumber == null ? '—' : p.blockNumber}${p.tokenType ? ' · 当时盘面 ' + p.tokenType : ''}`, 'text-gray-200 mt-1');
+          const def = (this._lifecyclePatternTypes || []).concat(this._lifecycleSellPatternTypes || []).find(x => x && x.id === pt.id);
+          const sideLabel = p._side === 'sell' ? '卖出' : '买入';
+          line(`逐帧命中（${sideLabel}）：${pt.label || pt.id}（${pt.shortLabel || pt.label || pt.id}） · ${fmt(nearestT)} · 区块 ${p.blockNumber == null ? '—' : p.blockNumber}${p.tokenType ? ' · 当时盘面 ' + p.tokenType : ''}`, 'text-gray-200 mt-1');
           if (def && def.description) line(`模式定义：${def.description}`, 'text-gray-400 break-words');
+          if (def && def.otherRequirements) line(`其它要求：${def.otherRequirements}`, 'text-gray-400 break-words');
         }
       }
     }
