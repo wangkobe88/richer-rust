@@ -1181,3 +1181,40 @@ fn earlyscan_pack_validates_early_loose_core() {
     }
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
+
+#[test]
+fn earlyv1_v2_packs_add_scan_slice_filters() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    for (name, extra) in [
+        ("trading-standard-rsi-v1-earlyv1", "chg3Pct > -38 AND launchFirstWaveWallets > 5"),
+        (
+            "trading-standard-rsi-v1-earlyv2",
+            "chg3Pct > -38 AND launchFirstWaveWallets > 5 AND currentVsLaunchPct > 42",
+        ),
+    ] {
+        let text = std::fs::read_to_string(root.join(format!("config/strategy-packs/{name}.json")))
+            .expect("read candidate pack");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("parse candidate pack json");
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{name} validate_pack errors: {:?}", res.errors);
+        let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(legs.len(), 1);
+        let c = legs[0]["condition"].as_str().unwrap();
+        for need in [
+            "tradableAgeSec >= 2 AND tradableAgeSec < 12",
+            "tokenAgeSec <= 60",
+            "marketCap < 15",
+            "rsiLife <= 30 AND rsiLife > rsiLifePrev",
+            extra,
+        ] {
+            assert!(c.contains(need), "{name} 缺子句 {need}: {c}");
+        }
+        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    }
+}
