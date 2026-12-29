@@ -14742,3 +14742,19 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - 用户裁定「好，落 peak10」；主包 `trading-standard-rsi-v1` 25 买腿在 v48 尾追加 `tokenAgeAtHighestPriceSec >= 10`（卖 9 腿不变）。
 - 依据 T509 六窗引擎 A/B：peak10 76 回合 / 71 票 / 胜率 88.16% / ROI 23.89% vs v48 83 / 78 / 87.95% / 22.95%（+0.21pt / +0.94pt；wp2 18 回合 83.3% / 5.87% → 15 回合 86.7% / 7.84%；卷王被拦；被删 7 回合含 1 亏 6 盈，组内 ROI 13.51%）。风险披露见 T509：旧 v43~v45 静态回放此规则多为输赢家，属形态风险门非独立 alpha，样本薄。
 - `rsi_pack_spec` 15/15 通过；182 `strategy deploy --pack-file ... --commit` 确认 v48 → v49（DB id `f68d2da1-a226-484c-b2fc-875f5a3f6d73` v49；二进制已含 `tokenAgeAtHighestPriceSec` 因子）。运行中 live `6c9f6978` 未重启仍跑 v47 进程，重启后生效。
+
+## T511 2026-12-29 新增著名钱包 60s 卖出比例合成因子 famousSell60ToLifetimePct + fs60t30/fs60t60 六窗 A/B
+
+- **实现**（commit `604e38e`）：`famousSell60ToLifetimePct = recentFamousSellBnb / famousLifetimeBuyBnb × 100`（famous 近 60s 卖出额 ÷ famous 全史买入额；FA `recentFamousSellBnb` 缺省 60s 窗）。`richer-core/src/synthetic.rs` 注册 `SYNTHETIC_DERIVED_FACTOR_KEYS` 10 键，依赖 `["recentFamousSellBnb","famousLifetimeBuyBnb"]`；`factor_adapter.rs` 双路径注入；缺分母/非有限/负 → None（条件用 IS NULL 臂 fail-open）。单测 core 142/142、engine factor_adapter 4/4、cli rsi_pack_spec 16/16；182 已重建 release 二进制。
+- **候选包**（基于主包 v49 25 买 / 9 卖，全部 25 买腿追加 `(famousSell60ToLifetimePct IS NULL OR famousSell60ToLifetimePct < T)`）：`trading-standard-rsi-v1-fs60t30`（DB `d2676eee`）、`fs60t60`（DB `d2d5cf5f`）。
+- **静态扫描（v49 76 回合 88.2%/23.89%）**：<30 保留 49 回合 89.8%/26.53%；<40 56 / 87.5%/24.43%；<50 60 / 88.3%/24.82%；<60 61 / 88.5%/25.12%；<80 68 / 89.7%/23.94%；<100 74 / 87.8%/24.19%。高比例区间在 v49 上为弱桶（60-80 仅 14.55%），但阈值 24.5 以前被用户判定「拦得太狠」（v46 上保留 50/110）。
+- **六窗引擎 A/B**（frozen cache；fs60t30：`rsi-fs60t30-*` w0 `6fe93d49` w1 `898aac7a` w2 `1e33e5bb` w3 `5289c813` wp1 `c46751aa` wp2 `dc4b307b`；fs60t60：`d57b6606`/`fae5231e`/`eeb4c848`/`a53b0e92`/`64544938`/`2b69b431`；12/12 exit=0，完整性全 0/0/0）：
+
+| 臂 | 回合 | 票 | 胜率 | ROI | w0 | w1 | w2 | w3 | wp1 | wp2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| v49 peak10 | 76 | 71 | 88.16% | 23.89% | 28.51% | 46.07% | 13.20% | 22.23% | 20.38% | 7.84% |
+| fs60t30 | 50 | 46 | 90.00% | 26.44% | 28.68% | 52.46% | 29.09% | 21.48% | 21.36% | 0.90% |
+| **fs60t60** | **62** | **58** | **88.71%** | **24.69%** | 27.83% | 46.07% | 12.29% | 20.58% | 21.36% | 7.47% |
+
+- **逐窗观察**：t30 总 ROI 最高但砍 26 回合（−34%），**wp2 从 15 回合 86.7%/7.84% 崩到 8 回合 75.0%/0.90%**（仍留 RWA −36.1% / NPC −32.3% 两亏，删掉多枚 wp2 赢家）；t60 只砍 14 回合（−18%），wp2 11 回合 81.8%/7.47%（基本守住），总体 ROI +0.80pt、胜率 +0.55pt，w0/w2/w3 略降、wp1 升，w1 不变。引擎结果与静态预测有差异（fs60t30 50 vs 静态 49，t60 62 vs 静态 61），来自删早回合后触发/重入动态变化。
+- **建议**：若要「控 1 分钟内特别大比例卖出」且兼顾 wp2/交易数，**t60 更均衡**；t30 ROI 高但 wp2 回退明显、砍量重。本轮只实现因子并跑候选 A/B，**未落主包**（主包 v49、live 6c9f6978 不动），待 Boss 裁定。
