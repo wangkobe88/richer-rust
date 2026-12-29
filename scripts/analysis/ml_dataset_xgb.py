@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Pilot XGBoost evaluation on `richer-cli ml-dataset` output.
+"""XGBoost evaluation on `richer-cli ml-dataset` output (one or more windows).
 
-Reads meta.json + rows.jsonl.gz + features.f32.gz, builds a token-grouped
-train/valid/test split, trains XGBoost regressor (pnl_pct) and classifier
-(pnl>0), and prints IC / decile lift / top-return metrics + feature importance.
+Reads meta.json + rows.jsonl.gz + features.f32.gz from one or more dataset dirs,
+filters/cleans features, builds a token-grouped split (pooled random / time /
+explicit window holdout), trains XGBoost regressor (pnl_pct) and binary classifier
+(pnl>0), prints IC / decile / top-return / within-token timing metrics + feature
+importance + optional real-signal scoring and top-candidate export.
 
-Usage: python3 scripts/analysis/ml_dataset_xgb.py --dir <datasetDir> [--signals <signals.json>] [--out res.json]
+Usage:
+  python3 scripts/analysis/ml_dataset_xgb.py --dir <dir1> --dir <dir2> ...
+      [--signals <signals.json>] [--out res.json] [--save-preds preds.npz]
+      [--top-candidates top.json]
 """
-import argparse, gzip, hashlib, json, math, os
+import argparse, gzip, hashlib, json, os
 import numpy as np
 import pandas as pd
 import xgboost as xgb
@@ -21,37 +26,92 @@ ABS_EXCLUDE = {
     # v54 sell legs do not reference them
     "mmShapeBrokenSec", "mmShapeBrokenStrictSec",
 }
+ROW_COLS = ["token", "platform", "fire_ts_ms", "block_number", "token_type",
+            "tradable_age_sec", "entry_price_usd", "exit_reason", "hold_sec", "pnl_pct"]
 
-def load_dataset(d):
-    meta = json.load(open(os.path.join(d, "meta.json")))
-    keys = meta["feature_keys"]
-    nk = len(keys); nr = meta["n_rows"]
-    feat = np.frombuffer(gzip.open(os.path.join(d, "features.f32.gz"), "rb").read(), dtype=np.float32)
-    assert feat.size == nr * nk, (feat.size, nr * nk)
-    feat = feat.reshape(nr, nk)
-    rows = []
-    with gzip.open(os.path.join(d, "rows.jsonl.gz"), "rt") as f:
-        for line in f:
-            if line.strip():
-                rows.append(json.loads(line))
-    assert len(rows) == nr
-    return meta, pd.DataFrame(rows), pd.DataFrame(feat, columns=keys)
 
-def feature_clean(X, keys):
-    keep = []; dropped = {}
+def load_datasets(dirs):
+    keys_ref = None
+    metas = []
+    total_rows = 0
+    for d in dirs:
+        meta = json.load(open(os.path.join(d, "meta.json")))
+        keys = meta["feature_keys"]
+        if keys_ref is None:
+            keys_ref = list(keys)
+        else:
+            assert keys_ref == list(keys), f"feature_keys mismatch in {d}"
+        metas.append(meta)
+        total_rows += int(meta["n_rows"])
+    nk = len(keys_ref)
+    feat = np.empty((total_rows, nk), dtype=np.float32)
+    frames = []
+    off = 0
+    for d, meta in zip(dirs, metas):
+        nr = int(meta["n_rows"])
+        raw = gzip.open(os.path.join(d, "features.f32.gz"), "rb").read()
+        arr = np.frombuffer(raw, dtype=np.float32)
+        assert arr.size == nr * nk, (d, arr.size, nr * nk)
+        feat[off:off + nr] = arr.reshape(nr, nk)
+        del arr, raw
+        win = meta.get("window") or os.path.basename(os.path.normpath(d))
+        recs = []
+        with gzip.open(os.path.join(d, "rows.jsonl.gz"), "rt") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                rec = {c: r.get(c) for c in ROW_COLS}
+                rec["_window"] = win
+                recs.append(rec)
+        assert len(recs) == nr, (d, len(recs), nr)
+        frames.append(pd.DataFrame(recs))
+        print(f"loaded {d}: rows={nr} tokens={frames[-1].token.nunique()} window={win}")
+        off += nr
+    df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+    del frames
+    return keys_ref, feat, df, metas
+
+
+def feature_clean_array(feat, keys):
+    keep_idx = []; keep = []; dropped = {}
+    n = feat.shape[0]
     for i, k in enumerate(keys):
         if k.startswith("market") and k != "marketCap":
             dropped[k] = "market_cross_section"; continue
         if k in ABS_EXCLUDE:
             dropped[k] = "abs_price_time"; continue
-        col = X.iloc[:, i].to_numpy(dtype=np.float64)
+        col = feat[:, i]
         fin = np.isfinite(col)
-        if fin.sum() < len(col) * 0.005:
+        nfin = int(fin.sum())
+        if nfin < n * 0.005:
             dropped[k] = "missing>99.5%"; continue
-        if fin.sum() > 0 and np.all(col[fin] == col[fin][0]):
-            dropped[k] = "constant"; continue
-        keep.append(k)
-    return X[keep].astype(np.float32), keep, dropped
+        if nfin > 0:
+            vals = col[fin]
+            if np.all(vals == vals[0]):
+                dropped[k] = "constant"; continue
+        keep_idx.append(i); keep.append(k)
+    Xc = np.ascontiguousarray(feat[:, keep_idx], dtype=np.float32)
+    return Xc, keep, dropped
+
+
+def within_token_stats(y, pred, tok, min_rows=10):
+    df = pd.DataFrame({"tok": tok, "y": y, "pred": pred})
+    w_ics = []; up20 = []; up10 = []; up5 = []
+    for _, g in df.groupby("tok"):
+        if len(g) < min_rows:
+            continue
+        yy = g.y.to_numpy(); pp = g.pred.to_numpy()
+        if np.ptp(pp) > 1e-9 and np.ptp(yy) > 1e-9:
+            c = float(pd.Series(pp).corr(pd.Series(yy), method="spearman"))
+            if np.isfinite(c):
+                w_ics.append(c)
+        o = np.argsort(-pp); m = len(o)
+        for pct, arr in [(0.20, up20), (0.10, up10), (0.05, up5)]:
+            k = max(1, int(m * pct))
+            arr.append(float(yy[o[:k]].mean() - yy.mean()))
+    return w_ics, up20, up10, up5
+
 
 def eval_pred(name, y, pred, tok):
     order = np.argsort(-pred)
@@ -65,20 +125,7 @@ def eval_pred(name, y, pred, tok):
     per_tok = df.groupby("tok").y.mean()
     print(f"\n=== {name} (n={n}, tokens={df.tok.nunique()}) ===")
     print(f"IC spearman={ic_s:.4f} pearson={ic_p:.4f} RMSE={rmse:.3f} MAE={mae:.3f} | base mean={base_mean:.4f}% win={base_win:.3f} | equal-token mean={per_tok.mean():.3f}%")
-    # within-token selection metrics (timing ability conditional on token)
-    w_ics = []; up20 = []; up10 = []; up5 = []
-    for t, g in df.groupby("tok"):
-        if len(g) < 10:
-            continue
-        yy = g.y.to_numpy(); pp = g.pred.to_numpy()
-        if np.ptp(pp) > 1e-9 and np.ptp(yy) > 1e-9:
-            c = float(pd.Series(pp).corr(pd.Series(yy), method="spearman"))
-            if np.isfinite(c):
-                w_ics.append(c)
-        o = np.argsort(-pp); m = len(o)
-        for pct, arr in [(0.20, up20), (0.10, up10), (0.05, up5)]:
-            k = max(1, int(m * pct))
-            arr.append(float(yy[o[:k]].mean() - yy.mean()))
+    w_ics, up20, up10, up5 = within_token_stats(y, pred, tok)
     ic_mean = float(np.mean(w_ics)) if w_ics else float("nan")
     ic_med = float(np.median(w_ics)) if w_ics else float("nan")
     gtok = df.groupby("tok").agg(y=("y", "mean"), pred=("pred", "mean"), win=("y", lambda s: (s > 0).mean()), n=("y", "size"))
@@ -93,7 +140,7 @@ def eval_pred(name, y, pred, tok):
           f"top20%-tokenMean={np.mean(up20) if up20 else float('nan'):.3f}% "
           f"top10%={np.mean(up10) if up10 else float('nan'):.3f}% top5%={np.mean(up5) if up5 else float('nan'):.3f}% "
           f"(top20 pos-tokens={up20_pos:.2f}, t={up20_t:.2f}) | between-token IC={tok_ic:.4f}")
-    print("token pred-quartile (low->high): " + " | ".join(f"Q{i+1}: n={n} meanY={m:.3f}% win={w:.3f}" for i,(n,m,w) in enumerate(tq_stats)))
+    print("token pred-quartile (low->high): " + " | ".join(f"Q{i+1}: n={m} meanY={mm:.3f}% win={w:.3f}" for i, (m, mm, w) in enumerate(tq_stats)))
     print("decile | n | meanPnl% | medPnl% | win | sumPnl | tokens")
     dec = []
     for d in range(10):
@@ -116,65 +163,108 @@ def eval_pred(name, y, pred, tok):
             "within_token_uplift_top5": float(np.mean(up5)) if up5 else None,
             "within_token_top20_pos_frac": up20_pos, "within_token_top20_t": up20_t,
             "between_token_ic": tok_ic,
-            "token_pred_quartiles": [{"q": i + 1, "n": n, "mean_pnl": m, "win": w} for i, (n, m, w) in enumerate(tq_stats)],
+            "token_pred_quartiles": [{"q": i + 1, "n": m, "mean_pnl": mm, "win": w} for i, (m, mm, w) in enumerate(tq_stats)],
             "deciles": dec, "top": tops,
             "pred_mean": float(np.mean(pred)), "pred_std": float(np.std(pred))}
 
+
+def per_window_test_metrics(y, pred, uid, windows, min_rows=10):
+    out = {}
+    for w in sorted(set(windows)):
+        m = windows == w
+        if m.sum() == 0:
+            continue
+        df = pd.DataFrame({"tok": uid[m], "y": y[m], "pred": pred[m]})
+        w_ics, up20, _, _ = within_token_stats(y[m], pred[m], uid[m], min_rows=min_rows)
+        gtok = df.groupby("tok").agg(y=("y", "mean"), pred=("pred", "mean"))
+        tic = float(gtok["pred"].corr(gtok["y"], method="spearman")) if len(gtok) > 2 and gtok["pred"].nunique() > 1 else float("nan")
+        out[w] = {"rows": int(m.sum()), "tokens": int(df.tok.nunique()), "base_mean": float(df.y.mean()),
+                  "within_ic": float(np.mean(w_ics)) if w_ics else None, "n_ic_tokens": len(w_ics),
+                  "top20_uplift": float(np.mean(up20)) if up20 else None,
+                  "top20_t": float(np.mean(up20) / (np.std(up20, ddof=1) / np.sqrt(len(up20)))) if len(up20) > 1 and np.std(up20) > 0 else None,
+                  "between_ic": tic}
+        wi = out[w]["within_ic"]; tu = out[w]["top20_uplift"]
+        print(f"  window {w}: rows={out[w]['rows']} tokens={out[w]['tokens']} baseMean={out[w]['base_mean']:.3f}% "
+              f"withinIC={wi if wi is not None else float('nan'):.4f} "
+              f"top20={tu if tu is not None else float('nan'):+.3f}% betweenIC={tic:.4f}")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", required=True)
-    ap.add_argument("--signals", default=None)
+    ap.add_argument("--dir", action="append", default=[], help="dataset dir (repeatable or comma-separated)")
+    ap.add_argument("--signals", action="append", default=None)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--rounds", type=int, default=3000)
     ap.add_argument("--max-depth", type=int, default=6)
     ap.add_argument("--out", default=None)
     ap.add_argument("--clip", type=float, default=0.0, help="winsorize train target at +-clip if >0")
     ap.add_argument("--token-balanced", action="store_true", help="weight train rows by inverse token row count")
-    ap.add_argument("--split", choices=["token", "time"], default="token")
+    ap.add_argument("--split", choices=["token", "time", "window"], default="token")
+    ap.add_argument("--test-window", default="w0")
+    ap.add_argument("--valid-window", default="w1")
     ap.add_argument("--min-token-rows", type=int, default=0)
     ap.add_argument("--clf-thresh", type=float, default=0.0)
     ap.add_argument("--clf-metric", choices=["auc", "logloss"], default="logloss")
     ap.add_argument("--min-age-sec", type=float, default=0.0)
     ap.add_argument("--save-preds", default=None)
+    ap.add_argument("--top-candidates", default=None, help="write top-N test rows by reg pred to this JSON path")
+    ap.add_argument("--top-candidates-n", type=int, default=200)
     a = ap.parse_args()
-    meta, df_all, X_all = load_dataset(a.dir)
+    dirs = []
+    for d in a.dir:
+        dirs.extend([x for x in d.split(",") if x])
+    assert dirs, "missing --dir"
+    keys, feat_all, df_all, metas = load_datasets(dirs)
+    n_rows = len(df_all)
     mask = df_all["pnl_pct"].notna().to_numpy()
     df = df_all[mask].reset_index(drop=True)
-    X = X_all[mask].reset_index(drop=True)
+    feat = feat_all[mask]
+    del feat_all
+    print("rows total", n_rows, "priced", len(df), "tokens priced", df["token"].nunique(),
+          "windows", sorted(df["_window"].unique().tolist()))
+    uid = (df["_window"].astype(str) + "|" + df["token"].astype(str).str.lower())
     if a.min_token_rows > 0:
-        cnt_all = df["token"].astype(str).str.lower().value_counts()
-        keep_tok = set(cnt_all[cnt_all >= a.min_token_rows].index)
-        keep_row = df["token"].astype(str).str.lower().isin(keep_tok).to_numpy()
-        print(f"min_token_rows={a.min_token_rows}: rows {len(df)} -> {int(keep_row.sum())}, tokens {df.token.nunique()} -> {len(keep_tok)}")
+        vc = uid.value_counts()
+        keep_uid = set(vc[vc >= a.min_token_rows].index)
+        keep_row = uid.isin(keep_uid).to_numpy()
+        print(f"min_token_rows={a.min_token_rows}: rows {len(df)} -> {int(keep_row.sum())}, tokens {uid.nunique()} -> {len(keep_uid)}")
         df = df[keep_row].reset_index(drop=True)
-        X = X[keep_row].reset_index(drop=True)
-        mask = np.isin(np.arange(len(mask)), np.where(mask)[0][keep_row])
-    if a.min_age_sec > 0:
-        age_col = X["tokenAgeSec"].to_numpy(dtype=np.float64)
+        feat = feat[keep_row]
+        uid = uid[keep_row].reset_index(drop=True)
+    if a.min_age_sec > 0 and "tokenAgeSec" in keys:
+        age_col = feat[:, keys.index("tokenAgeSec")].astype(np.float64)
         keep_age = np.isfinite(age_col) & (age_col >= a.min_age_sec)
-        print(f"min_age_sec={a.min_age_sec}: rows {len(df)} -> {int(keep_age.sum())}, tokens {df.token.nunique()} -> {df.token.astype(str).str.lower()[keep_age].nunique()}")
+        print(f"min_age_sec={a.min_age_sec}: rows {len(df)} -> {int(keep_age.sum())}")
         df = df[keep_age].reset_index(drop=True)
-        X = X[keep_age].reset_index(drop=True)
-    print("rows total", len(df_all), "priced", len(df), "tokens priced", df["token"].nunique())
-    print("exits", meta.get("exits_by_reason"))
-    Xc, keep, dropped = feature_clean(X, list(X.columns))
+        feat = feat[keep_age]
+        uid = uid[keep_age].reset_index(drop=True)
+    Xc, keep, dropped = feature_clean_array(feat, keys)
+    del feat
     print(f"features kept {len(keep)} dropped {len(dropped)} (market/abs/const/missing)")
-    toks = df["token"].astype(str).str.lower()
+    windows = df["_window"].astype(str).to_numpy()
+    toks_lower = df["token"].astype(str).str.lower()
     if a.split == "token":
-        h = {t: int(hashlib.sha1(f"{a.seed}:{t}".encode()).hexdigest()[:8], 16) % 100 for t in toks.unique()}
-        grp = toks.map(h).to_numpy()
+        h = {t: int(hashlib.sha1(f"{a.seed}:{t}".encode()).hexdigest()[:8], 16) % 100 for t in uid.unique()}
+        grp = uid.map(h).to_numpy()
         tr = grp < 70; va = (grp >= 70) & (grp < 85); te = grp >= 85
-    else:
-        first_ts = df.groupby(toks)["fire_ts_ms"].min().sort_values()
-        tok_list = list(first_ts.index)
-        n_tok = len(tok_list)
+    elif a.split == "time":
+        first_ts = df.groupby(uid)["fire_ts_ms"].min().sort_values()
+        tok_list = list(first_ts.index); n_tok = len(tok_list)
         tr_set = set(tok_list[: int(n_tok * 0.70)])
         va_set = set(tok_list[int(n_tok * 0.70): int(n_tok * 0.85)])
-        tr = toks.isin(tr_set).to_numpy(); va = toks.isin(va_set).to_numpy(); te = ~(tr | va)
-    print(f"split rows train={tr.sum()} valid={va.sum()} test={te.sum()} | tokens tr={len(set(toks[tr]))} va={len(set(toks[va]))} te={len(set(toks[te]))}")
+        tr = uid.isin(tr_set).to_numpy(); va = uid.isin(va_set).to_numpy(); te = ~(tr | va)
+        print("time split windows: train", sorted(set(windows[tr])), "valid", sorted(set(windows[va])), "test", sorted(set(windows[te])))
+    else:
+        te = (windows == a.test_window)
+        va = (windows == a.valid_window)
+        tr = ~(te | va)
+        print("window split: train", sorted(set(windows[tr])), "valid", sorted(set(windows[va])), "test", sorted(set(windows[te])))
+    print(f"split rows train={tr.sum()} valid={va.sum()} test={te.sum()} | tokens tr={uid[tr].nunique()} va={uid[va].nunique()} te={uid[te].nunique()}")
+    for nm, m in [("train", tr), ("valid", va), ("test", te)]:
+        print(f"  {nm} window rows: {pd.Series(windows[m]).value_counts().to_dict()}")
     y = df["pnl_pct"].to_numpy(dtype=np.float64)
-    hold = df["hold_sec"].to_numpy(dtype=np.float64)
-    tok = toks.to_numpy()
+    tok = uid.to_numpy()
     y_train = y[tr].copy()
     if a.clip > 0:
         y_train = np.clip(y_train, -a.clip, a.clip)
@@ -193,29 +283,27 @@ def main():
         "objective": "reg:squarederror", "eval_metric": "rmse",
         "eta": 0.05, "max_depth": a.max_depth, "min_child_weight": 30,
         "subsample": 0.8, "colsample_bytree": 0.7, "reg_lambda": 5.0,
-        "tree_method": "hist", "nthread": 8,
+        "tree_method": "hist", "nthread": min(8, os.cpu_count() or 4),
     }
     bst = xgb.train(params, dtr, num_boost_round=a.rounds, evals=[(dva, "valid")],
                     early_stopping_rounds=100, verbose_eval=False)
     pred_va = bst.predict(dva, iteration_range=(0, bst.best_iteration + 1))
     pred_te = bst.predict(dte, iteration_range=(0, bst.best_iteration + 1))
+    pred_tr = bst.predict(dtr, iteration_range=(0, bst.best_iteration + 1))
+    pred_all = np.empty(len(df), dtype=np.float64)
+    pred_all[tr] = pred_tr; pred_all[va] = pred_va; pred_all[te] = pred_te
     print("best_iteration", bst.best_iteration)
     res = {"best_iteration": bst.best_iteration, "n_features": len(keep),
            "split": a.split, "token_balanced": bool(a.token_balanced), "clip": a.clip,
            "seed": a.seed, "clf_thresh": a.clf_thresh, "min_token_rows": a.min_token_rows,
-           "clf_metric": a.clf_metric, "min_age_sec": a.min_age_sec,
+           "clf_metric": a.clf_metric, "min_age_sec": a.min_age_sec, "dirs": dirs,
            "kept_features": keep, "dropped_features": dropped}
-    if a.save_preds:
-        age_save = X["tokenAgeSec"].to_numpy(dtype=np.float32) if "tokenAgeSec" in X.columns else np.full(len(df), np.nan, dtype=np.float32)
-        np.savez_compressed(a.save_preds, pred_te=pred_te, y_te=y[te], tok_te=tok[te],
-                            fire_te=df["fire_ts_ms"].to_numpy(dtype=np.float64)[te],
-                            age_te=age_save[te], pred_all=bst.predict(xgb.DMatrix(Xc, feature_names=keep), iteration_range=(0, bst.best_iteration + 1)),
-                            y_all=y, tok_all=tok, age_all=age_save, fire_all=df["fire_ts_ms"].to_numpy(dtype=np.float64))
     res["reg_valid"] = eval_pred("REG valid", y[va], pred_va, tok[va])
     res["reg_test"] = eval_pred("REG test", y[te], pred_te, tok[te])
-    pred_tr = bst.predict(dtr, iteration_range=(0, bst.best_iteration + 1))
-    thr_rows = []
+    print("\n=== REG test per window ===")
+    res["reg_test_per_window"] = per_window_test_metrics(y[te], pred_te, tok[te], windows[te])
     print("\n=== Train-quantile threshold applied to test (deployable-style selection) ===")
+    thr_rows = []
     for q in [0.5, 0.7, 0.8, 0.9, 0.95]:
         thr = float(np.quantile(pred_tr, q))
         sel = pred_te >= thr
@@ -245,33 +333,86 @@ def main():
                      early_stopping_rounds=100, verbose_eval=False)
     pc = bstc.predict(dbte, iteration_range=(0, bstc.best_iteration + 1))
     pc_va = bstc.predict(dbva, iteration_range=(0, bstc.best_iteration + 1))
+    pc_tr = bstc.predict(dbtr, iteration_range=(0, bstc.best_iteration + 1))
+    prob_all = np.empty(len(df), dtype=np.float64)
+    prob_all[tr] = pc_tr; prob_all[va] = pc_va; prob_all[te] = pc
     yt = ybin[te]
-    order = np.argsort(-pc)
     print(f"\n=== CLF test (n={len(yt)}) best_iter={bstc.best_iteration} ===")
+    auc_v = auc_t = ap_v = ap_t = None
     try:
         from sklearn.metrics import roc_auc_score, average_precision_score
         auc_v = float(roc_auc_score(ybin[va], pc_va)); ap_v = float(average_precision_score(ybin[va], pc_va))
         auc_t = float(roc_auc_score(yt, pc)); ap_t = float(average_precision_score(yt, pc))
         print("valid AUC", round(auc_v, 4), "AP", round(ap_v, 4), "| test AUC", round(auc_t, 4), "AP", round(ap_t, 4))
     except Exception as e:
-        print("sklearn missing", e); auc_v = auc_t = ap_v = ap_t = None
+        print("sklearn missing", e)
     res["clf"] = {"best_iteration": bstc.best_iteration, "valid_auc": auc_v, "valid_ap": ap_v,
                   "test_auc": auc_t, "test_ap": ap_t,
                   "eval_valid": eval_pred("CLF valid (prob as score)", y[va], pc_va, tok[va]),
                   "eval_test": eval_pred("CLF test (prob as score)", y[te], pc, tok[te]),
                   "top_gain": [{"key": k, "gain": float(v)} for k, v in sorted(bstc.get_score(importance_type="gain").items(), key=lambda kv: -kv[1])[:40]]}
-    yt = ybin[te]
-    # optional: model predictions on actual strategy buy-signal frames in this slice
+    if a.save_preds:
+        if "tokenAgeSec" in keep:
+            age_all = Xc[:, keep.index("tokenAgeSec")].astype(np.float32)
+        else:
+            age_all = np.full(len(df), np.nan, dtype=np.float32)
+        fkeys_top = [x["key"] for x in res["top_gain"][:30] if x["key"] in keep]
+        top_vals_te = Xc[te][:, [keep.index(k) for k in fkeys_top]] if fkeys_top else np.zeros((int(te.sum()), 0), dtype=np.float32)
+        np.savez_compressed(
+            a.save_preds,
+            pred_te=pred_te, y_te=y[te], tok_te=tok[te], win_te=windows[te],
+            fire_te=df["fire_ts_ms"].to_numpy(dtype=np.float64)[te],
+            age_te=age_all[te], pred_all=pred_all, y_all=y, tok_all=tok,
+            win_all=windows, age_all=age_all,
+            fire_all=df["fire_ts_ms"].to_numpy(dtype=np.float64),
+            clf_prob_te=pc, clf_prob_all=prob_all,
+            top_keys=np.array(fkeys_top),
+            top_vals_te=top_vals_te,
+            token_te=toks_lower.to_numpy()[te],
+            hold_te=df["hold_sec"].to_numpy(dtype=np.float64)[te],
+            exit_reason_te=df["exit_reason"].astype(str).to_numpy()[te],
+            platform_te=df["platform"].astype(str).to_numpy()[te],
+            token_type_te=np.array([str(x) for x in df["token_type"].to_numpy()[te]]),
+            entry_price_te=df["entry_price_usd"].to_numpy(dtype=np.float64)[te],
+        )
+    if a.top_candidates:
+        dte_df = df[te].reset_index(drop=True)
+        predw = pd.Series(pred_te).groupby(tok[te]).rank(pct=True).to_numpy()
+        cand = pd.DataFrame({
+            "window": windows[te],
+            "token": toks_lower.to_numpy()[te],
+            "fire_ts_ms": dte_df["fire_ts_ms"].to_numpy(),
+            "pnl_pct": y[te],
+            "hold_sec": dte_df["hold_sec"].to_numpy(),
+            "exit_reason": dte_df["exit_reason"].to_numpy(),
+            "reg_pred": pred_te,
+            "within_pctile": predw,
+            "clf_prob": pc,
+            "platform": dte_df["platform"].to_numpy(),
+            "token_type": dte_df["token_type"].to_numpy(),
+            "_te_pos": np.arange(int(te.sum())),
+        }).sort_values("reg_pred", ascending=False).head(a.top_candidates_n).reset_index(drop=True)
+        fkeys = [x["key"] for x in res["top_gain"][:25] if x["key"] in keep]
+        Xte = Xc[te]
+        for k in fkeys:
+            cand["f_" + k] = Xte[cand["_te_pos"].to_numpy(), keep.index(k)]
+        cand = cand.drop(columns=["_te_pos"])
+        cand.to_json(a.top_candidates, orient="records", indent=1, force_ascii=False)
+        print(f"top candidates written: {a.top_candidates} ({len(cand)})")
     if a.signals:
-        sigs = json.load(open(a.signals))
+        sigs = []
+        for sp in a.signals:
+            for x in sp.split(","):
+                if x:
+                    sigs.extend(json.load(open(x)))
         idx_map = {}
-        for i, (t, fts) in enumerate(zip(df["token"].astype(str).str.lower(), df["fire_ts_ms"])):
+        for i, (t, fts) in enumerate(zip(toks_lower, df["fire_ts_ms"])):
             idx_map[(t, int(round(fts)))] = i
         matched = 0; sig_rows = []
         for s in sigs:
             if s.get("action") != "buy" or s.get("ts_ms") is None:
                 continue
-            key = (s["token"].lower(), int(round(s["ts_ms"])))
+            key = (str(s["token"]).lower(), int(round(s["ts_ms"])))
             fi = idx_map.get(key)
             if fi is None:
                 for d in range(-2, 3):
@@ -282,37 +423,32 @@ def main():
             matched += 1
             sig_rows.append(fi)
         if sig_rows:
-            Xs = Xc.iloc[sig_rows]
+            Xs = Xc[np.array(sig_rows)]
             ps = bst.predict(xgb.DMatrix(Xs, feature_names=keep), iteration_range=(0, bst.best_iteration + 1))
-            sig_meta = df.iloc[sig_rows][["token", "fire_ts_ms", "pnl_pct", "exit_reason", "hold_sec"]].copy()
-            sig_meta["reg_pred"] = ps
             psc = bstc.predict(xgb.DMatrix(Xs, feature_names=keep), iteration_range=(0, bstc.best_iteration + 1))
-            sig_meta["clf_prob"] = psc
-            all_pred = bst.predict(xgb.DMatrix(Xc, feature_names=keep), iteration_range=(0, bst.best_iteration + 1))
-            all_prob = bstc.predict(xgb.DMatrix(Xc, feature_names=keep), iteration_range=(0, bstc.best_iteration + 1))
-            sig_meta["reg_pctile_all"] = [(all_pred <= p).mean() for p in ps]
-            sig_meta["clf_pctile_all"] = [(all_prob <= p).mean() for p in psc]
-            reg_within = []; clf_within = []
+            sig_meta = df.iloc[sig_rows][["_window", "token", "fire_ts_ms", "pnl_pct", "exit_reason", "hold_sec"]].copy()
+            sig_meta["reg_pred"] = ps; sig_meta["clf_prob"] = psc
+            sig_meta["reg_pctile_all"] = [(pred_all <= p).mean() for p in ps]
+            sig_meta["clf_pctile_all"] = [(prob_all <= p).mean() for p in psc]
+            reg_within = []
             for i_s, fi_s in enumerate(sig_rows):
                 same = tok == tok[fi_s]
-                reg_within.append(float((all_pred[same] <= ps[i_s]).mean()))
-                clf_within.append(float((all_prob[same] <= psc[i_s]).mean()))
+                reg_within.append(float((pred_all[same] <= ps[i_s]).mean()))
             sig_meta["reg_pctile_within"] = reg_within
-            sig_meta["clf_pctile_within"] = clf_within
             print(f"\n=== Actual strategy buy-signal rows matched: {matched} ===")
             print(sig_meta.to_string(index=False))
             print(f"signals mean pnl={sig_meta.pnl_pct.mean():.3f}% win={(sig_meta.pnl_pct>0).mean():.3f} "
                   f"| all rows mean={y.mean():.3f}% win={(y>0).mean():.3f} "
-                  f"| signal clf_prob mean={sig_meta.clf_prob.mean():.3f} (all {all_prob.mean():.3f}) "
-                  f"| signal clf_pctile mean={sig_meta.clf_pctile_all.mean():.3f}")
+                  f"| signal clf_prob mean={sig_meta.clf_prob.mean():.3f} (all {prob_all.mean():.3f}) "
+                  f"| signal reg_pctile_within mean={sig_meta.reg_pctile_within.mean():.3f}")
             res["signal_rows"] = sig_meta.to_dict(orient="records")
             res["signal_summary"] = {"matched": int(matched), "mean_pnl": float(sig_meta.pnl_pct.mean()),
                                      "win": float((sig_meta.pnl_pct > 0).mean()),
                                      "clf_prob_mean": float(sig_meta.clf_prob.mean()),
-                                     "clf_pctile_mean": float(sig_meta.clf_pctile_all.mean()),
                                      "reg_pctile_within_mean": float(sig_meta.reg_pctile_within.mean())}
     if a.out:
         json.dump(res, open(a.out, "w"), indent=1, default=lambda o: float(o) if hasattr(o, "item") else str(o))
+
 
 if __name__ == "__main__":
     main()
