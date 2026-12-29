@@ -440,7 +440,7 @@
         "condition": "profitPercent <= -30",
         "cumulativeLossLockPct": -22,
         "cooldownSec": null,
-        "description": "止损臂-30（T259 自主研究 2026-11-29：-40→-30——持仓期最大浮亏扫描〔wss_price_ticks 重建 378 票〕dd[-40,-30) 桶 22 票 21 终亏 −0.654/仅 1 收复 +0.063，-30 截断正期望；-25 太浅〔误杀面含 +0.627 大收复〕；历史：2026-11-04 用户指令 P0(-50)/P2(-35) 合并为单一 -40）：fire 时刻成本锚起算浮亏达 30% 全清；profitPercent null（无锚）→ 恒 false fail-closed 同 P0 口径；maxExecutions 刻意不设（卖出失败每轮重试直到清仓）；minTicks 8 继承原 -35 主止损确认门；断流冻结票归 stall 断流卖腿（T233 腿化，55s）管。T265（2026-11-30 卖出体系重整）：保留作最后兜底（用户裁定「保留硬止损 −30 作兜底」）——下跌止损 A/B 排在它之前（3 tick 证据门比 8 tick 更快），它是价格下限的最后一道〔T313 2026-12-10 做市两版并存：做市买入类型由一个扩为两个（强势做市币 / 普通做市币）——排除条件同步认两个类型，非做市仓位行为不变",
+        "description": "硬止损兜底（最后防线）：持仓浮亏达到或超过 30% → 全清；确认窗 3500ms / 至少 8 个新 tick / 最长等 120 秒，无有效成本锚时不触发；不设最大执行次数，卖出失败会持续重试直到清仓。",
         "sellDebounce": {
           "debounceMs": 3500,
           "minTicks": 8,
@@ -455,7 +455,7 @@
         "priority": 3,
         "condition": "graduationProgress >= 0.9",
         "cooldownSec": null,
-        "description": "毕业臂①（拱形v2 保留腿）：可靠价市值达毕业锚 90% 卖半（起步 0.9 留尘价余量）；迁移自 6f92e2f9 P3 原文，去 cycle==3 全周期可见（2026-10-06 裁定：17 腿唯 P3/P8 保留）；高价发行票 grad 超界（躺赢案 38.9）恒真触发秒卖——卖后 -49%~-74% 实证歪打正着（T265 卖出体系重整：毕业止盈两臂不需要改动）",
+        "description": "毕业止盈①：可靠价市值达到毕业进度 90% 时卖出 2 张卡（留少量仓位到毕业；最多执行 1 次；确认窗 3500ms / 至少 5 个新 tick / 最长 120 秒）。",
         "maxExecutions": 1,
         "sellDebounce": {
           "debounceMs": 3500,
@@ -479,7 +479,7 @@
           "minTicks": 3,
           "maxWaitMs": 60000
         },
-        "description": "T265 收益100%止盈腿（2026-11-30 用户裁定：「收益 100% 止盈1卡，将 chg5Pct < 0 AND chg30Pct < 0 替换为下跌臂检测，检测到小幅度的下跌即可，去抖改为 1500ms，冷却时间改为1分钟；（这一臂止盈，主要为了让利润持续但是又不能下跌太多）」；「小幅度下跌」初值 = 出现确认下跌腿 fallLegDepthPct >= 5（zigzag 确认线 = 价格从最近确认高点跌满 5%；用户选定「出现确认下跌腿即可」））：浮盈 >100% 且出现确认下跌腿 → 卖 1 张卡；最多 2 次；冷却 60s（原 80s）；去抖 1500ms·≥3tick·60s。条件刻意不含 fallLegSec——不继承 T257 签名豁免，famous/聪明钱门照常管（保持原收益臂的门控行为）。null 语义：fallLegDepthPct 上涨中为 null → 恒 false。历史：2026-10-14 用户指令「持有收益超过 100% 卖出一个卡」→ 2026-11-24 加 chg5∧chg30 双负动量门 → T265 改下跌臂检测"
+        "description": "收益 100% 止盈（回踩落袋）：浮盈 >100% 且出现 ≥5% 的确认下跌腿 → 卖 1 张卡（最多 2 次、冷却 60 秒；确认窗 1500ms / 至少 3 个新 tick / 最长 60 秒）；上涨途中不卖，只在确认回踩时落袋一小部分利润。"
       },
       {
         "id": "downtrendStopFUltra",
@@ -593,7 +593,7 @@
         "bypassDebounce": true,
         "cooldownSec": 10,
         "maxExecutions": null,
-        "description": "【T443 买入后小额捆绑砸盘确认离场腿】买入后同一 block 内 ≥10 个卖方钱包各卖 0.015~0.15 BNB 且 ≥80% 卖方此前无本票买入记录（马甲/分发特征；FakeCZ 案 10 钱包含 9 个无前买马甲）→ 事件成立；事件完成后 30 秒内持仓期最高点回撤 ≥20%（secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20）→ 立即全清（cards:all、bypassDebounce、P0、冷却 10s）。sell-gate-layer 按签名豁免 famous/smart/machine/recovery 四个在场门（exempt=small_sell_bundle_exit）。"
+        "description": "买入后小额捆绑砸盘离场：买入后同一区块内出现 ≥10 个卖方钱包各卖 0.015~0.15 BNB，且其中 ≥80% 的卖方此前没有买入过本票（马甲/分发特征）→ 30 秒内持仓期最高点回撤 ≥20% → 立即全清（绕过确认窗与卖出门层）。"
       },
       {
         "id": "highProfitNoBackingExit",
@@ -605,7 +605,7 @@
         "bypassDebounce": true,
         "cooldownSec": 10,
         "maxExecutions": null,
-        "description": "【P-20261222-0406 高点无背书止盈腿】peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47：持仓期可靠价峰值浮盈曾达 >=180%（running max）∧ 币龄 >=30s ∧ famous 名单钱包全史累计买入 <0.47 BNB（无 famous 背书）→ 立即全清落袋（cards:all、bypassDebounce、P2、冷却 10s）。语义=「曾达高点+币龄到即落袋 / 无 famous 背书」；peakProfitPct 为 running max（曾达即成立，可在峰后回落跨 age 线时触发，不是最高点卖），当前浮盈仍可低于 180%。famous 背书 >=0.47 BNB 的票不触发（保护背书大赢家，继续交现行卖腿体系）。本腿是普通卖腿，受卖出门层管辖（SPT8 卖出点位类型 + 卖出门层 famous_hold/smart_hold/recovery_hold 等在场门照常生效，无签名豁免）；被门拦按腿冷却 10s 重试。零新 FA 键；追加卖腿数组末位。注意：只看 famous 背书额度（FA 无 smartLifetimeBuyBnb 键，不约束聪明钱）；famousLifetimeBuyBnb 属 wallet 段（实盘价格段首次 factorsUpdated 滞后一 tick）；名单缺失/schema 失败→键恒 0→<0.47 对所有 peak>=180 持仓成立（失败方向=广泛止盈，大赢家保护失效）。"
+        "description": "高点无背书止盈：持仓期可靠价峰值浮盈曾达到 ≥180%、币龄 ≥30 秒，且 famous 名单钱包全史累计买入 <0.47 BNB（没有 famous 背书）→ 立即全清落袋（曾达高点即成立，不要求当前仍在最高点；绕过确认窗与卖出门层，冷却 10 秒）。"
       },
       {
         "id": "rsiExhaustStall",

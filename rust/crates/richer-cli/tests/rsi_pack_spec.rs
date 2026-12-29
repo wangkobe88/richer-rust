@@ -1443,6 +1443,14 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     for l in buy_legs.iter_mut() {
         if l["priority"].as_i64() == Some(30) {
             l["condition"] = serde_json::Value::String(leg_of(&v56, 30));
+            let desc = v56["definition"]["buyLegs"]
+                .as_array()
+                .expect("v56 buyLegs")
+                .iter()
+                .find(|x| x["priority"].as_i64() == Some(30))
+                .map(|x| x["description"].clone())
+                .expect("v56 P30 description");
+            l["description"] = desc;
         }
     }
     assert_eq!(v56p30_def, v56["definition"]);
