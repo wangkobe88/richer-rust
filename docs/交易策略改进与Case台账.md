@@ -14783,3 +14783,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - `patrelax6`（shrink 全部 10 腿：vol<=85 + rsiLife 35→40 折中）：**98 回合/90 票 83.67% / ROI 19.53%**（w0 24票22.89%、w1 12票37.84%、w2 8票20.73%、w3 18票20.08%、wp1 10票11.13%、wp2 18票5.61%）；+22 回合（+29%）/ ROI −4.36pt。
   - `patrelax5`（moderate shrink+rebound 仅作用于 market_maker_late 4 腿 P21/P26/P31/P36）：**94 回合/84 票 87.23% / ROI 18.36%**（新增 late 26 回合 88.46%/14.18%，但替换掉 8 个原高质 late 回合 100%/45.18%，如 Repeat w3 由 +24.4% 变 −43.4%），不优于 patrelax6。
 - **结论/建议**：patternType 条件本身是核心形态 alpha，直接放宽虽然能把交易数拉回 93~107 回合（最高 124/缺口补齐到 v46 级别），但 ROI 均跌至 18.4~19.5%（低于 v46 基线 110/99 84.55%/20.38%），新增回合质量仅 ~5~17% ROI 且会通过更早入场替换原有高质买点，**不建议以纯 pattern 放宽落主包**。若用户明确以增加频次优先，`patrelax6`（98/90/83.67%/19.53%）是所有 >90 回合里 ROI 最高/最均衡者，`patrelax3`（107/97/84.11%/19.00%）交易最多；否则下一阶段应转向 tokenLifecycle 分类放宽（popular/suspected/late 进入门槛）或明确接受极小步放宽过滤器（evenCluster 41.9→45 约 +8 回合 −0.63pt ROI 等历史曲线）并组合验证。本轮未改主包 v49、未动实盘 2ecf1b7d。
+
+## T514 2026-12-29 清理 patrelax 批次回测（36 行归档删除）
+
+- 用户裁定「先不放宽了。删除这一批新的回测实验吧」：`exp-cleanup --match "^rsi-patrelax" --keep <V49 六窗 peak10 id> --archive-dir /home/ubuntu/exp-bt-cleanup-20261229-patrelax --skip-derived --commit` → dry-run 36 行全部 backtest/completed、ticks 归属 0；归档+级联删除 36/36；readback 删除集剩余 0、11 张子表残留全 0、悬空引用 0。删除集 = `rsi-patrelax{1..6}-{w0,w1,w2,w3,wp1,wp2}-20261229` 共 36 行（patrelax1/2/3/4/5/6 各 6）。
+- 保留：V49 六窗 `rsi-peak10-*` 6 行 + 并行会话 `rsi-rechigh-*` 6 行（未触碰）+ 4 实盘（`2ecf1b7d` v49 running 等）+ 2 虚拟；实验表 18 行。主包 v49、实盘 2ecf1b7d 未动。
