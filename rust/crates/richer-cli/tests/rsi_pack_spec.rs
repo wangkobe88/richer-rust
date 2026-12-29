@@ -887,3 +887,25 @@ fn patrelax5_candidate_only_relaxes_market_maker_late_legs() {
     assert_eq!(n_relaxed, 4, "late shrink/rebound 腿数");
     assert_eq!(n_strict, 16, "其它 shrink/rebound 腿数");
 }
+
+#[test]
+fn patrelax6_candidate_relaxes_shrink_rsi40_and_vol85() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-patrelax6.json"))
+        .expect("read patrelax6");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse patrelax6");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let mut n = 0;
+    for l in v["definition"]["buyLegs"].as_array().expect("buyLegs") {
+        let c = l["condition"].as_str().expect("condition");
+        if c.contains("reboundFromPostPeakLowPct < 5") {
+            n += 1;
+            assert!(c.contains("rsiLife <= 40 OR (rsiLife <= 48"), "{c}");
+            assert!(c.contains("blockVolShrinkPct <= 85"), "{c}");
+            assert!(c.contains("sellStreakBlocks <= 1"), "{c}");
+        }
+    }
+    assert_eq!(n, 10);
+}
