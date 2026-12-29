@@ -100,6 +100,14 @@ fn derived_famous_sell_30_to_lifetime_from_fr(
     )
 }
 
+/// 从 `FactorResults` 派生 `famousSell60ToLifetimePct = recentFamousSellBnb / famousLifetimeBuyBnb × 100`。
+fn derived_famous_sell_60_to_lifetime_from_fr(fr: &FactorResults) -> Option<f64> {
+    richer_core::synthetic::famous_sell_60_to_lifetime_pct(
+        factor_results_number(fr, "recentFamousSellBnb"),
+        factor_results_number(fr, "famousLifetimeBuyBnb"),
+    )
+}
+
 /// 从 RSI 快照派生 `tokenAgeAtHighestPriceSec`（到达买入前最高价时的代币年龄秒数）。
 fn derived_token_age_at_highest_price_from_snapshot(
     snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
@@ -120,8 +128,9 @@ pub fn with_rsi_factors(
     ));
     let famous_hold_buy_ratio = derived_famous_hold_buy_ratio_from_fr(&fr);
     let famous_sell_30_to_lifetime = derived_famous_sell_30_to_lifetime_from_fr(&fr, snapshot);
+    let famous_sell_60_to_lifetime = derived_famous_sell_60_to_lifetime_from_fr(&fr);
     let token_age_at_highest_price = derived_token_age_at_highest_price_from_snapshot(snapshot);
-    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(20);
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(21);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
     }
@@ -140,6 +149,10 @@ pub fn with_rsi_factors(
     pairs.push((
         richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
         famous_sell_30_to_lifetime,
+    ));
+    pairs.push((
+        richer_core::synthetic::FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY,
+        famous_sell_60_to_lifetime,
     ));
     pairs.push((
         richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
@@ -229,6 +242,19 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
+        val,
+    );
+    let famous_sell_60_to_lifetime = richer_core::synthetic::famous_sell_60_to_lifetime_pct(
+        num(&entries, "recentFamousSellBnb"),
+        num(&entries, "famousLifetimeBuyBnb"),
+    );
+    let val = match famous_sell_60_to_lifetime {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY,
         val,
     );
     let token_age_at_highest_price = derived_token_age_at_highest_price_from_snapshot(snapshot);
@@ -591,6 +617,42 @@ mod tests {
         assert_eq!(out4.prop("a").js_to_number(), 1.0);
         let none = inject_token_cards(&out4, None);
         assert!(matches!(get(&none), Some(JsVal::Null)));
+    }
+
+    #[test]
+    fn inject_famous_sell_60_to_lifetime_in_both_paths() {
+        use richer_strategy::strategy::value::JsVal;
+        let base = FactorResults::from_object_pairs([
+            ("recentFamousSellBnb", JsValue::Number(0.5)),
+            ("famousLifetimeBuyBnb", JsValue::Number(2.0)),
+        ]);
+        let key = richer_core::synthetic::FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY;
+        let fr = with_rsi_factors(base, None);
+        assert!(matches!(factor_results_get(&fr, key), Some(JsValue::Number(n)) if (*n - 25.0).abs() < 1e-12));
+        let js = JsVal::Object(std::sync::Arc::new(vec![
+            ("recentFamousSellBnb".to_string(), JsVal::Number(0.5)),
+            ("famousLifetimeBuyBnb".to_string(), JsVal::Number(2.0)),
+        ]));
+        let out = inject_rsi_into_jsval(&js, None);
+        match &out {
+            JsVal::Object(arc) => {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Number(n)) if (n - 25.0).abs() < 1e-12));
+            }
+            _ => panic!("expected object"),
+        }
+        // 分母缺失 → Null
+        let js_bad = JsVal::Object(std::sync::Arc::new(vec![
+            ("recentFamousSellBnb".to_string(), JsVal::Number(0.5)),
+        ]));
+        let out_bad = inject_rsi_into_jsval(&js_bad, None);
+        match &out_bad {
+            JsVal::Object(arc) => {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Null)));
+            }
+            _ => panic!("expected object"),
+        }
     }
 
     #[test]

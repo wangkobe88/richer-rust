@@ -41,12 +41,15 @@ pub const FAMOUS_HOLD_BUY_RATIO_PCT_KEY: &str = "famousHoldBuyRatioPct";
 /// famous 30s 卖出额 ÷ famous 全史买入额（%）= `recentFamousSell30sBnb / famousLifetimeBuyBnb × 100`。
 /// 历史买入额缺失/非有限/≤0 或 30s 卖出缺失/非有限/负 → None（条件用 IS NULL 臂 fail-open）。
 pub const FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY: &str = "famousSell30ToLifetimePct";
+/// famous 近 60s 卖出额 ÷ famous 全史买入额（%）= `recentFamousSellBnb / famousLifetimeBuyBnb × 100`。
+/// 历史买入额缺失/非有限/≤0 或 60s 卖出缺失/非有限/负 → None（条件用 IS NULL 臂 fail-open）。
+pub const FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY: &str = "famousSell60ToLifetimePct";
 /// 到达买入前最高可靠价时的代币年龄（秒，as-of）= `(highestPriceAt - createdAtMs)/1000`。
 /// 创建时间缺失 / 无可靠高点 / 最高点早于创建 → None（条件裸比较 fail-closed）。
 pub const TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY: &str = "tokenAgeAtHighestPriceSec";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 9] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 10] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
@@ -55,6 +58,7 @@ pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 9] = [
     TOKEN_CARDS_KEY,
     FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
     FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
+    FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY,
     TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
 ];
 
@@ -63,6 +67,7 @@ pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTot
 pub const CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS: [&str; 1] = ["curBlockSellSharePct"];
 pub const FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS: [&str; 2] = ["famousHoldSharePct", "famousBuySharePct"];
 pub const FAMOUS_SELL_30_TO_LIFETIME_PCT_DEPENDENCY_KEYS: [&str; 1] = ["famousLifetimeBuyBnb"];
+pub const FAMOUS_SELL_60_TO_LIFETIME_PCT_DEPENDENCY_KEYS: [&str; 2] = ["recentFamousSellBnb", "famousLifetimeBuyBnb"];
 
 pub fn is_synthetic_derived_key(key: &str) -> bool {
     SYNTHETIC_DERIVED_FACTOR_KEYS.contains(&key)
@@ -85,6 +90,8 @@ pub fn synthetic_dependency_keys(key: &str) -> &'static [&'static str] {
         &FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS
     } else if key == FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY {
         &FAMOUS_SELL_30_TO_LIFETIME_PCT_DEPENDENCY_KEYS
+    } else if key == FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY {
+        &FAMOUS_SELL_60_TO_LIFETIME_PCT_DEPENDENCY_KEYS
     } else {
         &[]
     }
@@ -112,11 +119,11 @@ pub fn famous_hold_buy_ratio_pct(hold_share_pct: Option<f64>, buy_share_pct: Opt
 /// 分母缺失 / 非有限 / ≤ 0 或分子缺失 / 非有限 → `None`（null fail-closed，IS NULL 可判）。
 /// `famousSell30ToLifetimePct = recentFamousSell30sBnb / famousLifetimeBuyBnb × 100`（%）。
 /// 分子缺失/非有限/负或分母缺失/非有限/≤0 → None。
-pub fn famous_sell_30_to_lifetime_pct(
-    sell_30s_bnb: Option<f64>,
+pub fn famous_sell_to_lifetime_pct(
+    sell_bnb: Option<f64>,
     lifetime_buy_bnb: Option<f64>,
 ) -> Option<f64> {
-    match (sell_30s_bnb, lifetime_buy_bnb) {
+    match (sell_bnb, lifetime_buy_bnb) {
         (Some(s), Some(b))
             if s.is_finite() && b.is_finite() && s >= 0.0 && b > 0.0 =>
         {
@@ -124,6 +131,22 @@ pub fn famous_sell_30_to_lifetime_pct(
         }
         _ => None,
     }
+}
+
+pub fn famous_sell_30_to_lifetime_pct(
+    sell_30s_bnb: Option<f64>,
+    lifetime_buy_bnb: Option<f64>,
+) -> Option<f64> {
+    famous_sell_to_lifetime_pct(sell_30s_bnb, lifetime_buy_bnb)
+}
+
+/// `famousSell60ToLifetimePct = recentFamousSellBnb / famousLifetimeBuyBnb × 100`（%）。
+/// 分子缺失/非有限/负或分母缺失/非有限/≤0 → None。
+pub fn famous_sell_60_to_lifetime_pct(
+    sell_60s_bnb: Option<f64>,
+    lifetime_buy_bnb: Option<f64>,
+) -> Option<f64> {
+    famous_sell_to_lifetime_pct(sell_60s_bnb, lifetime_buy_bnb)
 }
 
 /// `tokenAgeAtHighestPriceSec` 派生公式：`(highestPriceAtMs - createdAtMs) / 1000`。
@@ -207,6 +230,17 @@ mod tests {
     }
 
     #[test]
+    fn derive_famous_sell_60_to_lifetime() {
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(0.5), Some(2.0)), Some(25.0));
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(0.0), Some(2.0)), Some(0.0));
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(0.5), Some(0.0)), None);
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(0.5), None), None);
+        assert_eq!(famous_sell_60_to_lifetime_pct(None, Some(2.0)), None);
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(-0.1), Some(2.0)), None);
+        assert_eq!(famous_sell_60_to_lifetime_pct(Some(f64::NAN), Some(2.0)), None);
+    }
+
+    #[test]
     fn synthetic_key_sets() {
         assert!(is_synthetic_derived_key(TAIL_BUY_SHARE4S_KEY));
         assert!(is_synthetic_factor_key(TAIL_BUY_SHARE4S_KEY));
@@ -245,6 +279,12 @@ mod tests {
         assert_eq!(
             synthetic_dependency_keys(FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY),
             &["famousLifetimeBuyBnb"]
+        );
+        assert!(is_synthetic_derived_key(FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY));
+        assert!(is_synthetic_factor_key(FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY));
+        assert_eq!(
+            synthetic_dependency_keys(FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY),
+            &["recentFamousSellBnb", "famousLifetimeBuyBnb"]
         );
         assert!(is_synthetic_derived_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
         assert!(is_synthetic_factor_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
