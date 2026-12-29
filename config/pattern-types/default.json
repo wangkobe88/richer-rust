@@ -46,6 +46,15 @@
       "description": "前期高活跃/做市币形态持续高热（成交额与交易速度仍在高位=下跌后流动性持续），首波上涨后回调 15%~55%，回调低位企稳/首阳（低点后 3~20s 未创新低（低位站住≥3s）、随低点反弹≤20%、RSI 弱化≤50、翻阳、块卖压≤50%），历史最高市值 peakMcapBnb ≤30 BNB（早期腿不追已冲高币）、筹码干净（top1≤22%、top2≤30%、首块买供≤15%、无同块等额对倒、exactRT≤55%、holdersExDust≥15、uniqueTraderCount≥18、buyWallets≥30）",
       "condition": "tokenAgeSec >= 8 AND tokenAgeSec <= 60 AND tradedBlkCount >= 20 AND tradesPerSecSinceLaunch >= 3 AND actTotalBnb30s >= 12 AND actTradesPerSec30s >= 2.5 AND postPeakLowAgeSec >= 3 AND postPeakLowAgeSec <= 20 AND peakMcapBnb <= 30 AND mcapFromPeakPct >= 15 AND mcapFromPeakPct <= 55 AND reboundFromPostPeakLowPct <= 20 AND currentVsLaunchPct >= 40 AND currentVsLaunchPct <= 120 AND max10sDropPct <= 60 AND rsiLife <= 50 AND priceVsPrevBlockClosePct > 0 AND curBlockSellSharePct <= 50 AND top1HolderCircPct <= 22 AND top2HolderCircPct <= 30 AND firstBlockBuySupplyPct <= 15 AND exactRoundTripSellSharePct <= 55 AND sbEqBnbPairCount == 0 AND holdersExDust >= 15 AND uniqueTraderCount >= 18 AND buyWallets >= 30",
       "shortLabel": "高热回调"
+    },
+    {
+      "id": "lowcap_rsi_pullback",
+      "label": "低市值RSI回调低点回弹",
+      "family": "lowcap_rsi",
+      "color": "#f97316",
+      "description": "低市值（<15 BNB）+ 币龄≥15s + 持续可交易≥12s + RSI 回调低点≤30 后回升/回弹/承接 + 跨块≥40（持续热度）+ 等额簇持仓≤41.9 + 峰后流动性比≥10 + 近30s交易块数≥30",
+      "condition": "tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 10 AND tradedBlkWin30s >= 30",
+      "shortLabel": "低市值回调"
     }
   ],
   "sellPatterns": [

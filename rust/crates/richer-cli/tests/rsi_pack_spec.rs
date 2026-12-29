@@ -25,7 +25,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
     // 2026-12-27 主包 v38（用户裁定）：追加 early-mm 1 腿（market_maker_early）+ hl2v2 3 腿（二波 higher-low）
-    assert_eq!(legs.len(), 25, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 = 25 买腿");
+    assert_eq!(legs.len(), 26, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 = 26 买腿");
     let base_legs = &legs[..20];
     let mut types = Vec::new();
     for l in base_legs {
@@ -150,7 +150,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[20..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(new_prios, vec![40, 42, 43, 44, 45]);
+    assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 46]);
     // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
     let em = &new_legs[0];
     let em_c = em["condition"].as_str().expect("early-mm condition");
@@ -239,6 +239,35 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "famousBuySharePct >= 3",
     ] {
         assert!(hp_c.contains(need), "hot-pullback P45 缺子句 {need}: {hp_c}");
+    }
+    // ── v50 新增买腿（2026-12-29 bpull3 合并进主包 P46）──
+    let b46 = &new_legs[5];
+    let b46_c = b46["condition"].as_str().expect("bpull3 condition");
+    assert_eq!(b46["priority"], serde_json::json!(46));
+    assert_eq!(b46["cards"], serde_json::json!(4));
+    assert_eq!(b46["maxExecutions"], serde_json::json!(1));
+    assert_eq!(b46["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+    for need in [
+        "tokenType == \"strong_market_maker\"",
+        "tokenType == \"market_maker_late\"",
+        "tokenType == \"market_maker_regular\"",
+        "tokenType == \"market_maker_early\"",
+        "tokenType == \"suspected_market_maker\"",
+        "tokenType == \"popular\"",
+        "tradableAgeSec >= 12",
+        "tokenAgeSec >= 15",
+        "marketCap < 15",
+        "rsiLife <= 30",
+        "rsiLife > rsiLifePrev",
+        "priceVsPrevBlockClosePct > 0",
+        "tailBuyBnb4s >= 0.0099",
+        "uniqueTraderCount >= 21",
+        "minMaxBlockSpan >= 40",
+        "evenClusterHoldCircPct <= 41.9",
+        "postPeakLiqPct >= 10",
+        "tradedBlkWin30s >= 30",
+    ] {
+        assert!(b46_c.contains(need), "v50 P46 缺子句 {need}: {b46_c}");
     }
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
@@ -1111,7 +1140,7 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     assert!(res.valid, "bmerge validate_pack errors: {:?}", res.errors);
     let legs = v["definition"]["buyLegs"].as_array().unwrap();
     assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿");
-    assert_eq!(&legs[..25], main_v["definition"]["buyLegs"].as_array().unwrap().as_slice());
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "bmerge 买腿须与 v50 主包逐字相同（v50 已合并 P46）");
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }

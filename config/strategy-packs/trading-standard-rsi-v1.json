@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-29 v49：v48 基础 25 买 / 9 卖；全部 25 条买腿追加 tokenAgeAtHighestPriceSec >= 10——到达买入前最高可靠价时的代币年龄（秒，as-of）不足 10 秒不入场，过滤开盘极快冲顶后回落的形态；六窗 A/B 76 回合/88.16%/ROI23.89% vs v48 83/87.95%/22.95%，wp2 15回合/86.7%/7.84%）。",
+  "description": "RSI 策略主包（2026-12-29 v50：v49 基础 25 买 / 9 卖 + 新增第 26 条买腿 P46 bpull3——低市值<15 ∧ 可交易6类 ∧ tradableAgeSec>=12 ∧ tokenAgeSec>=15 ∧ rsiLife<=30 ∧ rsiLife>rsiLifePrev ∧ priceVsPrevBlockClosePct>0 ∧ tailBuyBnb4s>=0.0099 ∧ uniqueTraderCount>=21 ∧ minMaxBlockSpan>=40 ∧ evenClusterHoldCircPct<=41.9 ∧ postPeakLiqPct>=10 ∧ tradedBlkWin30s>=30；六窗合并 A/B 130 回合/122 票/81.97%/ROI21.28% vs v49 76/71/88.16%/23.89%，净额 +0.112124 vs +0.076688）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -304,6 +304,18 @@
         },
         "cards": 4,
         "description": "【高热做市币上涨回调·单腿测试】patternType=hot_uptrend_pullback（v3 hold + 最高市值≤30 BNB）：前期高热持续+上涨回调（15%~55%）低位企稳/首阳+筹码干净（弱化 RSI≤50、流动性持续 actTotalBnb30s≥12 ∧ actTradesPerSec30s≥2.5、卖压枯竭/承接、top1/top2/首块买供/对倒/留存约束）；其它 24 条买入腿全部移除（不激活），卖腿沿用主包 v39 23 腿；famousBuySharePct>=3 + tradableAgeSec>=12。 ｜ v2：加 postPeakLowAgeSec>=3（低点后站住一段时间没继续下跌）。 ｜ v3：加 peakMcapBnb <= 30（历史最高市值 ≤30 BNB，早期腿不追已冲高币）。"
+      },
+      {
+        "action": "buy",
+        "priority": 46,
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 10 AND tradedBlkWin30s >= 30",
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "cards": 4,
+        "description": "【B-初步策略v3·低市值RSI回调+跨度+峰后流动性+30s热度】bpull2 ∧ postPeakLiqPct>=10（峰后每秒成交中位/峰值秒>=10%=流动性未枯竭）∧ tradedBlkWin30s>=30（近30s交易块数>=30=持续热度）。仅 1 条 B 买腿 + 主包 v49 9 条卖腿。"
       }
     ],
     "sellLegs": [
