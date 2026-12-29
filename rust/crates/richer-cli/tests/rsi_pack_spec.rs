@@ -859,3 +859,31 @@ fn rechigh_candidate_pack_validates_and_defines_p46_recovery_higher_low_pattern(
     assert!(!c.contains("reboundFromPostPeakLowPct < 5"), "P46 不应带旧全时峰后低点锚: {c}");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
+
+#[test]
+fn patrelax5_candidate_only_relaxes_market_maker_late_legs() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-patrelax5.json"))
+        .expect("read patrelax5");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse patrelax5");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 25);
+    let relaxed = "tradedBlkChg10Pct <= -5 OR (tradedBlkCount < 13 AND tradedBlkChg5Pct <= -4)";
+    let mut n_relaxed = 0;
+    let mut n_strict = 0;
+    for l in buy_legs {
+        let c = l["condition"].as_str().expect("condition");
+        if c.starts_with("tokenType == \"market_maker_late\"") && (c.contains("reboundFromPostPeakLowPct < 5") || c.contains("reboundFromPostPeakLowPct >= 5")) {
+            assert!(c.contains(relaxed), "late 买腿须放宽: {c}");
+            n_relaxed += 1;
+        } else if c.contains("reboundFromPostPeakLowPct < 5") || c.contains("reboundFromPostPeakLowPct >= 5") {
+            assert!(!c.contains(relaxed), "非 late 买腿须保持原 pattern: {c}");
+            n_strict += 1;
+        }
+    }
+    assert_eq!(n_relaxed, 4, "late shrink/rebound 腿数");
+    assert_eq!(n_strict, 16, "其它 shrink/rebound 腿数");
+}
