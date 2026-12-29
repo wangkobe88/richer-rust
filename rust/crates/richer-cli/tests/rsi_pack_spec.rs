@@ -909,3 +909,43 @@ fn patrelax6_candidate_relaxes_shrink_rsi40_and_vol85() {
     }
     assert_eq!(n, 10);
 }
+
+#[test]
+fn bscan_candidate_pack_validates_single_b_buy_leg_and_main_sell_legs() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-bscan.json"),
+    )
+    .expect("read bscan pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse bscan pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "bscan validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 1, "扫描包只含 1 条 B 买腿");
+    let leg = &buy_legs[0];
+    assert_eq!(leg["priority"], serde_json::json!(46));
+    assert_eq!(leg["cards"], serde_json::json!(4));
+    assert_eq!(leg["maxExecutions"], serde_json::json!(1));
+    let c = leg["condition"].as_str().expect("B condition");
+    for need in [
+        "tokenType == \"strong_market_maker\"",
+        "tokenType == \"market_maker_late\"",
+        "tokenType == \"market_maker_regular\"",
+        "tokenType == \"market_maker_early\"",
+        "tokenType == \"suspected_market_maker\"",
+        "tokenType == \"popular\"",
+        "tradableAgeSec >= 12",
+        "tokenAgeSec >= 15",
+        "marketCap < 15",
+        "rsiLife <= 30",
+    ] {
+        assert!(c.contains(need), "bscan 缺子句 {need}: {c}");
+    }
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+}
