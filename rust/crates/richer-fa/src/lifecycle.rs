@@ -161,6 +161,9 @@ impl FactorAggregator {
             }
             snap.nearest_fall_leg_max_drop3s_pct =
                 crate::trend_cognition::nearest_fall_leg_max_drop3s_pct_from_state(s);
+            snap.recent_famous_sell_30s_bnb = s
+                .last_tick_at
+                .map(|now| crate::famous::famous_sell_window_bnb_30s(s, now));
             snap
         })
     }

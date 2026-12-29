@@ -175,6 +175,9 @@ pub struct RsiFactorSnapshot {
     /// 下跌腿；无下跌腿 → None fail-closed）。由 FA `rsi_factors` 从 `_rel_price_trend`
     /// 摆动结构填充（不扩 490 键集）。
     pub nearest_fall_leg_max_drop3s_pct: Option<f64>,
+    /// famous 近 30s 卖出额（BNB，as-of 最近 tick）；由 FA `rsi_factors` 从
+    /// `_famous_sell_events` 填充（不扩 490 键集），无数据 → None。
+    pub recent_famous_sell_30s_bnb: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
@@ -651,6 +654,7 @@ impl RsiTracker {
                 .then(|| self.zigzag.max_pullback_pct()),
             rebound_from_buy_low_pct: None,
             nearest_fall_leg_max_drop3s_pct: None,
+            recent_famous_sell_30s_bnb: None,
         }
     }
 }

@@ -34,9 +34,12 @@ pub const TOKEN_CARDS_KEY: &str = "tokenCards";
 /// famous 当前正净持仓占全体正净持仓比 ÷ famous 历史累计买入额占比 ×100；
 /// 买入占比为 0/缺失/非有限或留存比分子缺失 → None（条件用 IS NULL 臂放行）。
 pub const FAMOUS_HOLD_BUY_RATIO_PCT_KEY: &str = "famousHoldBuyRatioPct";
+/// famous 30s 卖出额 ÷ famous 全史买入额（%）= `recentFamousSell30sBnb / famousLifetimeBuyBnb × 100`。
+/// 历史买入额缺失/非有限/≤0 或 30s 卖出缺失/非有限/负 → None（条件用 IS NULL 臂 fail-open）。
+pub const FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY: &str = "famousSell30ToLifetimePct";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 7] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 8] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
@@ -44,12 +47,14 @@ pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 7] = [
     CUR_BLK_BUY_SHARE_PCT_KEY,
     TOKEN_CARDS_KEY,
     FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
+    FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
 pub const TAIL_BUY_SHARE4S_DEPENDENCY_KEYS: [&str; 2] = ["tailBuyBnb4s", "actTotalBnb"];
 pub const CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS: [&str; 1] = ["curBlockSellSharePct"];
 pub const FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS: [&str; 2] = ["famousHoldSharePct", "famousBuySharePct"];
+pub const FAMOUS_SELL_30_TO_LIFETIME_PCT_DEPENDENCY_KEYS: [&str; 1] = ["famousLifetimeBuyBnb"];
 
 pub fn is_synthetic_derived_key(key: &str) -> bool {
     SYNTHETIC_DERIVED_FACTOR_KEYS.contains(&key)
@@ -70,6 +75,8 @@ pub fn synthetic_dependency_keys(key: &str) -> &'static [&'static str] {
         &CUR_BLK_BUY_SHARE_DEPENDENCY_KEYS
     } else if key == FAMOUS_HOLD_BUY_RATIO_PCT_KEY {
         &FAMOUS_HOLD_BUY_RATIO_DEPENDENCY_KEYS
+    } else if key == FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY {
+        &FAMOUS_SELL_30_TO_LIFETIME_PCT_DEPENDENCY_KEYS
     } else {
         &[]
     }
@@ -95,6 +102,22 @@ pub fn famous_hold_buy_ratio_pct(hold_share_pct: Option<f64>, buy_share_pct: Opt
 
 /// `tailBuyShare4s` 派生公式：`tailBuyBnb4s / actTotalBnb`。
 /// 分母缺失 / 非有限 / ≤ 0 或分子缺失 / 非有限 → `None`（null fail-closed，IS NULL 可判）。
+/// `famousSell30ToLifetimePct = recentFamousSell30sBnb / famousLifetimeBuyBnb × 100`（%）。
+/// 分子缺失/非有限/负或分母缺失/非有限/≤0 → None。
+pub fn famous_sell_30_to_lifetime_pct(
+    sell_30s_bnb: Option<f64>,
+    lifetime_buy_bnb: Option<f64>,
+) -> Option<f64> {
+    match (sell_30s_bnb, lifetime_buy_bnb) {
+        (Some(s), Some(b))
+            if s.is_finite() && b.is_finite() && s >= 0.0 && b > 0.0 =>
+        {
+            Some(s / b * 100.0)
+        }
+        _ => None,
+    }
+}
+
 pub fn tail_buy_share_4s(tail_buy_bnb4s: Option<f64>, act_total_bnb: Option<f64>) -> Option<f64> {
     match (tail_buy_bnb4s, act_total_bnb) {
         (Some(num), Some(den)) if num.is_finite() && den.is_finite() && den > 0.0 => {
@@ -131,6 +154,17 @@ mod tests {
     }
 
     #[test]
+    fn derive_famous_sell_30_to_lifetime() {
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(0.5), Some(2.0)), Some(25.0));
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(0.0), Some(2.0)), Some(0.0));
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(0.5), Some(0.0)), None);
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(0.5), None), None);
+        assert_eq!(famous_sell_30_to_lifetime_pct(None, Some(2.0)), None);
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(-0.1), Some(2.0)), None);
+        assert_eq!(famous_sell_30_to_lifetime_pct(Some(f64::NAN), Some(2.0)), None);
+    }
+
+    #[test]
     fn synthetic_key_sets() {
         assert!(is_synthetic_derived_key(TAIL_BUY_SHARE4S_KEY));
         assert!(is_synthetic_factor_key(TAIL_BUY_SHARE4S_KEY));
@@ -163,6 +197,12 @@ mod tests {
         assert_eq!(
             synthetic_dependency_keys(FAMOUS_HOLD_BUY_RATIO_PCT_KEY),
             &["famousHoldSharePct", "famousBuySharePct"]
+        );
+        assert!(is_synthetic_derived_key(FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY));
+        assert!(is_synthetic_factor_key(FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY));
+        assert_eq!(
+            synthetic_dependency_keys(FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY),
+            &["famousLifetimeBuyBnb"]
         );
     }
 

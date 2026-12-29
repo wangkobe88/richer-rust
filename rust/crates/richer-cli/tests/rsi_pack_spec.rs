@@ -643,4 +643,28 @@ fn chg6_candidate_pack_validates_and_raises_branch_b_block_change_gate() {
         assert_eq!(a, b, "除分支 B 外其余卖腿须与主包 v46 逐字相同");
     }
 }
+#[test]
+fn fs30_candidate_pack_validates_and_carries_famous_sell_30s_ratio_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-fs30.json"),
+    )
+    .expect("read fs30 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse fs30 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 25);
+    for l in buy_legs {
+        let c = l["condition"].as_str().expect("condition");
+        assert!(c.ends_with(" AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 20)"), "fs30 门缺失: prio {} {c}", l["priority"]);
+    }
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "候选包卖腿须与主包 v46 逐字相同");
+}
 

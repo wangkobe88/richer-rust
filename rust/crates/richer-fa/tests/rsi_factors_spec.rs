@@ -69,6 +69,7 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     // 填充（独立 RsiTracker 不持有该状态，默认 None）；其余 RSI 字段逐位一致。
     let mut ref_snap = ref_t.snapshot();
     ref_snap.nearest_fall_leg_max_drop3s_pct = snap.nearest_fall_leg_max_drop3s_pct;
+    ref_snap.recent_famous_sell_30s_bnb = snap.recent_famous_sell_30s_bnb;
     assert_eq!(snap, ref_snap);
 }
 

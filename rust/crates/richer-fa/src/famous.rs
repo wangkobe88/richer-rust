@@ -23,9 +23,10 @@ fn fixed_parse(x: f64, digits: usize) -> f64 {
     }
 }
 
-/// JS `_famousSellWindowBnb(state, now)`.
-pub fn famous_sell_window_bnb(state: &TokenState, now: TimeMs, fp: &FactorParams) -> f64 {
-    let cutoff = now - fp.famous_sell_win_ms;
+pub const FAMOUS_SELL_30S_WIN_MS: f64 = 30000.0;
+
+fn famous_sell_window_bnb_ms(state: &TokenState, now: TimeMs, win_ms: f64) -> f64 {
+    let cutoff = now - win_ms;
     let mut s = 0.0f64;
     for e in &state._famous_sell_events {
         if e.ts > cutoff {
@@ -33,6 +34,16 @@ pub fn famous_sell_window_bnb(state: &TokenState, now: TimeMs, fp: &FactorParams
         }
     }
     s
+}
+
+/// JS `_famousSellWindowBnb(state, now)`.
+pub fn famous_sell_window_bnb(state: &TokenState, now: TimeMs, fp: &FactorParams) -> f64 {
+    famous_sell_window_bnb_ms(state, now, fp.famous_sell_win_ms)
+}
+
+/// famous 近 30s 卖出额（BNB），as-of `now`。
+pub fn famous_sell_window_bnb_30s(state: &TokenState, now: TimeMs) -> f64 {
+    famous_sell_window_bnb_ms(state, now, FAMOUS_SELL_30S_WIN_MS)
 }
 
 /// JS `_noteFamousFlow(state, isBuy, bnbAmount, ts)`.

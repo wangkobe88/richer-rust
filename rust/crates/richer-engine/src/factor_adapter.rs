@@ -88,6 +88,18 @@ fn derived_famous_hold_buy_ratio_from_fr(fr: &FactorResults) -> Option<f64> {
     )
 }
 
+/// 从 `FactorResults` + RSI 快照派生 `famousSell30ToLifetimePct = famous 近30s卖出 / famousLifetimeBuyBnb × 100`。
+fn derived_famous_sell_30_to_lifetime_from_fr(
+    fr: &FactorResults,
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> Option<f64> {
+    let sell30 = snapshot.and_then(|s| s.recent_famous_sell_30s_bnb);
+    richer_core::synthetic::famous_sell_30_to_lifetime_pct(
+        sell30,
+        factor_results_number(fr, "famousLifetimeBuyBnb"),
+    )
+}
+
 /// 给 `FactorResults` 附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
 /// （None 快照 = 只注入派生键；派生键始终注入，缺分母时为 Null 供 IS NULL 判）。
 pub fn with_rsi_factors(
@@ -100,7 +112,8 @@ pub fn with_rsi_factors(
         "curBlockSellSharePct",
     ));
     let famous_hold_buy_ratio = derived_famous_hold_buy_ratio_from_fr(&fr);
-    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(18);
+    let famous_sell_30_to_lifetime = derived_famous_sell_30_to_lifetime_from_fr(&fr, snapshot);
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(19);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
     }
@@ -115,6 +128,10 @@ pub fn with_rsi_factors(
     pairs.push((
         richer_core::synthetic::FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
         famous_hold_buy_ratio,
+    ));
+    pairs.push((
+        richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
+        famous_sell_30_to_lifetime,
     ));
     fr.with_extra_numbers(pairs)
 }
@@ -187,6 +204,19 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
+        val,
+    );
+    let famous_sell_30_to_lifetime = richer_core::synthetic::famous_sell_30_to_lifetime_pct(
+        snapshot.and_then(|s| s.recent_famous_sell_30s_bnb),
+        num(&entries, "famousLifetimeBuyBnb"),
+    );
+    let val = match famous_sell_30_to_lifetime {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
         val,
     );
     JsVal::Object(std::sync::Arc::new(entries))
