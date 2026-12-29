@@ -993,3 +993,44 @@ fn bpull_candidate_pack_validates_single_b_prelim_buy_leg() {
     }
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
+
+
+#[test]
+fn bpull2_candidate_pack_adds_blockspan_and_evencluster_to_bpull() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-bpull2.json"),
+    )
+    .expect("read bpull2 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse bpull2 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "bpull2 validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 1, "bpull2 包只含 1 条 B 买腿");
+    let leg = &buy_legs[0];
+    assert_eq!(leg["priority"], serde_json::json!(46));
+    assert_eq!(leg["cards"], serde_json::json!(4));
+    assert_eq!(leg["maxExecutions"], serde_json::json!(1));
+    let c = leg["condition"].as_str().expect("B condition");
+    for need in [
+        "tradableAgeSec >= 12",
+        "tokenAgeSec >= 15",
+        "marketCap < 15",
+        "rsiLife <= 30",
+        "rsiLife > rsiLifePrev",
+        "priceVsPrevBlockClosePct > 0",
+        "tailBuyBnb4s >= 0.0099",
+        "uniqueTraderCount >= 21",
+        "minMaxBlockSpan >= 40",
+        "evenClusterHoldCircPct <= 41.9",
+    ] {
+        assert!(c.contains(need), "bpull2 缺子句 {need}: {c}");
+    }
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+}
