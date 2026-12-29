@@ -236,12 +236,13 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     ] {
         assert!(ep_c.contains(need), "v53 P47 缺子句 {need}: {ep_c}");
     }
+    let earlyv4_c = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-earlyv4.json"))
+        .map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap()["definition"]["buyLegs"][0]["condition"].as_str().unwrap().to_string())
+        .unwrap();
     assert_eq!(
-        std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-earlyv4.json"))
-            .map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap()["definition"]["buyLegs"][0]["condition"].as_str().unwrap().to_string())
-            .unwrap(),
         ep_c.to_string(),
-        "P47 条件须与 earlyv4 包逐字相同"
+        format!("{earlyv4_c} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)"),
+        "v56 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句"
     );
     // ── v54 新增买腿（2026-12-29 冷门币 P48，H3 落主包）──
     let cold = &new_legs[7];
@@ -267,12 +268,13 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     ] {
         assert!(cold_c.contains(need), "v54 P48 缺子句 {need}: {cold_c}");
     }
+    let cold_h3_c = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-cold-h3.json"))
+        .map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap()["definition"]["buyLegs"][0]["condition"].as_str().unwrap().to_string())
+        .unwrap();
     assert_eq!(
-        std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-cold-h3.json"))
-            .map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap()["definition"]["buyLegs"][0]["condition"].as_str().unwrap().to_string())
-            .unwrap(),
         cold_c.to_string(),
-        "P48 条件须与 cold-h3 候选包逐字相同"
+        format!("{cold_h3_c} AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"),
+        "v56 P48 条件须为 cold-h3 条件 + v56 famous 近卖过滤子句"
     );
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
@@ -1376,7 +1378,7 @@ fn earlyv4_packs_add_block_turnover_gate() {
 
 
 #[test]
-fn opt55_candidate_pack_matches_v55_main_definition() {
+fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
         .expect("read main pack");
@@ -1385,7 +1387,24 @@ fn opt55_candidate_pack_matches_v55_main_definition() {
         .expect("read opt55 pack");
     let opt_v: serde_json::Value = serde_json::from_str(&opt_text).expect("parse opt55");
     assert_eq!(opt_v["name"], "trading-standard-rsi-v1-opt55");
-    assert_eq!(opt_v["definition"], main_v["definition"], "opt55 候选定义须与 v55 主包逐字相同");
+    assert_eq!(opt_v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    let opt_buy = opt_v["definition"]["buyLegs"].as_array().expect("opt buyLegs");
+    let main_buy = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
+    assert_eq!(opt_buy.len(), main_buy.len());
+    for (o, m) in opt_buy.iter().zip(main_buy.iter()) {
+        let p = o["priority"].as_i64();
+        if p == Some(47) || p == Some(48) {
+            let main_c = m["condition"].as_str().expect("main cond");
+            let strip = if p == Some(47) {
+                " AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)"
+            } else {
+                " AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"
+            };
+            assert_eq!(o["condition"].as_str().unwrap(), main_c.strip_suffix(strip).unwrap_or(main_c));
+        } else {
+            assert_eq!(o, m, "opt55 与主包其余买腿应逐字一致（priority {p:?}）");
+        }
+    }
 }
 
 #[test]
@@ -1399,16 +1418,16 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     let main_v = read("trading-standard-rsi-v1");
     let v56 = read("trading-standard-rsi-v1-v56");
     let v56p30 = read("trading-standard-rsi-v1-v56-p30");
-    for (name, v) in [("v56", &v56), ("v56-p30", &v56p30)] {
+    for (name, v) in [("main", &main_v), ("v56", &v56), ("v56-p30", &v56p30)] {
         let def = JsVal::from_json_value(&v["definition"]);
         let res = validate_pack(&def, &FactorKeySets::baseline());
         assert!(res.valid, "{name} validate_pack errors: {:?}", res.errors);
     }
     assert_eq!(v56["name"], "trading-standard-rsi-v1-v56");
     assert_eq!(v56p30["name"], "trading-standard-rsi-v1-v56-p30");
-    assert_eq!(v56["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    // v56 候选已落定主包：candidate-v56 定义与主包逐字一致
+    assert_eq!(v56["definition"], main_v["definition"]);
     assert_eq!(v56p30["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
-
     let leg_of = |v: &serde_json::Value, priority: i64| -> String {
         v["definition"]["buyLegs"]
             .as_array()
@@ -1422,22 +1441,15 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     let main_p47 = leg_of(&main_v, 47);
     let main_p48 = leg_of(&main_v, 48);
     let main_p30 = leg_of(&main_v, 30);
-    assert_eq!(
-        leg_of(&v56, 47),
-        format!("{main_p47} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)")
-    );
-    assert_eq!(
-        leg_of(&v56, 48),
-        format!("{main_p48} AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)")
-    );
-    assert_eq!(leg_of(&v56, 30), main_p30);
-    assert_eq!(leg_of(&v56p30, 47), leg_of(&v56, 47));
-    assert_eq!(leg_of(&v56p30, 48), leg_of(&v56, 48));
+    assert!(main_p47.ends_with(" AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)"));
+    assert!(main_p48.ends_with(" AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"));
+    assert_eq!(leg_of(&v56p30, 47), main_p47);
+    assert_eq!(leg_of(&v56p30, 48), main_p48);
     assert_eq!(
         leg_of(&v56p30, 30),
         main_p30.replace("famousBuySharePct >= 3 ", "famousBuySharePct >= 3.3 ")
     );
-    // v56-p30 除 name/description 与 P30 条件外，定义与 v56 逐键相同
+    // v56-p30 除 P30 条件与描述外，定义与 v56 逐键相同
     let mut v56p30_def = v56p30["definition"].clone();
     let buy_legs = v56p30_def["buyLegs"].as_array_mut().expect("buyLegs");
     for l in buy_legs.iter_mut() {

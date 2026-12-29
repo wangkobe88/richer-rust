@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-v56",
-  "description": "v56 候选包（基于 v55 main，12 买 / 9 卖，2026-12-29）：P47 尾加 (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)（避开卖压由多钱包同块派发主导、尚未经历干净单卖方测试的早期票）；P48 尾加 (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)（P48 只要求 famous 30s 内刚买、未排除 famous 近 60s 已在卖）。其余买腿与卖腿逐字同 v55；opt55 13 窗静态：318→302 回合、净额 +0.288181→+0.297255、ROI 17.28%→18.72%、胜率 80.50%→82.78%。",
+  "description": "v56 候选包（已落定主包）：P47 尾加 singleSellerBlockSellBnb > 0.6；P48 尾加 recentFamousSellBnb < 0.15；其余与主包 v55 逐字一致。13 窗 frozen A/B 302 回合/82.78%/+0.297255/ROI 18.72%。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -131,7 +131,7 @@
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "代币刚进入可交易类别 2~12 秒、币龄 ≤60 秒，第一波有 >5 个钱包参与且价格已较发行价 >+42%，随后出现一次短线 RSI 回调（rsiLife ≤30 且开始回升），当前价回到上一块收盘价上方，3 秒跌幅不超过 −38%，且当前块成交额 >0.0424 BNB —— 做第一波拉升后的首次早期回调反弹。（v56 候选额外要求：单卖方块累计卖出额 singleSellerBlockSellBnb > 0.6 BNB，避开卖压由多钱包同块派发主导的票。）"
+        "description": "代币刚进入可交易类别 2~12 秒、币龄 ≤60 秒，第一波有 >5 个钱包参与且价格已较发行价 >+42%，随后出现一次短线 RSI 回调（rsiLife ≤30 且开始回升），当前价回到上一块收盘价上方，3 秒跌幅不超过 −38%，当前块成交额 >0.0424 BNB，且单卖方块累计卖出额 >0.6 BNB（排除卖压主要由多钱包同块派发、尚未经历干净单卖方测试的票）—— 做第一波拉升后的首次早期回调反弹。"
       },
       {
         "action": "buy",
@@ -143,7 +143,7 @@
           "triggerCooldownSec": 3
         },
         "cards": 8,
-        "description": "冷门币承接反弹买点（cold H3）：已进入冷门类别且可交易 ≥12 秒，famous 买入占比 ≥3%，当前块卖盘占比 ≤55%、无捆绑砸盘，近 4 秒尾买 ≥0.05 BNB；回调跌幅不深（dipTriggerDropPct ≥−23.68）、10 秒最大跌幅 <65%、近 1.9 秒内有足额成交；近 30 秒内有 famous 大额买入（sinceLastFamousBigBuySec ≤30）、dev 净持仓为 0、市值 ≤10 BNB、历史交易块 ≥8 —— 抓冷门币在 famous 承接下的低位反弹。（v56 候选额外要求：近 60 秒 famous 卖出额 recentFamousSellBnb < 0.15 BNB，排除 famous 刚买又同时在卖的票。）"
+        "description": "冷门币承接反弹买点（cold H3）：已进入冷门类别且可交易 ≥12 秒，famous 买入占比 ≥3%，当前块卖盘占比 ≤55%、无捆绑砸盘，近 4 秒尾买 ≥0.05 BNB；回调跌幅不深（dipTriggerDropPct ≥−23.68）、10 秒最大跌幅 <65%、近 1.9 秒内有足额成交；近 30 秒内有 famous 大额买入（sinceLastFamousBigBuySec ≤30）、dev 净持仓为 0、市值 ≤10 BNB、历史交易块 ≥8，且近 60 秒 famous 卖出额 <0.15 BNB（排除 famous 刚买又同时在卖的票）—— 抓冷门币在 famous 承接下的低位反弹。"
       }
     ],
     "sellLegs": [
