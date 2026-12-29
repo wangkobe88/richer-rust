@@ -23,7 +23,7 @@
 //! - pnl_pct = (exit currentPrice / entry currentPrice - 1) * 100 (backtest
 //!   has zero fees/slippage; same price basis as execute_buy/sell).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::path::Path;
 
@@ -500,7 +500,6 @@ struct Entry {
     closed: bool,
     peak_active: bool,
     peak_wait: bool,
-    tick_json_cache: Option<Value>,
 }
 
 struct FrameRow {
@@ -630,7 +629,6 @@ fn map_remove_usize(map: &mut BTreeMap<usize, Vec<usize>>, key: usize, id: usize
 
 struct TokenSim<'a> {
     token: String,
-    platform: String,
     ticks: &'a [ReplayTick],
     grad_events: Vec<GradEvent>,
     grad_idx: usize,
@@ -674,10 +672,6 @@ struct TokenSim<'a> {
 }
 
 impl<'a> TokenSim<'a> {
-    fn n_ticks(&self) -> usize {
-        self.ticks.len()
-    }
-
     fn market_adjusted(&self, t: usize, now: f64) -> [f64; 15] {
         let td = &self.data[t];
         let mut m = td.market;
@@ -833,19 +827,6 @@ impl<'a> TokenSim<'a> {
         self.entries[id].pending_slot = Some(slot);
     }
 
-    fn mark_peak_active(&mut self, id: usize) {
-        if self.entries[id].closed || self.entries[id].peak_active {
-            return;
-        }
-        let key = self.entries[id].price_key;
-        if self.entries[id].peak_wait {
-            map_remove_u64(&mut self.peak_wait_map, key, id);
-            self.entries[id].peak_wait = false;
-        }
-        self.entries[id].peak_active = true;
-        self.peak_ready.push(id);
-    }
-
     fn close_entry(
         &mut self,
         id: usize,
@@ -933,7 +914,6 @@ impl<'a> TokenSim<'a> {
             closed: false,
             peak_active: false,
             peak_wait: true,
-            tick_json_cache: None,
         };
         let wait_key = price_key;
         let _ = &mut e;
@@ -945,17 +925,6 @@ impl<'a> TokenSim<'a> {
         self.created_anchors.push((fire_ts, anchor_idx));
         self.open_count += 1;
         let _ = platform;
-    }
-
-    fn tick_json_cached(&mut self, id: usize, tick_idx: usize) -> Value {
-        if let Some(v) = &self.entries[id].tick_json_cache {
-            if self.entries[id].tick_json_cache.as_ref().map(|c| c.get("timestamp").and_then(|x| x.as_f64()) == Some(self.ticks[tick_idx].timestamp)).unwrap_or(false) {
-                return v.clone();
-            }
-        }
-        let v = self.ticks[tick_idx].to_json();
-        self.entries[id].tick_json_cache = Some(v.clone());
-        v
     }
 
     fn apply_selected(
@@ -1099,12 +1068,6 @@ impl<'a> TokenSim<'a> {
         );
         let mut market_leg_trigger = false;
         let mut need_esb = false;
-        let mut cnt_market = 0usize;
-        let mut cnt_profit_min = 0usize;
-        let mut cnt_profit_max = 0usize;
-        let mut cnt_peak = 0usize;
-        let mut cnt_esb = 0usize;
-        let mut trig_legs: Vec<usize> = Vec::new();
         for leg in &self.pack.legs {
             match leg.shape {
                 LegShape::MarketOnly => {
@@ -1118,8 +1081,6 @@ impl<'a> TokenSim<'a> {
                     );
                     if ok {
                         market_leg_trigger = true;
-                        cnt_market += 1;
-                        trig_legs.push(self.pack.legs.iter().position(|x| x.id == leg.id).unwrap_or(99));
                     }
                 }
                 LegShape::ProfitMin(thr) => {
@@ -1142,7 +1103,6 @@ impl<'a> TokenSim<'a> {
                         for id in ids {
                             if !self.entries[id].closed {
                                 cand.push(id);
-                                cnt_profit_min += 1;
                             }
                         }
                     }
@@ -1168,7 +1128,6 @@ impl<'a> TokenSim<'a> {
                         for id in ids {
                             if !self.entries[id].closed {
                                 cand.push(id);
-                                cnt_profit_max += 1;
                             }
                         }
                     }
@@ -1186,7 +1145,6 @@ impl<'a> TokenSim<'a> {
                         for id in self.peak_ready.iter().copied() {
                             if !self.entries[id].closed && self.entries[id].peak_active {
                                 cand.push(id);
-                                cnt_peak += 1;
                             }
                         }
                     }
@@ -1241,7 +1199,6 @@ impl<'a> TokenSim<'a> {
                                     && self.entries[id].anchor_idx <= bound
                                 {
                                     cand.push(id);
-                                    cnt_esb += 1;
                                 }
                             }
                         }
@@ -1583,16 +1540,7 @@ impl<'a> TokenSim<'a> {
     fn run_token(&mut self, fa: &mut RichFa, meta_platform: &str) -> Result<(), String> {
         let tlen = self.ticks.len();
         let mut last_processed: Option<usize> = None;
-        let trace_start = std::time::Instant::now();
         for i in 0..tlen {
-            if self.ticks.len() >= 5000 && i > 0 && i % 3000 == 0 {
-                eprintln!(
-                    "TRACE token={} tick={}/{} open={} pending={} peak_ready={} entries={} rows={} t_ms={}",
-                    self.token, i, tlen, self.open_count, self.pending_ids.len(),
-                    self.peak_ready.len(), self.entries.len(), self.rows.len(),
-                    trace_start.elapsed().as_millis()
-                );
-            }
             let (ts, vt, bnb_amount, block_number, block_ok, tick_val) = {
                 let tick = &self.ticks[i];
                 (
@@ -2154,7 +2102,6 @@ pub fn generate_ml_dataset(
         let grad_events = grad_by_token.remove(&token).unwrap_or_default();
         let mut sim = TokenSim {
             token: token.clone(),
-            platform: platform.clone(),
             ticks: &tok_ticks,
             grad_events,
             grad_idx: 0,
