@@ -1149,3 +1149,35 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
         );
     }
 }
+
+#[test]
+fn earlyscan_pack_validates_early_loose_core() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-earlyscan.json"),
+    )
+    .expect("read earlyscan pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse earlyscan pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "earlyscan validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 1);
+    let c = legs[0]["condition"].as_str().expect("condition");
+    for need in [
+        "tradableAgeSec >= 2 AND tradableAgeSec < 12",
+        "tokenAgeSec <= 60",
+        "marketCap < 15",
+        "rsiLife <= 30",
+        "rsiLife > rsiLifePrev",
+        "priceVsPrevBlockClosePct > 0",
+    ] {
+        assert!(c.contains(need), "earlyscan 缺子句 {need}: {c}");
+    }
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+}
