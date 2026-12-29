@@ -655,6 +655,7 @@ struct TokenSim<'a> {
     fp_graduation_funds_bnb: f64,
     fp_graduation_anchor_bnb: f64,
     quote_first_event: &'a HashMap<Option<String>, (f64, f64)>,
+    market_needed_keys: &'a IndexSet<String>,
     data: Vec<TickData>,
     p_tree: MaxSeg,
     rel_tree: MaxSeg,
@@ -1257,11 +1258,6 @@ impl<'a> TokenSim<'a> {
         }
         cand.sort_unstable();
         cand.dedup();
-        if t % 200 == 0 && self.token.starts_with("0xb75697") {
-            eprintln!("TRACE-EVAL t={} open={} pending={} peak_ready_vec={} cand={} m={} pmin={} pmax={} peak={} esb={} mkt_trigger={} trig={:?} esb_latest={:?}",
-                t, self.open_count, self.pending_ids.len(), self.peak_ready.len(), cand.len(),
-                cnt_market, cnt_profit_min, cnt_profit_max, cnt_peak, cnt_esb, market_leg_trigger, trig_legs, self.data[t].esb_latest);
-        }
         let price_usd = self.data[t].price_usd;
         let price_bnb = self.data[t].cur_bnb;
         for id in cand {
@@ -1589,7 +1585,7 @@ impl<'a> TokenSim<'a> {
         let mut last_processed: Option<usize> = None;
         let trace_start = std::time::Instant::now();
         for i in 0..tlen {
-            if self.ticks.len() >= 5000 && i > 0 && i % 300 == 0 {
+            if self.ticks.len() >= 5000 && i > 0 && i % 3000 == 0 {
                 eprintln!(
                     "TRACE token={} tick={}/{} open={} pending={} peak_ready={} entries={} rows={} t_ms={}",
                     self.token, i, tlen, self.open_count, self.pending_ids.len(),
@@ -1643,15 +1639,25 @@ impl<'a> TokenSim<'a> {
                     self.observe_lifecycle(fa, ts, block_number as i64)?;
                 }
             }
-            // build factor map at now=ts to capture market/RSI values at this tick
-            let Some(factors) = fa.inner_mut().build_factor_map(&self.token, ts) else {
+            // subset factor map at now=ts: only the 13 market/price keys needed
+            // by sell-leg evaluation (full 515-key build is done per frame only)
+            let Some(factors) = fa.inner_mut().build_factor_map_with_needed(
+                &self.token,
+                ts,
+                Some(self.market_needed_keys),
+            ) else {
                 return Err(format!(
                     "ml-dataset: build_factor_map None | token={} tick_idx={}",
                     self.token, i
                 ));
             };
-            let snapshot = fa.inner().rsi_factors(&self.token);
-            let snap = snapshot.unwrap_or_default();
+            let snap = {
+                let st = fa
+                    .inner()
+                    .get_token_state(&self.token)
+                    .ok_or_else(|| format!("ml-dataset: token state missing {}", self.token))?;
+                st.rsi.snapshot()
+            };
             let (
                 p,
                 rel,
@@ -2041,6 +2047,24 @@ pub fn generate_ml_dataset(
         let fp = fa.inner().factor_params();
         (fp.graduation_funds_bnb, fp.graduation_anchor_bnb)
     };
+    let market_needed_keys: IndexSet<String> = [
+        "idleSecSinceLastSubstantialTick",
+        "tradesPerSecSinceLaunch",
+        "sinceLaunchTrades",
+        "tradesNetBuyRatioLongWin",
+        "holdersExSybil",
+        "graduationProgress",
+        "fallLegDepthPct",
+        "tokenAgeSec",
+        "famousLifetimeBuyBnb",
+        "tradedBlkChg10Pct",
+        "curBlockSellSharePct",
+        "currentPrice",
+        "currentPriceBnb",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
 
     // Group graduation events by token.
     let mut grad_by_token: HashMap<String, Vec<GradEvent>> = HashMap::new();
@@ -2155,6 +2179,7 @@ pub fn generate_ml_dataset(
             fp_graduation_funds_bnb: fp_grad_funds,
             fp_graduation_anchor_bnb: fp_grad_anchor,
             quote_first_event: &quote_first_event,
+            market_needed_keys: &market_needed_keys,
             data: vec![nan_td; tlen],
             p_tree: MaxSeg::new(tlen),
             rel_tree: MaxSeg::new(tlen),
