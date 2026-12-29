@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "name": "trading-standard-rsi-v1-cold-e1",
+  "description": "冷门币探针E1：D1 + sinceLastFamousBigBuySec<=30（近30s著名钱包大额买入）+ devHoldSupplyPct<=0（dev无持仓）+ marketCap<=10",
+  "version": 1,
+  "definition": {
+    "buyLegs": [
+      {
+        "action": "buy",
+        "priority": 20,
+        "condition": "tokenType == \"cold\" AND tradableAgeSec >= 12 AND famousBuySharePct >= 3 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.05 AND dipTriggerDropPct >= -23.68 AND max10sDropPct < 65 AND idleSecSinceLastSubstantialTick < 1.9 AND sinceLastFamousBigBuySec <= 30 AND devHoldSupplyPct <= 0 AND marketCap <= 10",
+        "maxExecutions": null,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "cards": 8,
+        "description": "冷门币探针E1：D1 + sinceLastFamousBigBuySec<=30（近30s著名钱包大额买入）+ devHoldSupplyPct<=0（dev无持仓）+ marketCap<=10"
+      }
+    ],
+    "sellLegs": [
+      {
+        "id": "stallStop",
+        "name": "断流止损-无成交超时55s全清（稀疏盘豁免：没热∧没人卖∧人少 → 120s）",
+        "action": "sell",
+        "priority": 0,
+        "condition": "(idleSecSinceLastSubstantialTick >= 55 AND (tradesPerSecSinceLaunch > 0.05 OR tradesPerSecSinceLaunch IS NULL OR sinceLaunchTrades > 30 OR sinceLaunchTrades IS NULL OR tradesNetBuyRatioLongWin < 75 OR tradesNetBuyRatioLongWin IS NULL OR holdersExSybil > 5 OR holdersExSybil IS NULL)) OR (idleSecSinceLastSubstantialTick >= 120 AND (tradesPerSecSinceLaunch <= 0.05 AND sinceLaunchTrades <= 30 AND tradesNetBuyRatioLongWin >= 75 AND holdersExSybil <= 5))",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "stalledScanAfterSec": 45,
+        "description": "T271 稀疏盘豁免（2026-11-30 用户读票 김여정 0xa1a38fa8…7777 三轮修正后裁定「直接落吧」）：四键形状的票断流阈值 55s→120s——没热（tradesPerSecSinceLaunch≤0.05=自发行平均≥20 秒一笔）∧ 总数量低（sinceLaunchTrades≤30）∧ 没人卖（tradesNetBuyRatioLongWin≥75）∧ 人少（holdersExSybil≤5，捆绑合并后持仓钱包）；三样本命中 3 张全先涨（김여정 +323%/태강 +107%/分红币安支付 +48%），引擎 A/B 集合窗 +0.45pt 由案源一张承载、胜率零代价。T265 断流止损腿（2026-11-30 用户裁定卖出体系重整：「断流止损，只保留一个发出条件，就是 idleSecSinceLastSubstantialTick >= 55 即可，冷却时间 10 秒，也就是如果断流，每 10 秒发出一次全卖信号，这个信号可能被后续的因子过滤拒绝」）：距上笔足额成交（≥0.01 BNB，T118 足额门）满 55s 全清，全部 curVs 域统一 55s——T170/T233 的 almost_launch 域 90s 延长随两臂合并退役（原 stallCloseAlmost/stallCloseBase 双臂）。cooldownSec 10 = 被卖出过滤门拦截后按腿起冷却（引擎 T265 改动：拦截 = 一次已发出的卖信号，冷却中该腿被跳过、低优先级腿可顶上，期满重试——此前被拦的 P0 断流腿每秒重试且一直挡住硬止损）；首次放行即全清，冷却不再起作用。idleSec null（足额门未注入/未见足额成交）fail-closed 不触发；bypassDebounce=true 机制成立前提（空窗零 tick 确认窗永不凑齐）；priority 0 保命方向（T228i 铁律：永久保留只可调参）；stall 签名腿进 factorSellFilter 统一过滤（recoveryHold 豁免防永久拦）；驱动=45s 预扫门+1s 评估（两引擎同款）"
+      },
+      {
+        "id": "hardStopLoss",
+        "name": "硬止损-浮亏30%全清(兜底)",
+        "cards": "all",
+        "priority": 2,
+        "condition": "profitPercent <= -30",
+        "cumulativeLossLockPct": -22,
+        "cooldownSec": null,
+        "description": "止损臂-30（T259 自主研究 2026-11-29：-40→-30——持仓期最大浮亏扫描〔wss_price_ticks 重建 378 票〕dd[-40,-30) 桶 22 票 21 终亏 −0.654/仅 1 收复 +0.063，-30 截断正期望；-25 太浅〔误杀面含 +0.627 大收复〕；历史：2026-11-04 用户指令 P0(-50)/P2(-35) 合并为单一 -40）：fire 时刻成本锚起算浮亏达 30% 全清；profitPercent null（无锚）→ 恒 false fail-closed 同 P0 口径；maxExecutions 刻意不设（卖出失败每轮重试直到清仓）；minTicks 8 继承原 -35 主止损确认门；断流冻结票归 stall 断流卖腿（T233 腿化，55s）管。T265（2026-11-30 卖出体系重整）：保留作最后兜底（用户裁定「保留硬止损 −30 作兜底」）——下跌止损 A/B 排在它之前（3 tick 证据门比 8 tick 更快），它是价格下限的最后一道〔T313 2026-12-10 做市两版并存：做市买入类型由一个扩为两个（强势做市币 / 普通做市币）——排除条件同步认两个类型，非做市仓位行为不变",
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 8,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "graduationTakeProfit1",
+        "name": "毕业止盈①-进度90%卖半",
+        "cards": 2,
+        "priority": 3,
+        "condition": "graduationProgress >= 0.9",
+        "cooldownSec": null,
+        "description": "毕业臂①（拱形v2 保留腿）：可靠价市值达毕业锚 90% 卖半（起步 0.9 留尘价余量）；迁移自 6f92e2f9 P3 原文，去 cycle==3 全周期可见（2026-10-06 裁定：17 腿唯 P3/P8 保留）；高价发行票 grad 超界（躺赢案 38.9）恒真触发秒卖——卖后 -49%~-74% 实证歪打正着（T265 卖出体系重整：毕业止盈两臂不需要改动）",
+        "maxExecutions": 1,
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 5,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "profitTakeProfit100",
+        "name": "收益100%止盈-回踩落袋1卡",
+        "action": "sell",
+        "priority": 7,
+        "condition": "profitPercent > 100 AND fallLegDepthPct >= 5",
+        "cards": 1,
+        "maxExecutions": 2,
+        "cooldownSec": 60,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "T265 收益100%止盈腿（2026-11-30 用户裁定：「收益 100% 止盈1卡，将 chg5Pct < 0 AND chg30Pct < 0 替换为下跌臂检测，检测到小幅度的下跌即可，去抖改为 1500ms，冷却时间改为1分钟；（这一臂止盈，主要为了让利润持续但是又不能下跌太多）」；「小幅度下跌」初值 = 出现确认下跌腿 fallLegDepthPct >= 5（zigzag 确认线 = 价格从最近确认高点跌满 5%；用户选定「出现确认下跌腿即可」））：浮盈 >100% 且出现确认下跌腿 → 卖 1 张卡；最多 2 次；冷却 60s（原 80s）；去抖 1500ms·≥3tick·60s。条件刻意不含 fallLegSec——不继承 T257 签名豁免，famous/聪明钱门照常管（保持原收益臂的门控行为）。null 语义：fallLegDepthPct 上涨中为 null → 恒 false。历史：2026-10-14 用户指令「持有收益超过 100% 卖出一个卡」→ 2026-11-24 加 chg5∧chg30 双负动量门 → T265 改下跌臂检测"
+      },
+      {
+        "id": "entrySmallSellBundleExit",
+        "name": "买入后小额捆绑砸盘-回撤确认全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "【T443 买入后小额捆绑砸盘确认离场腿】买入后同一 block 内 ≥10 个卖方钱包各卖 0.015~0.15 BNB 且 ≥80% 卖方此前无本票买入记录（马甲/分发特征；FakeCZ 案 10 钱包含 9 个无前买马甲）→ 事件成立；事件完成后 30 秒内持仓期最高点回撤 ≥20%（secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20）→ 立即全清（cards:all、bypassDebounce、P0、冷却 10s）。sell-gate-layer 按签名豁免 famous/smart/machine/recovery 四个在场门（exempt=small_sell_bundle_exit）。"
+      },
+      {
+        "id": "highProfitNoBackingExit",
+        "name": "高点无背书止盈-全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 2,
+        "condition": "peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "【P-20261222-0406 高点无背书止盈腿】peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47：持仓期可靠价峰值浮盈曾达 >=180%（running max）∧ 币龄 >=30s ∧ famous 名单钱包全史累计买入 <0.47 BNB（无 famous 背书）→ 立即全清落袋（cards:all、bypassDebounce、P2、冷却 10s）。语义=「曾达高点+币龄到即落袋 / 无 famous 背书」；peakProfitPct 为 running max（曾达即成立，可在峰后回落跨 age 线时触发，不是最高点卖），当前浮盈仍可低于 180%。famous 背书 >=0.47 BNB 的票不触发（保护背书大赢家，继续交现行卖腿体系）。本腿是普通卖腿，受卖出门层管辖（SPT8 卖出点位类型 + 卖出门层 famous_hold/smart_hold/recovery_hold 等在场门照常生效，无签名豁免）；被门拦按腿冷却 10s 重试。零新 FA 键；追加卖腿数组末位。注意：只看 famous 背书额度（FA 无 smartLifetimeBuyBnb 键，不约束聪明钱）；famousLifetimeBuyBnb 属 wallet 段（实盘价格段首次 factorsUpdated 滞后一 tick）；名单缺失/schema 失败→键恒 0→<0.47 对所有 peak>=180 持仓成立（失败方向=广泛止盈，大赢家保护失效）。"
+      },
+      {
+        "id": "rsiExhaustStall",
+        "name": "上涨后缩量滞涨全清（RSI 高位·分支A）",
+        "action": "sell",
+        "priority": 10,
+        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "卖出（不走止损）：持续上涨后缩量滞涨（利润 ≥8%、10 交易块涨 ≥6%、量能收缩 ≤60%、当前块卖盘占比 ≥50%（相对口径，替代绝对 curBlockBuyBnb）、RSI 高位 ≥60）→ 立即全清（bypassDebounce）。"
+      },
+      {
+        "id": "rsiExhaustReversal",
+        "name": "上涨后缩量反转全清（分支B：利润≥6%）",
+        "action": "sell",
+        "priority": 11,
+        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "卖出（不走止损）：上涨后缩量反转（利润 ≥6%、10 交易块涨 ≥4%、量能收缩 ≤65%、价格较上块收盘下跌且 RSI 回落）→ 立即全清（bypassDebounce）。"
+      },
+      {
+        "id": "rsiExhaustLateReversal",
+        "name": "上涨后缩量反转全清（分支C：利润≥15%）",
+        "action": "sell",
+        "priority": 12,
+        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "卖出（不走止损）：上涨后缩量反转（利润 ≥15%、10 交易块涨 ≥4%、量能收缩 ≤70%、价格较上块收盘下跌且 RSI 回落）→ 立即全清（bypassDebounce）。"
+      }
+    ]
+  }
+}

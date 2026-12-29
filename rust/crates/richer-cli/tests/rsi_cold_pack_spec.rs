@@ -121,3 +121,42 @@ fn cold_probe_and_candidate_packs_validate_with_v49_sell_legs() {
         .unwrap()
         .contains("tradedBlkCount >= 10"));
 }
+
+
+#[test]
+fn cold_optimized_candidates_validate_and_carry_expected_filters() {
+    let main = load_pack("trading-standard-rsi-v1");
+    let sell_legs = main["definition"]["sellLegs"].clone();
+    for name in [
+        "trading-standard-rsi-v1-cold-e1",
+        "trading-standard-rsi-v1-cold-e2",
+        "trading-standard-rsi-v1-cold-e3",
+        "trading-standard-rsi-v1-cold-e5",
+        "trading-standard-rsi-v1-cold-f1",
+        "trading-standard-rsi-v1-cold-f2",
+        "trading-standard-rsi-v1-cold-f4",
+        "trading-standard-rsi-v1-cold-h1",
+        "trading-standard-rsi-v1-cold-h2",
+        "trading-standard-rsi-v1-cold-h3",
+        "trading-standard-rsi-v1-cold-h4",
+    ] {
+        let v = load_pack(name);
+        validate(&v);
+        let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(legs.len(), 1, "{name} 应仅 1 条冷门币买腿");
+        assert_eq!(v["definition"]["sellLegs"], sell_legs, "{name} 卖腿须与主包 9 腿逐字相同");
+    }
+    let cond = |name: &str| load_pack(name)["definition"]["buyLegs"][0]["condition"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let e1 = cond("trading-standard-rsi-v1-cold-e1");
+    assert!(e1.contains("sinceLastFamousBigBuySec <= 30"));
+    assert!(e1.contains("devHoldSupplyPct <= 0"));
+    assert!(e1.contains("marketCap <= 10"));
+    assert!(cond("trading-standard-rsi-v1-cold-h2").contains("currentVsLaunchPct <= 52"));
+    let h3 = cond("trading-standard-rsi-v1-cold-h3");
+    assert!(h3.contains("tradedBlkCount >= 8"));
+    assert!(h3.contains("sinceLastFamousBigBuySec <= 30"));
+    assert!(cond("trading-standard-rsi-v1-cold-h1").contains("buyWallets >= 9"));
+}
