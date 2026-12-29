@@ -115,6 +115,20 @@ fn derived_token_age_at_highest_price_from_snapshot(
     snapshot.and_then(|s| s.token_age_at_highest_price_sec)
 }
 
+/// 从 RSI 快照派生 `postPeakBuySharePct`（峰后买入额占峰后总成交额比 %）。
+fn derived_post_peak_buy_share_from_snapshot(
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> Option<f64> {
+    snapshot.and_then(|s| s.post_peak_buy_share_pct)
+}
+
+/// 从 RSI 快照派生 `postPeakBuyIntensityPct`（峰后买入强度 %，postPeakLiqPct 买入侧）。
+fn derived_post_peak_buy_intensity_from_snapshot(
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> Option<f64> {
+    snapshot.and_then(|s| s.post_peak_buy_intensity_pct)
+}
+
 /// 给 `FactorResults` 附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
 /// （None 快照 = 只注入派生键；派生键始终注入，缺分母时为 Null 供 IS NULL 判）。
 pub fn with_rsi_factors(
@@ -130,7 +144,9 @@ pub fn with_rsi_factors(
     let famous_sell_30_to_lifetime = derived_famous_sell_30_to_lifetime_from_fr(&fr, snapshot);
     let famous_sell_60_to_lifetime = derived_famous_sell_60_to_lifetime_from_fr(&fr);
     let token_age_at_highest_price = derived_token_age_at_highest_price_from_snapshot(snapshot);
-    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(21);
+    let post_peak_buy_share = derived_post_peak_buy_share_from_snapshot(snapshot);
+    let post_peak_buy_intensity = derived_post_peak_buy_intensity_from_snapshot(snapshot);
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(23);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
     }
@@ -157,6 +173,14 @@ pub fn with_rsi_factors(
     pairs.push((
         richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
         token_age_at_highest_price,
+    ));
+    pairs.push((
+        richer_core::synthetic::POST_PEAK_BUY_SHARE_PCT_KEY,
+        post_peak_buy_share,
+    ));
+    pairs.push((
+        richer_core::synthetic::POST_PEAK_BUY_INTENSITY_PCT_KEY,
+        post_peak_buy_intensity,
     ));
     fr.with_extra_numbers(pairs)
 }
@@ -265,6 +289,26 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
+        val,
+    );
+    let post_peak_buy_share = derived_post_peak_buy_share_from_snapshot(snapshot);
+    let val = match post_peak_buy_share {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::POST_PEAK_BUY_SHARE_PCT_KEY,
+        val,
+    );
+    let post_peak_buy_intensity = derived_post_peak_buy_intensity_from_snapshot(snapshot);
+    let val = match post_peak_buy_intensity {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::POST_PEAK_BUY_INTENSITY_PCT_KEY,
         val,
     );
     JsVal::Object(std::sync::Arc::new(entries))
@@ -652,6 +696,49 @@ mod tests {
                 assert!(matches!(get, Some(JsVal::Null)));
             }
             _ => panic!("expected object"),
+        }
+    }
+
+    #[test]
+    fn inject_post_peak_buy_factors_in_both_paths() {
+        use richer_core::rsi::RsiFactorSnapshot;
+        use richer_strategy::strategy::value::JsVal;
+        let snap = RsiFactorSnapshot {
+            post_peak_buy_share_pct: Some(38.37),
+            post_peak_buy_intensity_pct: Some(7.91),
+            ..Default::default()
+        };
+        let keys = [
+            (richer_core::synthetic::POST_PEAK_BUY_SHARE_PCT_KEY, 38.37),
+            (richer_core::synthetic::POST_PEAK_BUY_INTENSITY_PCT_KEY, 7.91),
+        ];
+        let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(56.1))]);
+        let fr = with_rsi_factors(base, Some(&snap));
+        for (key, want) in keys {
+            assert!(matches!(factor_results_get(&fr, key), Some(JsValue::Number(n)) if (*n - want).abs() < 1e-12));
+        }
+        let js = JsVal::Object(std::sync::Arc::new(vec![(
+            "tokenAgeSec".to_string(),
+            JsVal::Number(56.1),
+        )]));
+        let out = inject_rsi_into_jsval(&js, Some(&snap));
+        if let JsVal::Object(arc) = &out {
+            for (key, want) in keys {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Number(n)) if (n - want).abs() < 1e-12));
+            }
+        } else {
+            assert!(false, "expected object");
+        }
+        // 缺快照 → Null（裸比较 fail-closed / IS NULL 可判）
+        let out_none = inject_rsi_into_jsval(&js, None);
+        if let JsVal::Object(arc) = &out_none {
+            for (key, _) in keys {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Null)));
+            }
+        } else {
+            assert!(false, "expected object");
         }
     }
 

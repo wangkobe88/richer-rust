@@ -257,6 +257,8 @@ impl FactorAggregator {
 
         // T4g (JS L2568–2574): postPeakLiqPct per-second volume accumulator.
         crate::post_peak::accumulate_sec_vol(state, ts, bnb_amount);
+        // 买入侧同构逐秒累计（合成因子 postPeakBuyIntensityPct 原料）。
+        crate::post_peak::accumulate_sec_buy_vol(state, ts, is_buy, bnb_amount);
 
         // Step 19: router buy accumulators (T4b, JS L2600–2609).
         if is_buy {

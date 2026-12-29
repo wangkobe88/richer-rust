@@ -69,8 +69,81 @@ pub fn accumulate_sec_vol(state: &mut TokenState, ts: TimeMs, bnb_amount: f64) {
     }
 }
 
+/// JS processTick L2568–2574 买入侧同构：峰前逐秒买入额稀疏数组（仅 `is_buy`
+/// 且 `bnbAmount > 0`；`sec` 同 `accumulate_sec_vol` 从 `firstTickAt` floor）。
+/// 供合成因子 `postPeakBuyIntensityPct` 使用（不进入 490 因子表）。
+pub fn accumulate_sec_buy_vol(
+    state: &mut TokenState,
+    ts: TimeMs,
+    is_buy: bool,
+    bnb_amount: f64,
+) {
+    if !is_buy || !(bnb_amount > 0.0) {
+        return;
+    }
+    let first_tick_at = state.first_tick_at.unwrap_or(0.0);
+    let sec_f = ((ts - first_tick_at) / 1000.0).floor();
+    if sec_f >= 0.0 && sec_f <= POST_PEAK_LIQ_MAX_SEC {
+        let sec = sec_f as usize;
+        if state._sec_buy_vol.len() <= sec {
+            state._sec_buy_vol.resize(sec + 1, None);
+        }
+        let prev = state._sec_buy_vol[sec].map(js_or_zero).unwrap_or(0.0);
+        state._sec_buy_vol[sec] = Some(prev + bnb_amount);
+    }
+}
+
+/// `postPeakBuyIntensityPct`：峰后逐秒买入额（有买入的秒）中位数 ÷ 峰值秒总
+/// 成交额 × 100（%）。峰值秒与 `postPeakLiqPct` 同口径（首个最大总成交秒）；
+/// 无峰值秒 / 无峰后买入秒 → None（fail-closed）。
+pub fn post_peak_buy_intensity_pct_of(
+    sec_vol: Option<&[Option<f64>]>,
+    sec_buy_vol: Option<&[Option<f64>]>,
+) -> Option<f64> {
+    let sec_vol = sec_vol?;
+    let sec_buy_vol = sec_buy_vol?;
+    let mut peak = 0.0f64;
+    let mut peak_idx: Option<usize> = None;
+    for (i, v) in sec_vol.iter().enumerate() {
+        if let Some(x) = v {
+            if *x > peak {
+                peak = *x;
+                peak_idx = Some(i);
+            }
+        }
+    }
+    let peak_idx = match peak_idx {
+        Some(i) if peak > 0.0 => i,
+        _ => return None,
+    };
+    let mut after: Vec<f64> = Vec::new();
+    for v in sec_buy_vol.iter().skip(peak_idx + 1) {
+        if let Some(x) = v {
+            if *x > 0.0 {
+                after.push(*x);
+            }
+        }
+    }
+    if after.is_empty() {
+        return None;
+    }
+    after.sort_by(|a, b| match a.partial_cmp(b) {
+        Some(o) => o,
+        None => std::cmp::Ordering::Equal,
+    });
+    let n = after.len();
+    let median = if n % 2 == 1 {
+        after[(n - 1) / 2]
+    } else {
+        (after[n / 2 - 1] + after[n / 2]) / 2.0
+    };
+    Some(round_fixed(median / peak * 100.0, 2))
+}
+
 /// JS processTick L3090–3098: post-peak buy accumulator. Must run after T4c
 /// peak chain (`post_peak_reset` true on strict new reliable peak tick).
+/// 同口径另累计峰后总成交额 `_post_peak_total_bnb`（买+卖，供合成因子
+/// `postPeakBuySharePct`；不改变既有 postPeak* 因子/状态值）。
 pub fn accumulate_post_peak_buy(
     state: &mut TokenState,
     ts: TimeMs,
@@ -85,7 +158,7 @@ pub fn accumulate_post_peak_buy(
     if !(state._rel_highest_price_bnb > 0.0) {
         return;
     }
-    if !is_buy || !(bnb_amount > 0.0) {
+    if !(bnb_amount > 0.0) {
         return;
     }
     let first_tick_at = match state.first_tick_at {
@@ -93,6 +166,10 @@ pub fn accumulate_post_peak_buy(
         None => return,
     };
     if ts - first_tick_at <= POST_PEAK_LIQ_MAX_SEC * 1000.0 {
+        state._post_peak_total_bnb += bnb_amount;
+        if !is_buy {
+            return;
+        }
         state._post_peak_buy_bnb += bnb_amount;
         state._post_peak_buy_cnt += 1.0;
         if bnb_amount < POST_PEAK_SMALL_BUY_BNB_LINE {

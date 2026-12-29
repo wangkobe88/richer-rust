@@ -172,6 +172,15 @@ impl FactorAggregator {
                     s.highest_price_at,
                 )
             };
+            snap.post_peak_buy_share_pct = richer_core::synthetic::post_peak_buy_share_pct(
+                Some(s._post_peak_buy_bnb),
+                Some(s._post_peak_total_bnb),
+            );
+            snap.post_peak_buy_intensity_pct =
+                crate::post_peak::post_peak_buy_intensity_pct_of(
+                    Some(&s._sec_vol),
+                    Some(&s._sec_buy_vol),
+                );
             snap
         })
     }

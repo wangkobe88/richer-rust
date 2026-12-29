@@ -181,6 +181,12 @@ pub struct RsiFactorSnapshot {
     /// 买入前最高可靠价出现时的代币年龄（秒，as-of）= `(highestPriceAt - createdAtMs)/1000`；
     /// 由 FA `rsi_factors` 从 TokenState 填充（不扩 490 键集），缺时间/无高点 → None。
     pub token_age_at_highest_price_sec: Option<f64>,
+    /// 峰后买入额占峰后总成交额比（%）= 峰后买入额 ÷ 峰后总成交额 × 100；
+    /// 由 FA `rsi_factors` 从 TokenState 填充（不扩 490 键集），峰后无成交 → None。
+    pub post_peak_buy_share_pct: Option<f64>,
+    /// 峰后买入强度（%）= 峰后逐秒买入额（有买入秒）中位数 ÷ 峰值秒总成交额 × 100；
+    /// 同 postPeakLiqPct 买入侧口径；由 FA `rsi_factors` 填充，缺证据 → None。
+    pub post_peak_buy_intensity_pct: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
@@ -659,6 +665,8 @@ impl RsiTracker {
             nearest_fall_leg_max_drop3s_pct: None,
             recent_famous_sell_30s_bnb: None,
             token_age_at_highest_price_sec: None,
+            post_peak_buy_share_pct: None,
+            post_peak_buy_intensity_pct: None,
         }
     }
 }

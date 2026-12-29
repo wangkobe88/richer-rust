@@ -78,6 +78,7 @@ pub fn update_rel_highest_peak(
         state._rel_highest_price_bnb = price_bnb;
         state._rel_highest_at = ts;
         state._post_peak_buy_bnb = 0.0;
+        state._post_peak_total_bnb = 0.0;
         state._post_peak_buy_cnt = 0.0;
         state._post_peak_small_buy_bnb08 = 0.0;
         state._post_peak_small_buy_cnt10 = 0.0;

@@ -19,6 +19,12 @@
 //!   `(highestPriceAt - createdAtMs) / 1000`；由 FA `rsi_factors` 从 TokenState
 //!   填充（不扩 490 键集），创建时间缺失 / 无可靠价 / 最高价早于创建 → None
 //!   （条件裸比较 fail-closed，防缺证据入场）。
+//! - `postPeakBuySharePct` = 最高可靠价之后（与 FA `postPeakBuyBnb` 同重置/窗口
+//!   口径）的买入成交额 ÷ 峰后总成交额 × 100（%）；峰后无成交/缺证据 → None
+//!   （条件用 `IS NULL OR` 臂 fail-open）。
+//! - `postPeakBuyIntensityPct` = 峰后逐秒买入额（有买入的秒）中位数 ÷ 峰值秒总
+//!   成交额 × 100（%），即 `postPeakLiqPct` 的买入侧同构口径；无峰后买入秒 /
+//!   无峰值秒 → None（条件用 `IS NULL OR` 臂 fail-open）。
 
 /// 派生合成因子键。
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
@@ -47,9 +53,15 @@ pub const FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY: &str = "famousSell60ToLifetimePct"
 /// 到达买入前最高可靠价时的代币年龄（秒，as-of）= `(highestPriceAt - createdAtMs)/1000`。
 /// 创建时间缺失 / 无可靠高点 / 最高点早于创建 → None（条件裸比较 fail-closed）。
 pub const TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY: &str = "tokenAgeAtHighestPriceSec";
+/// 峰后买入额占峰后总成交额比（%）= 峰后买入额 ÷ (峰后买入额 + 峰后卖出额) × 100。
+/// 峰后无成交/缺证据 → None（条件用 IS NULL 臂 fail-open）。
+pub const POST_PEAK_BUY_SHARE_PCT_KEY: &str = "postPeakBuySharePct";
+/// 峰后买入强度（%）= 峰后逐秒买入额（有买入的秒）中位数 ÷ 峰值秒总成交额 × 100。
+/// 同 postPeakLiqPct 的买入侧口径；无峰后买入秒/无峰值秒 → None。
+pub const POST_PEAK_BUY_INTENSITY_PCT_KEY: &str = "postPeakBuyIntensityPct";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 10] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 12] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
@@ -60,6 +72,8 @@ pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 10] = [
     FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
     FAMOUS_SELL_60_TO_LIFETIME_PCT_KEY,
     TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
+    POST_PEAK_BUY_SHARE_PCT_KEY,
+    POST_PEAK_BUY_INTENSITY_PCT_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
@@ -160,6 +174,22 @@ pub fn token_age_at_highest_price_sec(
             if c.is_finite() && h.is_finite() && c > 0.0 && h >= c =>
         {
             Some((h - c) / 1000.0)
+        }
+        _ => None,
+    }
+}
+
+/// `postPeakBuySharePct` 派生公式：`buy_bnb / total_bnb × 100`（%）。
+/// buy/total 缺失/非有限、buy < 0、total ≤ 0 或 buy > total → None（fail-closed）。
+pub fn post_peak_buy_share_pct(
+    buy_bnb: Option<f64>,
+    total_bnb: Option<f64>,
+) -> Option<f64> {
+    match (buy_bnb, total_bnb) {
+        (Some(b), Some(t))
+            if b.is_finite() && t.is_finite() && b >= 0.0 && t > 0.0 && b <= t =>
+        {
+            Some(((b / t * 100.0) * 100.0).round() / 100.0)
         }
         _ => None,
     }
@@ -289,6 +319,26 @@ mod tests {
         assert!(is_synthetic_derived_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
         assert!(is_synthetic_factor_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
         assert!(synthetic_dependency_keys(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY).is_empty());
+        assert!(is_synthetic_derived_key(POST_PEAK_BUY_SHARE_PCT_KEY));
+        assert!(is_synthetic_factor_key(POST_PEAK_BUY_SHARE_PCT_KEY));
+        assert!(synthetic_dependency_keys(POST_PEAK_BUY_SHARE_PCT_KEY).is_empty());
+        assert!(is_synthetic_derived_key(POST_PEAK_BUY_INTENSITY_PCT_KEY));
+        assert!(is_synthetic_factor_key(POST_PEAK_BUY_INTENSITY_PCT_KEY));
+        assert!(synthetic_dependency_keys(POST_PEAK_BUY_INTENSITY_PCT_KEY).is_empty());
+    }
+
+    #[test]
+    fn derive_post_peak_buy_share() {
+        assert_eq!(post_peak_buy_share_pct(Some(5.4331), Some(14.1592)), Some(38.37));
+        assert_eq!(post_peak_buy_share_pct(Some(1.0), Some(2.0)), Some(50.0));
+        assert_eq!(post_peak_buy_share_pct(Some(0.0), Some(2.0)), Some(0.0));
+        assert_eq!(post_peak_buy_share_pct(Some(2.0), Some(2.0)), Some(100.0));
+        assert_eq!(post_peak_buy_share_pct(Some(1.0), Some(0.0)), None);
+        assert_eq!(post_peak_buy_share_pct(Some(3.0), Some(2.0)), None);
+        assert_eq!(post_peak_buy_share_pct(Some(-0.1), Some(2.0)), None);
+        assert_eq!(post_peak_buy_share_pct(Some(f64::NAN), Some(2.0)), None);
+        assert_eq!(post_peak_buy_share_pct(None, Some(2.0)), None);
+        assert_eq!(post_peak_buy_share_pct(Some(1.0), None), None);
     }
 
     #[test]
