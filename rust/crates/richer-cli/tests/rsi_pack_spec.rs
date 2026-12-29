@@ -1387,3 +1387,63 @@ fn opt55_candidate_pack_matches_v55_main_definition() {
     assert_eq!(opt_v["name"], "trading-standard-rsi-v1-opt55");
     assert_eq!(opt_v["definition"], main_v["definition"], "opt55 候选定义须与 v55 主包逐字相同");
 }
+
+#[test]
+fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |name: &str| -> serde_json::Value {
+        let text = std::fs::read_to_string(root.join(format!("config/strategy-packs/{name}.json")))
+            .expect("read pack");
+        serde_json::from_str(&text).expect("parse pack")
+    };
+    let main_v = read("trading-standard-rsi-v1");
+    let v56 = read("trading-standard-rsi-v1-v56");
+    let v56p30 = read("trading-standard-rsi-v1-v56-p30");
+    for (name, v) in [("v56", &v56), ("v56-p30", &v56p30)] {
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{name} validate_pack errors: {:?}", res.errors);
+    }
+    assert_eq!(v56["name"], "trading-standard-rsi-v1-v56");
+    assert_eq!(v56p30["name"], "trading-standard-rsi-v1-v56-p30");
+    assert_eq!(v56["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(v56p30["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+
+    let leg_of = |v: &serde_json::Value, priority: i64| -> String {
+        v["definition"]["buyLegs"]
+            .as_array()
+            .expect("buyLegs")
+            .iter()
+            .find(|l| l["priority"].as_i64() == Some(priority))
+            .and_then(|l| l["condition"].as_str())
+            .expect("leg condition")
+            .to_string()
+    };
+    let main_p47 = leg_of(&main_v, 47);
+    let main_p48 = leg_of(&main_v, 48);
+    let main_p30 = leg_of(&main_v, 30);
+    assert_eq!(
+        leg_of(&v56, 47),
+        format!("{main_p47} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)")
+    );
+    assert_eq!(
+        leg_of(&v56, 48),
+        format!("{main_p48} AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)")
+    );
+    assert_eq!(leg_of(&v56, 30), main_p30);
+    assert_eq!(leg_of(&v56p30, 47), leg_of(&v56, 47));
+    assert_eq!(leg_of(&v56p30, 48), leg_of(&v56, 48));
+    assert_eq!(
+        leg_of(&v56p30, 30),
+        main_p30.replace("famousBuySharePct >= 3 ", "famousBuySharePct >= 3.3 ")
+    );
+    // v56-p30 除 name/description 与 P30 条件外，定义与 v56 逐键相同
+    let mut v56p30_def = v56p30["definition"].clone();
+    let buy_legs = v56p30_def["buyLegs"].as_array_mut().expect("buyLegs");
+    for l in buy_legs.iter_mut() {
+        if l["priority"].as_i64() == Some(30) {
+            l["condition"] = serde_json::Value::String(leg_of(&v56, 30));
+        }
+    }
+    assert_eq!(v56p30_def, v56["definition"]);
+}
