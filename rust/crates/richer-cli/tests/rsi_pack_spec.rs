@@ -74,9 +74,9 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             "max10sDropPct 过滤（不接急跌）: {c}"
         );
         let prio = l["priority"].as_i64().expect("priority number");
-        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40)"), "v48 全买腿须带 idle<1.9 与 fs30<40: prio {prio} {c}");
+        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10"), "v49 全买腿须带 idle<1.9、fs30<40 与 peak10: prio {prio} {c}");
         if (25..=29).contains(&prio) || (35..=39).contains(&prio) {
-            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40)"), "v44~v48 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
+            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10"), "v44~v49 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
         } else {
             assert!(!c.contains("curBlockBuyBnb >= 0.05"), "v44 非小反弹支不得带 curBlockBuyBnb>=0.05: prio {prio}");
         }
@@ -693,7 +693,7 @@ fn fs30_threshold_relax_candidate_packs_validate_and_match_main_sell_legs() {
             let c = l["condition"].as_str().expect("condition");
             assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v48 逐字相同");
+        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
 
@@ -722,6 +722,6 @@ fn peak_time_candidate_packs_validate_and_carry_token_age_at_highest_price_gate(
             let c = l["condition"].as_str().expect("condition");
             assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v48 逐字相同");
+        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
