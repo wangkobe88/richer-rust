@@ -1570,7 +1570,16 @@ impl<'a> TokenSim<'a> {
     fn run_token(&mut self, fa: &mut RichFa, meta_platform: &str) -> Result<(), String> {
         let tlen = self.ticks.len();
         let mut last_processed: Option<usize> = None;
+        let trace_start = std::time::Instant::now();
         for i in 0..tlen {
+            if self.ticks.len() >= 5000 && i > 0 && i % 2000 == 0 {
+                eprintln!(
+                    "TRACE token={} tick={}/{} open={} pending={} peak_ready={} entries={} rows={} t_ms={}",
+                    self.token, i, tlen, self.open_count, self.pending_ids.len(),
+                    self.peak_ready.len(), self.entries.len(), self.rows.len(),
+                    trace_start.elapsed().as_millis()
+                );
+            }
             let (ts, vt, bnb_amount, block_number, block_ok, tick_val) = {
                 let tick = &self.ticks[i];
                 (
