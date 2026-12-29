@@ -817,3 +817,45 @@ fn patrelax34_candidate_packs_validate_and_only_relax_shrink_pattern() {
         assert_eq!(n, 10, "{file} shrink 买腿数量");
     }
 }
+
+#[test]
+fn rechigh_candidate_pack_validates_and_defines_p46_recovery_higher_low_pattern() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-rechigh.json"),
+    )
+    .expect("read rechigh pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse rechigh pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "rechigh validate_pack errors: {:?}", res.errors);
+    let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(buy_legs.len(), 26, "主包 25 买腿 + P46 rechigh 单腿 = 26");
+    let p46 = buy_legs.last().expect("P46");
+    assert_eq!(p46["priority"], serde_json::json!(46));
+    assert_eq!(p46["cards"], serde_json::json!(4));
+    assert_eq!(p46["maxExecutions"], serde_json::json!(1));
+    let c = p46["condition"].as_str().expect("P46 condition");
+    for need in [
+        "maxDrawdownFromPeakPct >= 50",
+        "reboundFromPostPeakLowPct >= 30",
+        "postPeakLowAgeSec >= 20",
+        "mcapFromPeakPct >= 35",
+        "fallLegSec >= 5",
+        "fallLegDepthPct >= 20 AND fallLegDepthPct <= 45",
+        "priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 4",
+        "tradableAgeSec >= 12",
+        "famousBuySharePct >= 3",
+        "(famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40)",
+        "tokenAgeAtHighestPriceSec >= 10",
+    ] {
+        assert!(c.contains(need), "P46 缺子句 {need}: {c}");
+    }
+    assert!(!c.contains("reboundFromPostPeakLowPct < 5"), "P46 不应带旧全时峰后低点锚: {c}");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+}
