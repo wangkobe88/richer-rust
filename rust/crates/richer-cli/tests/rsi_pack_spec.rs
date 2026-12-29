@@ -786,3 +786,34 @@ fn patrelax_candidate_packs_validate_and_keep_v49_filters() {
         assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
+
+#[test]
+fn patrelax34_candidate_packs_validate_and_only_relax_shrink_pattern() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for (file, streak_max) in [
+        ("trading-standard-rsi-v1-patrelax3.json", "sellStreakBlocks <= 1"),
+        ("trading-standard-rsi-v1-patrelax4.json", "sellStreakBlocks <= 2"),
+    ] {
+        let text = std::fs::read_to_string(root.join("config/strategy-packs").join(file))
+            .unwrap_or_else(|e| panic!("read {file}: {e}"));
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {file}: {e}"));
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{file} validate_pack errors: {:?}", res.errors);
+        let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(buy_legs.len(), 25);
+        let mut n = 0;
+        for l in buy_legs {
+            let c = l["condition"].as_str().expect("condition");
+            assert!(c.contains("famousSell30ToLifetimePct < 40"), "{file} 过滤丢失");
+            assert!(c.contains("tokenAgeAtHighestPriceSec >= 10"), "{file} 过滤丢失");
+            if c.contains("reboundFromPostPeakLowPct < 5") {
+                n += 1;
+                assert!(c.contains("rsiLife <= 42 OR (rsiLife <= 48"), "{file} RSI 放宽缺失: {c}");
+                assert!(c.contains("blockVolShrinkPct <= 85"), "{file} 量能放宽缺失: {c}");
+                assert!(c.contains(streak_max), "{file} 卖块门槛不符: {c}");
+            }
+        }
+        assert_eq!(n, 10, "{file} shrink 买腿数量");
+    }
+}
