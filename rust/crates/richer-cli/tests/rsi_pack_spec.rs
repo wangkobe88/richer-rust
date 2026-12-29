@@ -78,6 +78,12 @@ fn rsi_pack_v8_validates_and_carries_filters() {
             assert!(!c.contains("smartCopyWalletCircPct"), "下跌腿不挂 smartCopy 过滤: {c}");
         }
     }
+    // ── v55（2026-12-29 T529 全量 13 窗 opt55 落主包）：P30 尾加块均量绝对门槛 ──
+    let p30_c = legs[2]["condition"].as_str().expect("P30 condition");
+    assert!(
+        p30_c.ends_with(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)"),
+        "v55 P30 尾部须带 blockVolMa3Bnb 坏点位过滤: {p30_c}"
+    );
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[4..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
@@ -197,8 +203,11 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "evenClusterHoldCircPct <= 41.9",
         "postPeakLiqPct >= 12",
         "tradedBlkWin30s >= 30",
+        "(notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4)",
+        "(fallLegDepthPctFlex IS NULL OR fallLegDepthPctFlex > 27.5)",
+        "(trendSlope IS NULL OR trendSlope > -0.15)",
     ] {
-        assert!(b46_c.contains(need), "v52 P46 缺子句 {need}: {b46_c}");
+        assert!(b46_c.contains(need), "v52/v55 P46 缺子句 {need}: {b46_c}");
     }
     // ── v53 新增买腿（2026-12-29 前期点位 P47，earlyv4 落主包）──
     let ep = &new_legs[6];
@@ -1165,7 +1174,15 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
     }
     let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json")).expect("main");
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
-    assert_eq!(&legs[..9], &main_v["definition"]["buyLegs"].as_array().unwrap()[..9], "v51 主包前 9 腿 = legmerge 定义（P46 后续 v52 收紧 postPeakLiqPct 10→12）");
+    let main_buy = main_v["definition"]["buyLegs"].as_array().unwrap();
+    for i in 0..9 {
+        if i == 2 {
+            let expected = format!("{} AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)", legs[i]["condition"].as_str().unwrap());
+            assert_eq!(main_buy[i]["condition"].as_str().unwrap(), expected, "主包 P30 = legmerge P30 + v55 blockVolMa3Bnb 过滤");
+        } else {
+            assert_eq!(legs[i], main_buy[i], "legmerge 腿[{i}] 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct；P30 后续 v55 加 blockVolMa3Bnb）");
+        }
+    }
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
 
@@ -1205,6 +1222,13 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
             let c = leg["condition"].as_str().unwrap();
             assert!(c.contains(age_clause), "{name} P{} 缺 age 子句 {age_clause}", leg["priority"]);
             let base_c = base["condition"].as_str().unwrap();
+            let base_c = if base["priority"].as_i64() == Some(30) {
+                base_c
+                    .strip_suffix(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)")
+                    .expect("主包 P30 须带 v55 blockVolMa3Bnb 过滤")
+            } else {
+                base_c
+            };
             let expect = base_c.replacen("tradableAgeSec >= 12", age_clause, 1);
             assert_eq!(c, expect, "{name} P{} 除 tradableAgeSec 子句外须与 v51 主包逐字相同", leg["priority"]);
         }
@@ -1348,4 +1372,18 @@ fn earlyv4_packs_add_block_turnover_gate() {
         assert_eq!(legs[0]["condition"].as_str().unwrap(), format!("{}{}", v2c, add));
         assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
     }
+}
+
+
+#[test]
+fn opt55_candidate_pack_matches_v55_main_definition() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
+        .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    let opt_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-opt55.json"))
+        .expect("read opt55 pack");
+    let opt_v: serde_json::Value = serde_json::from_str(&opt_text).expect("parse opt55");
+    assert_eq!(opt_v["name"], "trading-standard-rsi-v1-opt55");
+    assert_eq!(opt_v["definition"], main_v["definition"], "opt55 候选定义须与 v55 主包逐字相同");
 }
