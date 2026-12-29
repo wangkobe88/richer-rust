@@ -31,7 +31,7 @@
 
 卖出点位模式表达式只保留卖点形态（如 `tradedBlkChg10Pct / blockVolShrinkPct / priceVsPrevBlockClosePct / rsiLife / curBlockSellSharePct`），
 `profitPercent` 利润门槛与分支更严格的量能子句属于「其它要求」；`legNames` 用于卖信号严格腿绑定分类（止损腿不会被因子同形误标）。
-卖出点位模式在图表中使用独立绿/青色系（reversal `#14b8a6` / stall `#22c55e`），与买入点位的蓝/紫/黄/玫瑰/橙色调区分。
+图表配色按买卖方向区分色系：**买入点位模式用红色紫色系**（企稳 `#f43f5e` / 小反弹 `#c084fc` / 早段翻阳 `#e879f9` / HL2二波 `#fb7185` / 高热回调 `#a855f7`），**卖出点位模式用蓝绿色系**（reversal `#14b8a6` / stall `#38bdf8`）。
 
 ## 实现
 
