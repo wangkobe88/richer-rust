@@ -14720,3 +14720,19 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 
 - 用户裁定「好，那就落 40 这个阈值」；主包 `trading-standard-rsi-v1` 25 买腿尾 `(famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 20)` → `< 40`（卖 9 腿不变）。
 - 依据 T507 六窗引擎 A/B：t40 83 回合 / 78 票 / 胜率 87.95% / ROI 22.95% vs v47 61 / 57 / 91.80% / 24.94%（多 22 回合 +36%，ROI −1.99pt、胜率 −3.85pt；仍比 v46 基线 110 / 99 / 84.55% / 20.38% 高 +3.45pt / +2.57pt）；wp2 18 回合 83.3% / 5.87% vs v46 32 回合 71.9% / 1.11%。`rsi_pack_spec` 14/14 通过；182 `strategy deploy --pack-file ... --commit` 确认 v47→v48（DB id `f68d2da1-a226-484c-b2fc-875f5a3f6d73` v48）。运行中 live `6c9f6978` 未重启仍跑 v47 进程，重启后生效。
+
+## T509 2026-12-29 卷王 case：合成因子 tokenAgeAtHighestPriceSec（到达最高点时的代币年龄）+ peak10/peak15 六窗 A/B
+
+- **Case 卷王 0xca520000000000000000003369f79856232b7777（t40 wp2）**：首笔 12:50:22，买入前最高价 2.6509e-8 出现在 12:50:26（**token 年龄 4.0s**，较 launch +255.95%），随后 47% 回撤；12:51:18（age 56.1s、currentVsLaunch 80.25%、drawdownFromHighest −53.1%）触发 buy_24_45（后段做市币），12:51:55 硬止损 −38.9%。A/B 实证：卷王被 peak10/peak15 均拦截（0 留存），wp2 由 18 回合/83.3%/5.87% 改善。
+- **实现**（commit `b5ecf28`）：合成因子 `tokenAgeAtHighestPriceSec` = `(highestPriceAt − createdAtMs)/1000`（买入前最高可靠价出现时的代币年龄秒；as-of 防前视）。`richer-core/src/synthetic.rs` 注册（`SYNTHETIC_DERIVED_FACTOR_KEYS` 9 键，新增 `token_age_at_highest_price_sec` 纯函数）；`RsiFactorSnapshot` 新增 `token_age_at_highest_price_sec`，FA `rsi_factors` 从 `TokenState.highest_price_at` + `created_at_ms` 填充（`created_at_ms_null` → None；缺可靠价/高点早于创建 → None）；`factor_adapter.rs` 双路径注入（`with_rsi_factors` / `inject_rsi_into_jsval`）；条件裸比较 fail-closed。候选包 `trading-standard-rsi-v1-peak10`（DB `3c1e9941`）/ `peak15`（DB `4a8bfed0`）均基于主包 v48 25 买 / 9 卖，25 买腿尾追加 `tokenAgeAtHighestPriceSec >= 10 / 15`。单测：core 141/141、fa rsi_factors_spec 2/2、engine factor_adapter 3/3、cli rsi_pack_spec 15/15；182 已重建 release 二进制（live 未重启）。
+- **六窗引擎 A/B**（frozen cache；peak10 `rsi-peak10-*`：w0 `07453b7e` w1 `0572e7cf` w2 `d0d54f3e` w3 `b8f22160` wp1 `4c4919ab` wp2 `68f791f7`；peak15 `rsi-peak15-*`：`f0b39378`/`c3d5cc86`/`c64f8607`/`c3d48ed6`/`e65aa641`/`bfa4b888`；12/12 exit=0，完整性全 0/0/0）：
+
+| 臂 | 回合 | 票 | 胜率 | ROI | w0 | w1 | w2 | w3 | wp1 | wp2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| v48 (t40) | 83 | 78 | 87.95% | 22.95% | 28.30% | 46.07% | 13.20% | 22.30% | 21.56% | 5.87% |
+| **peak10 (>=10s)** | **76** | **71** | **88.16%** | **23.89%** | 28.51% | 46.07% | 13.20% | 22.23% | 20.38% | 7.84% |
+| **peak15 (>=15s)** | **70** | **65** | **88.57%** | **24.43%** | 28.95% | 46.07% | 13.20% | 23.60% | 20.18% | 7.81% |
+
+- **被删回合明细**：peak10 删 7（卷王 −38.9%、UAT +6.9%、善绵绵 +7.5%、孙小羴 +22.8%、同行者 +19.5%、拼好股 +31.8%、NPC +43.1%；被删组 85.7% / ROI 13.51%）；peak15 再删 加密货币专家 −6.7%、3 +8.5%、QCAT +7.8%、MERKIN +21.9%、黄帽 +19.8%、NINOS +41.7%（被删组 84.6% / ROI 14.92%）。无新增回合（严格子集）。
+- **wp2**：v48 18 回合/83.3%/5.87% → peak10 15 回合/86.7%/7.84% → peak15 14 回合/85.7%/7.81%；卷王被拦。
+- **风险披露（必须先看）**：对 v43(162)/v44(128)/v45(140) 旧基线静态应用同规则，peak10 删除组多为赢家（v44 −0.70pt、v45 −0.23pt），peak15 v44 −1.39pt/v45 −0.94pt；v46 基线 110 回合 T>=10 −0.01pt / T>=15 +0.03pt。即「到达高点快」历史上不是稳定负收益因子，本轮收益改善主要来自 v48 已过滤后的剩余集合里剔除 卷王/加密货币专家 及低 ROI 快顶组；样本薄（7/13 回合），不可当作独立 alpha 外推，只能作为形态风险门。**未落主包**（主包 v48、live 6c9f6978 不动），待 Boss 裁定 peak10/peak15/不落。
