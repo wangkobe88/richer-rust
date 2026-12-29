@@ -55,6 +55,15 @@
       "description": "低市值（<15 BNB）+ 币龄≥15s + 持续可交易≥12s + RSI 回调低点≤30 后回升/回弹/承接 + 跨块≥40（持续热度）+ 等额簇持仓≤41.9 + 峰后流动性比≥10 + 近30s交易块数≥30",
       "condition": "tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 12 AND tradedBlkWin30s >= 30",
       "shortLabel": "低市值回调"
+    },
+    {
+      "id": "early_point_pullback",
+      "label": "前期点位·早期RSI回调",
+      "family": "early_point",
+      "color": "#eab308",
+      "description": "前期点位：tradableAgeSec 2..12s（刚进入可交易类别前 12 秒）+ 币龄≤60s 的早期票；低市值<15 + RSI 低位≤30 后回升 + 块内上涨 + 不接 3s 急跌(chg3>-38) + 首波钱包>5 + 较发行价>42% + 当块总成交额>0.0424（earlyv4；六窗 22 回合 81.82% / ROI 20.90%）",
+      "condition": "tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 60 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND chg3Pct > -38 AND launchFirstWaveWallets > 5 AND currentVsLaunchPct > 42 AND curBlockTotalBnb > 0.0424",
+      "shortLabel": "前期点位"
     }
   ],
   "sellPatterns": [

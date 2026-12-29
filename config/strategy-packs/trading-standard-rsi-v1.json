@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-29 v52：v51 10 买 / 9 卖；P46 postPeakLiqPct 10 → 12（峰后流动性比 ≥12%，bpull3 58 回合静态切片：43 回合 / 74.4% / ROI 22.4% vs 基线 58 / 74.1% / 18.7%，六窗全正）；其余 9 腿不变）。",
+  "description": "RSI 策略主包（2026-12-29 v53：v52 10 买 / 9 卖 + 新增第 11 条买腿 P47「前期点位」earlyv4——可交易 6 类 OR ∧ tradableAgeSec >= 2 AND < 12 ∧ tokenAgeSec <= 60 ∧ marketCap < 15 ∧ rsiLife <= 30 ∧ rsiLife > rsiLifePrev ∧ priceVsPrevBlockClosePct > 0 ∧ chg3Pct > -38 ∧ launchFirstWaveWallets > 5 ∧ currentVsLaunchPct > 42 ∧ curBlockTotalBnb > 0.0424；依据 T526 earlyv4 六窗 22 回合 / 81.82% / ROI 20.90% / 6-6 窗正；其余 10 腿不变）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -120,6 +120,18 @@
         },
         "cards": 4,
         "description": "【B-初步策略v3·低市值RSI回调+跨度+峰后流动性+30s热度】bpull2 ∧ postPeakLiqPct>=10（峰后每秒成交中位/峰值秒>=10%=流动性未枯竭）∧ tradedBlkWin30s>=30（近30s交易块数>=30=持续热度）。仅 1 条 B 买腿 + 主包 v49 9 条卖腿。"
+      },
+      {
+        "action": "buy",
+        "priority": 47,
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 60 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND chg3Pct > -38 AND launchFirstWaveWallets > 5 AND currentVsLaunchPct > 42 AND curBlockTotalBnb > 0.0424",
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "cards": 4,
+        "description": "[前期点位 P47] 6类 tokenType OR ∧ tradableAgeSec 2..12s（刚进可交易类别前12秒）∧ tokenAgeSec<=60（币龄小）∧ marketCap<15 ∧ rsiLife<=30 ∧ rsiLife>rsiLifePrev ∧ priceVsPrevBlockClosePct>0 ∧ chg3Pct>-38 ∧ launchFirstWaveWallets>5 ∧ currentVsLaunchPct>42 ∧ curBlockTotalBnb>0.0424；cards=4、maxExecutions=1、signalGate 3/3。依据 T526 earlyv4 六窗：22 回合/81.82%/ROI20.90%/6/6 窗正。"
       }
     ],
     "sellLegs": [

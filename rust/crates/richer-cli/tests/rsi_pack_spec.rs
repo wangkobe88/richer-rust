@@ -24,10 +24,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
-    // 2026-12-29 v51：20 条通用买腿按 4 个分支合并为 OR-tokenType 腿（原 P20-24 / P25-29 / P30-34 / P35-39）→ 10 买腿
-    assert_eq!(legs.len(), 10, "4 分支通用腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 = 10 买腿");
+    // 2026-12-29 v51：20 条通用买腿按 4 个分支合并为 OR-tokenType 腿（10 买腿）；v53：+P47 前期点位 → 11 买腿
+    assert_eq!(legs.len(), 11, "4 分支通用腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 + 前期点位 P47 = 11 买腿");
     let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46]);
+    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46, 47]);
     let branch_prefix = "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ";
     let shapes = [(8, true, true), (8, true, false), (3, false, true), (3, false, false)];
     for (i, (cards, is_rise, is_stab)) in shapes.into_iter().enumerate() {
@@ -81,7 +81,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[4..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 46]);
+    assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 46, 47]);
     // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
     let em = &new_legs[0];
     let em_c = em["condition"].as_str().expect("early-mm condition");
@@ -200,6 +200,40 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     ] {
         assert!(b46_c.contains(need), "v52 P46 缺子句 {need}: {b46_c}");
     }
+    // ── v53 新增买腿（2026-12-29 前期点位 P47，earlyv4 落主包）──
+    let ep = &new_legs[6];
+    let ep_c = ep["condition"].as_str().expect("early point condition");
+    assert_eq!(ep["priority"], serde_json::json!(47));
+    assert_eq!(ep["cards"], serde_json::json!(4));
+    assert_eq!(ep["maxExecutions"], serde_json::json!(1));
+    assert_eq!(ep["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+    for need in [
+        "tokenType == \"strong_market_maker\"",
+        "tokenType == \"market_maker_late\"",
+        "tokenType == \"market_maker_regular\"",
+        "tokenType == \"market_maker_early\"",
+        "tokenType == \"suspected_market_maker\"",
+        "tokenType == \"popular\"",
+        "tradableAgeSec >= 2 AND tradableAgeSec < 12",
+        "tokenAgeSec <= 60",
+        "marketCap < 15",
+        "rsiLife <= 30",
+        "rsiLife > rsiLifePrev",
+        "priceVsPrevBlockClosePct > 0",
+        "chg3Pct > -38",
+        "launchFirstWaveWallets > 5",
+        "currentVsLaunchPct > 42",
+        "curBlockTotalBnb > 0.0424",
+    ] {
+        assert!(ep_c.contains(need), "v53 P47 缺子句 {need}: {ep_c}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-earlyv4.json"))
+            .map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap()["definition"]["buyLegs"][0]["condition"].as_str().unwrap().to_string())
+            .unwrap(),
+        ep_c.to_string(),
+        "P47 条件须与 earlyv4 包逐字相同"
+    );
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
     // （23 → 9：stallStop / hardStopLoss / graduationTakeProfit1 / profitTakeProfit100 /
