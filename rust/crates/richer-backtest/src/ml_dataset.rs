@@ -94,6 +94,7 @@ pub struct MlDatasetOptions {
     pub slice_start_ms: f64,
     pub slice_end_ms: f64,
     pub max_tokens: Option<usize>,
+    pub only_token_prefix: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -2059,6 +2060,11 @@ pub fn generate_ml_dataset(
             Some(v) => v,
             None => continue,
         };
+        if let Some(pref) = opts.only_token_prefix.as_ref() {
+            if !token.to_lowercase().starts_with(&pref.to_lowercase()) {
+                continue;
+            }
+        }
         // Only tokens with ticks near/inside the slice can produce frames.
         let has_slice_ticks = tok_ticks.iter().any(|t| {
             t.timestamp >= opts.slice_start_ms - 5000.0
@@ -2143,7 +2149,24 @@ pub fn generate_ml_dataset(
             exits_by_reason: BTreeMap::new(),
             open_count: 0,
         };
+        let tok_start = std::time::Instant::now();
         sim.run_token(fa, &platform)?;
+        if sim.ticks.len() >= 2000 || opts.only_token_prefix.is_some() {
+            logger.log(
+                LogLevel::Info,
+                cfg.experiment_id.as_deref(),
+                "MlDataset",
+                &format!(
+                    "token done {} ticks={} rows={} entries={} elapsed_ms={} exits={:?}",
+                    token,
+                    sim.ticks.len(),
+                    sim.rows.len(),
+                    sim.entries.len(),
+                    tok_start.elapsed().as_millis(),
+                    sim.exits_by_reason
+                ),
+            );
+        }
         // write rows (meta + features) for this token
         for row in &sim.rows {
             let mut feat_bytes = Vec::with_capacity(row.features.len() * 4);
@@ -2253,4 +2276,64 @@ pub fn generate_ml_dataset(
     )
     .map_err(|e| format!("ml-dataset meta write: {}", e))?;
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_thresholds_v54_legs() {
+        let c = "profitPercent <= -30";
+        assert_eq!(parse_after_key(c, "profitPercent", &["<=", "<"]), Some(("<=".to_string(), -30.0)));
+        let c = "profitPercent > 100 AND fallLegDepthPct >= 5";
+        assert_eq!(parse_after_key(c, "profitPercent", &[">=", ">"]), Some((">".to_string(), 100.0)));
+        let c = "profitPercent >= 8 AND tradedBlkChg10Pct >= 6";
+        assert_eq!(parse_after_key(c, "profitPercent", &[">=", ">"]), Some((">=".to_string(), 8.0)));
+        let c = "peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47";
+        assert_eq!(parse_after_key(c, "peakProfitPct", &[">=", ">"]), Some((">=".to_string(), 180.0)));
+        let c = "secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20";
+        assert_eq!(parse_after_key(c, "secSinceEntrySmallSellBundle", &["<=", "<"]), Some(("<=".to_string(), 30.0)));
+        assert_eq!(parse_after_key(c, "drawdownFromHighestSinceLastBuy", &["<=", "<"]), Some(("<=".to_string(), -20.0)));
+    }
+
+    #[test]
+    fn condition_identifiers_skip_keywords_and_strings() {
+        let ids = condition_identifiers("tokenType == \"cold\" AND profitPercent >= 8 AND rsiLife IS NOT NULL");
+        assert!(ids.contains(&"tokenType".to_string()));
+        assert!(ids.contains(&"profitPercent".to_string()));
+        assert!(ids.contains(&"rsiLife".to_string()));
+        assert!(!ids.contains(&"AND".to_string()));
+        assert!(!ids.contains(&"cold".to_string()));
+        assert!(!ids.contains(&"NULL".to_string()));
+    }
+
+    #[test]
+    fn max_seg_range_and_rightmost_match_brute() {
+        let mut seg = MaxSeg::new(13);
+        let vals: Vec<f64> = vec![3.0, 1.0, 4.0, 1.5, 9.0, 2.0, 6.0, 5.0, 3.5, 8.0, 7.0, 0.5, 2.5];
+        for (i, v) in vals.iter().enumerate() {
+            seg.update(i, *v);
+        }
+        for l in 0..vals.len() {
+            let mut m = f64::NEG_INFINITY;
+            for r in l..vals.len() {
+                if vals[r] > m { m = vals[r]; }
+                assert_eq!(seg.range_max(l, r), m, "range_max {}..{}", l, r);
+            }
+        }
+        for t in 0..=vals.len() {
+            for &thr in &[0.5f64, 1.0, 3.5, 5.0, 9.0, 10.0] {
+                let brute = (0..t).rev().find(|&i| vals[i] >= thr);
+                assert_eq!(seg.rightmost_ge(t, thr), brute, "rightmost t={} thr={}", t, thr);
+            }
+        }
+    }
+
+    #[test]
+    fn f64_bits_ordering_for_positive_prices() {
+        let mut v = vec![1e-9f64, 2e-9, 1e-6, 0.5, 1.0, 3.0];
+        v.sort_by(|a, b| f64_bits(*a).cmp(&f64_bits(*b)));
+        assert_eq!(v, vec![1e-9, 2e-9, 1e-6, 0.5, 1.0, 3.0]);
+    }
 }

@@ -41,7 +41,7 @@ use crate::backtest::load_base_config_file;
 use crate::backtest::PostgrestExperimentRepository;
 use crate::logger::{FileLogger, StdLogOutput, SystemLogClock};
 
-const USAGE: &str = "用法: richer-cli ml-dataset -e <实验id> --out <目录> [--slice-start <ISO>] [--slice-end <ISO>] [--max-tokens N]";
+const USAGE: &str = "用法: richer-cli ml-dataset -e <实验id> --out <目录> [--slice-start <ISO>] [--slice-end <ISO>] [--max-tokens N] [--only-token <addr前缀>]";
 
 #[derive(Debug, Clone)]
 struct Args {
@@ -50,6 +50,7 @@ struct Args {
     slice_start: Option<String>,
     slice_end: Option<String>,
     max_tokens: Option<usize>,
+    only_token: Option<String>,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -58,6 +59,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut slice_start = None;
     let mut slice_end = None;
     let mut max_tokens = None;
+    let mut only_token = None;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
@@ -87,6 +89,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 max_tokens = Some(v.parse::<usize>().map_err(|e| format!("--max-tokens 非法: {}", e))?);
                 i += 2;
             }
+            "--only-token" => {
+                let v = args.get(i + 1).ok_or_else(|| format!("缺少 --only-token 值\n{}", USAGE))?;
+                only_token = Some(v.clone());
+                i += 2;
+            }
             other => return Err(format!("未知参数: {}\n{}", other, USAGE)),
         }
     }
@@ -96,6 +103,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         slice_start,
         slice_end,
         max_tokens,
+        only_token,
     })
 }
 
@@ -338,6 +346,7 @@ fn run(args: &Args) -> Result<(), String> {
         slice_start_ms,
         slice_end_ms,
         max_tokens: args.max_tokens,
+        only_token_prefix: args.only_token.clone(),
     };
     logger.log(
         LogLevel::Info,
