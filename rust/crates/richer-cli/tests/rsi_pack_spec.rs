@@ -24,131 +24,62 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
-    // 2026-12-27 主包 v38（用户裁定）：追加 early-mm 1 腿（market_maker_early）+ hl2v2 3 腿（二波 higher-low）
-    assert_eq!(legs.len(), 26, "20 通用买腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 = 26 买腿");
-    let base_legs = &legs[..20];
-    let mut types = Vec::new();
-    for l in base_legs {
-        let c = l["condition"].as_str().expect("condition string");
-        assert!(!c.starts_with("tokenType == \"market_maker_early\""), "market_maker_early 停交易");
-        assert!(
-            c.contains(" AND tradableAgeSec >= 12 AND "),
-            "全部买腿须带 tradableAgeSec >= 12（连续可交易 12s 门槛）: {c}"
-        );
-        assert!(
-            c.contains("famousBuySharePct >= 3"),
-            "全部买腿须带 famousBuySharePct >= 3（2026-12-28 用户裁定落 fshare3）: {c}"
-        );
-        assert!(!c.contains("famousLifetimeBuyN"), "famousLifetimeBuyN >= 1 已被 famousBuySharePct 替换: {c}");
-        if c.starts_with("tokenType == \"popular\"") {
-            assert!(
-                c.contains("tokenType == \"popular\" AND famousBuySharePct >= 3 AND "),
-                "热门币买腿须带 famousBuySharePct >= 3: {c}"
-            );
+    // 2026-12-29 v51：20 条通用买腿按 4 个分支合并为 OR-tokenType 腿（原 P20-24 / P25-29 / P30-34 / P35-39）→ 10 买腿
+    assert_eq!(legs.len(), 10, "4 分支通用腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 = 10 买腿");
+    let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46]);
+    let branch_prefix = "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ";
+    let shapes = [(8, true, true), (8, true, false), (3, false, true), (3, false, false)];
+    for (i, (cards, is_rise, is_stab)) in shapes.into_iter().enumerate() {
+        let l = &legs[i];
+        let c = l["condition"].as_str().expect("condition");
+        assert!(c.starts_with(branch_prefix), "v51 通用合并腿前缀: {c}");
+        assert_eq!(l["cards"].as_i64().unwrap(), cards, "通用合并腿 cards");
+        assert_eq!(l["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+        assert!(l.get("maxExecutions").is_none(), "通用合并腿不设 maxExecutions");
+        assert!(!c.contains("tokenType == \"strong_market_maker\" AND "), "不得残留单类型前缀: {c}");
+        for need in [
+            "famousBuySharePct >= 3",
+            "(uniqueTraderCount >= 21)",
+            "(tailBuyBnb4s >= 0.0099)",
+            "(tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02))",
+            "(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)",
+            "(dipTriggerDropPct >= -23.68)",
+            "(max10sDropPct < 65)",
+            "idleSecSinceLastSubstantialTick < 1.9",
+            "(famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40)",
+            "tokenAgeAtHighestPriceSec >= 10",
+        ] {
+            assert!(c.contains(need), "v51 合并腿 P{} 缺子句 {need}: {c}", l["priority"]);
         }
-        let start = c.find('"').expect("tokenType quote") + 1;
-        let end = c[start..].find('"').expect("tokenType quote end") + start;
-        types.push(c[start..end].to_string());
-        if types.last().unwrap() == "market_maker_late" {
-            assert!(
-                c.starts_with("tokenType == \"market_maker_late\" AND marketCap < 25 AND "),
-                "v42：market_maker_late 买腿须带 marketCap < 25 上限: {c}"
-            );
-        }
-        assert!(c.contains("(uniqueTraderCount >= 21)"), "uniqueTraderCount 过滤: {c}");
-        assert!(c.contains("(tailBuyBnb4s >= 0.0099)"), "tailBuyBnb4s 过滤: {c}");
-        assert!(
-            c.contains("(tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02))"),
-            "tailBuyShare4s 过滤: {c}"
-        );
-        assert!(
-            c.contains("(fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23)"),
-            "fallLegMaxDrop3sPct 过滤（不接急跌）: {c}"
-        );
-        assert!(
-            c.contains("(dipTriggerDropPct >= -23.68)"),
-            "dipTriggerDropPct 过滤（不接急跌）: {c}"
-        );
-        assert!(
-            c.contains("(max10sDropPct < 65)"),
-            "max10sDropPct 过滤（不接急跌）: {c}"
-        );
-        let prio = l["priority"].as_i64().expect("priority number");
-        assert!(c.ends_with(" AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10"), "v49 全买腿须带 idle<1.9、fs30<40 与 peak10: prio {prio} {c}");
-        if (25..=29).contains(&prio) || (35..=39).contains(&prio) {
-            assert!(c.ends_with(" AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10"), "v44~v49 小反弹支须带 curBlockBuyBnb >= 0.05: prio {prio} {c}");
-        } else {
-            assert!(!c.contains("curBlockBuyBnb >= 0.05"), "v44 非小反弹支不得带 curBlockBuyBnb>=0.05: prio {prio}");
-        }
-        let cards = l["cards"].as_i64().expect("cards number");
-        let is_rise = prio < 30;
-        let is_stab = (20..=24).contains(&prio) || (30..=34).contains(&prio);
-        let is_reb = (25..=29).contains(&prio) || (35..=39).contains(&prio);
-        assert!(is_stab ^ is_reb, "priority 须归入企稳支或小反弹支之一: {prio}");
         if is_stab {
-            assert!(
-                c.contains("sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5"),
-                "企稳支：连续卖块≤1 且未反弹≥5%: {c}"
-            );
-            assert!(
-                c.contains("chg5Pct <= 0 AND chg5Pct > -25"),
-                "企稳支：5s 未上行且 5s 跌幅≤25%: {c}"
-            );
-            assert!(
-                c.contains("(rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))"),
-                "企稳支 RSI 低位条件: {c}"
-            );
+            assert!(c.contains("sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5"), "企稳支: {c}");
+            assert!(c.contains("chg5Pct <= 0 AND chg5Pct > -25"), "企稳支: {c}");
+            assert!(c.contains("(rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8)))"), "企稳支 RSI: {c}");
             assert!(!c.contains("reboundFromPostPeakLowPct >= 5"), "企稳支不带小反弹下界: {c}");
             assert!(!c.contains("rsiLife > rsiLifePrev"), "企稳支不要求 RSI 回升: {c}");
         } else {
-            assert!(
-                c.contains("reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15"),
-                "小反弹支：距峰后低点反弹 5~15%: {c}"
-            );
-            assert!(
-                c.contains("priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5"),
-                "小反弹支：单块涨幅 0~2.5%: {c}"
-            );
-            assert!(c.contains("rsiLife > rsiLifePrev"), "小反弹支：RSI 回升: {c}");
+            assert!(c.contains("reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15"), "小反弹支: {c}");
+            assert!(c.contains("priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5"), "小反弹支: {c}");
+            assert!(c.contains("rsiLife > rsiLifePrev"), "小反弹支: {c}");
             assert!(!c.contains("sellStreakBlocks <= 1"), "小反弹支不带连续卖块守卫: {c}");
+            assert!(c.contains("curBlockBuyBnb >= 0.05"), "小反弹支须带 curBlockBuyBnb >= 0.05: {c}");
         }
         if is_rise {
-            assert!(
-                c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)"),
-                "上升腿 fallLegSec 守卫: {c}"
-            );
+            assert!(c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)"), "上升腿 fallLegSec 守卫: {c}");
             assert!(!c.contains("smartCopyWalletCircPct"), "上升腿不加 smartCopy 过滤: {c}");
-            assert_eq!(cards, 8, "上升腿加量 cards=8");
         } else {
-            assert!(
-                !c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)"),
-                "下跌腿不含上升守卫: {c}"
-            );
+            assert!(!c.contains("(fallLegSec <= 0 OR fallLegSec IS NULL)"), "下跌腿不含上升守卫: {c}");
             if is_stab {
                 assert!(c.contains("(fallLegSec >= 5)"), "企稳下跌腿排除刚开跌短腿: {c}");
             } else {
                 assert!(c.contains("fallLegSec > 0"), "小反弹下跌腿 fallLegSec 守卫: {c}");
             }
             assert!(!c.contains("smartCopyWalletCircPct"), "下跌腿不挂 smartCopy 过滤: {c}");
-            assert_eq!(cards, 3, "下跌腿缩量 cards=3");
         }
     }
-    let five = vec![
-        "strong_market_maker",
-        "market_maker_late",
-        "market_maker_regular",
-        "suspected_market_maker",
-        "popular",
-    ];
-    let mut expected_types = Vec::new();
-    for _ in 0..4 {
-        expected_types.extend(five.iter().copied());
-    }
-    assert_eq!(types, expected_types);
-    let priorities: Vec<i64> = base_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(priorities, (20..=39).collect::<Vec<i64>>());
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
-    let new_legs = &legs[20..];
+    let new_legs = &legs[4..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
     assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 46]);
     // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
@@ -1139,9 +1070,9 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     let res = validate_pack(&def, &FactorKeySets::baseline());
     assert!(res.valid, "bmerge validate_pack errors: {:?}", res.errors);
     let legs = v["definition"]["buyLegs"].as_array().unwrap();
-    assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿");
-    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "bmerge 买腿须与 v50 主包逐字相同（v50 已合并 P46）");
+    assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿（v50 快照）");
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
+    assert_eq!(&legs[20..], &main_v["definition"]["buyLegs"].as_array().unwrap()[4..], "v50 的 6 条特殊腿须与 v51 主包 P40..P46 逐字相同");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
 
@@ -1169,6 +1100,6 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
     }
     let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json")).expect("main");
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
-    assert_eq!(&legs[4..], &main_v["definition"]["buyLegs"].as_array().unwrap()[20..], "6 条特殊腿须与 v50 主包 P40..P46 逐字相同");
+    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "v51 主包 = legmerge 定义（10 买腿）");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }

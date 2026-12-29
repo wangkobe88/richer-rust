@@ -1,249 +1,53 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-29 v50：v49 基础 25 买 / 9 卖 + 新增第 26 条买腿 P46 bpull3——低市值<15 ∧ 可交易6类 ∧ tradableAgeSec>=12 ∧ tokenAgeSec>=15 ∧ rsiLife<=30 ∧ rsiLife>rsiLifePrev ∧ priceVsPrevBlockClosePct>0 ∧ tailBuyBnb4s>=0.0099 ∧ uniqueTraderCount>=21 ∧ minMaxBlockSpan>=40 ∧ evenClusterHoldCircPct<=41.9 ∧ postPeakLiqPct>=10 ∧ tradedBlkWin30s>=30；六窗合并 A/B 130 回合/122 票/81.97%/ROI21.28% vs v49 76/71/88.16%/23.89%，净额 +0.112124 vs +0.076688）。",
+  "description": "RSI 策略主包（2026-12-29 v51：v50 26 买 / 9 卖 → 合并通用买腿为 10 买 / 9 卖——4 条 OR-tokenType 分支腿（上升企稳 P20 / 上升小反弹 P25 / 下跌企稳 P30 / 下跌小反弹 P35，各合并原 5 个 tokenType 腿；条件逐字等价）+ 特殊腿 P40/P42/P43/P44/P45/P46；legmerge 六窗 A/B 与 v50 逐窗 stats 完全一致：130 回合 / 122 票 / 81.97% / ROI 21.28%）。",
   "version": 1,
   "definition": {
     "buyLegs": [
       {
         "action": "buy",
         "priority": 20,
-        "condition": "tokenType == \"strong_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
+        "cards": 8,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "cards": 8,
-        "description": "【企稳支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-强势做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 21,
-        "condition": "tokenType == \"market_maker_late\" AND marketCap < 25 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【企稳支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-后段做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 22,
-        "condition": "tokenType == \"market_maker_regular\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【企稳支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 23,
-        "condition": "tokenType == \"suspected_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【企稳支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-弱形态做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 24,
-        "condition": "tokenType == \"popular\" AND famousBuySharePct >= 3 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【企稳支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-热门币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
+        "description": "【通用臂合并·risestab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。"
       },
       {
         "action": "buy",
         "priority": 25,
-        "condition": "tokenType == \"strong_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
+        "cards": 8,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "cards": 8,
-        "description": "【小反弹支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-强势做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 26,
-        "condition": "tokenType == \"market_maker_late\" AND marketCap < 25 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【小反弹支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-后段做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 27,
-        "condition": "tokenType == \"market_maker_regular\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【小反弹支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 28,
-        "condition": "tokenType == \"suspected_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【小反弹支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-弱形态做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 29,
-        "condition": "tokenType == \"popular\" AND famousBuySharePct >= 3 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 8,
-        "description": "【小反弹支·上升腿/非下跌腿（fallLegSec<=0 或 IS NULL；cards=8）】-热门币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
+        "description": "【通用臂合并·riseReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。"
       },
       {
         "action": "buy",
         "priority": 30,
-        "condition": "tokenType == \"strong_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
+        "cards": 3,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "cards": 3,
-        "description": "【企稳支·下跌腿（fallLegSec>=5；cards=3）】-强势做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 31,
-        "condition": "tokenType == \"market_maker_late\" AND marketCap < 25 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【企稳支·下跌腿（fallLegSec>=5；cards=3）】-后段做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 32,
-        "condition": "tokenType == \"market_maker_regular\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【企稳支·下跌腿（fallLegSec>=5；cards=3）】-做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 33,
-        "condition": "tokenType == \"suspected_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【企稳支·下跌腿（fallLegSec>=5；cards=3）】-弱形态做市币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
-      },
-      {
-        "action": "buy",
-        "priority": 34,
-        "condition": "tokenType == \"popular\" AND famousBuySharePct >= 3 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec >= 5) AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【企稳支·下跌腿（fallLegSec>=5；cards=3）】-热门币：点位=缩量下跌企稳/RSI 低位（价格仍在低位未反弹≥5%、5s 未上行、连续卖块≤1、5s 跌幅≤25%、fallLegSec≥5 才买下跌腿）。"
+        "description": "【通用臂合并·fallstab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。"
       },
       {
         "action": "buy",
         "priority": 35,
-        "condition": "tokenType == \"strong_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
+        "cards": 3,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "cards": 3,
-        "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-强势做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 36,
-        "condition": "tokenType == \"market_maker_late\" AND marketCap < 25 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-后段做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 37,
-        "condition": "tokenType == \"market_maker_regular\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 38,
-        "condition": "tokenType == \"suspected_market_maker\" AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND famousBuySharePct >= 3 AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-弱形态做市币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
-      },
-      {
-        "action": "buy",
-        "priority": 39,
-        "condition": "tokenType == \"popular\" AND famousBuySharePct >= 3 AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 75 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND reboundFromPostPeakLowPct >= 5 AND reboundFromPostPeakLowPct <= 15 AND priceVsPrevBlockClosePct > 0 AND priceVsPrevBlockClosePct <= 2.5 AND rsiLife > rsiLifePrev AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec > 0) AND curBlockBuyBnb >= 0.05 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
-        "maxExecutions": null,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 3,
-        "description": "【小反弹支·下跌腿（fallLegSec>0；cards=3）】-热门币：点位=下跌后小反弹（自峰后低点反弹 5%~15%、当前价较上块收涨 0~2.5%、RSI 回升且未超买）。"
+        "description": "【通用臂合并·fallReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。"
       },
       {
         "action": "buy",

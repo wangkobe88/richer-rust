@@ -555,10 +555,10 @@ mod tests {
             assert_eq!(hits.len(), 1, "P{prio} 须恰命中 1 个点位模式, got {:?}", hits.iter().map(|p| &p.id).collect::<Vec<_>>());
             map.insert(prio, hits[0].id.clone());
         }
-        for p in [20, 21, 22, 23, 24, 30, 31, 32, 33, 34] {
+        for p in [20, 30] {
             assert_eq!(map[&p], "shrink_pullback_stabilize");
         }
-        for p in [25, 26, 27, 28, 29, 35, 36, 37, 38, 39] {
+        for p in [25, 35] {
             assert_eq!(map[&p], "downtrend_small_rebound");
         }
         assert_eq!(map[&40], "early_mm_shallow_wash_reversal");
