@@ -1034,3 +1034,64 @@ fn bpull2_candidate_pack_adds_blockspan_and_evencluster_to_bpull() {
     }
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
+
+
+#[test]
+fn bpull3_candidate_pack_adds_post_peak_liquidity_and_30s_blocks() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-bpull3.json"),
+    )
+    .expect("read bpull3 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse bpull3 pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "bpull3 validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 1);
+    let c = legs[0]["condition"].as_str().expect("condition");
+    for need in [
+        "minMaxBlockSpan >= 40",
+        "evenClusterHoldCircPct <= 41.9",
+        "postPeakLiqPct >= 10",
+        "tradedBlkWin30s >= 30",
+    ] {
+        assert!(c.contains(need), "bpull3 缺子句 {need}: {c}");
+    }
+    assert_eq!(v["definition"]["sellLegs"].as_array().unwrap().len(), 9);
+}
+
+#[test]
+fn bpull2s_candidate_shortens_stall_stop_only() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let bp2_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-bpull2.json"),
+    )
+    .expect("read bpull2 pack");
+    let bp2: serde_json::Value = serde_json::from_str(&bp2_text).expect("parse bpull2 pack json");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-bpull2s.json"),
+    )
+    .expect("read bpull2s pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse bpull2s pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "bpull2s validate_pack errors: {:?}", res.errors);
+    assert_eq!(v["definition"]["buyLegs"][0]["condition"], bp2["definition"]["buyLegs"][0]["condition"], "买腿条件须与 bpull2 逐字相同");
+    assert_eq!(v["definition"]["buyLegs"].as_array().unwrap().len(), 1);
+    let sells = v["definition"]["sellLegs"].as_array().expect("sellLegs");
+    let mut changed = 0;
+    let base_sells = bp2["definition"]["sellLegs"].as_array().unwrap();
+    for (a, b) in sells.iter().zip(base_sells.iter()) {
+        if a != b {
+            assert_eq!(a["id"], "stallStop", "只有 stallStop 腿可改");
+            let c = a["condition"].as_str().unwrap();
+            assert!(c.contains("idleSecSinceLastSubstantialTick >= 35"));
+            assert!(c.contains("idleSecSinceLastSubstantialTick >= 80"));
+            assert!(!c.contains("idleSecSinceLastSubstantialTick >= 55"));
+            assert!(!c.contains("idleSecSinceLastSubstantialTick >= 120"));
+            changed += 1;
+        }
+    }
+    assert_eq!(changed, 1);
+}
