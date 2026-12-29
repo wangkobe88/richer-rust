@@ -1117,8 +1117,9 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
         main_legs.iter().filter(|l| matches!(l["priority"].as_i64(), Some(20 | 25 | 30 | 35))).collect();
     assert_eq!(main_generic.len(), 4, "主包 v51 通用分支腿 4 条");
     let cases = [
-        ("trading-standard-rsi-v1-early", "tradableAgeSec >= 2 AND tradableAgeSec < 12"),
-        ("trading-standard-rsi-v1-earlyinc", "tradableAgeSec >= 2"),
+        ("trading-standard-rsi-v1-early", "tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 60"),
+        ("trading-standard-rsi-v1-early120", "tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 120"),
+        ("trading-standard-rsi-v1-earlyinc", "tradableAgeSec >= 2 AND tokenAgeSec <= 60"),
         ("trading-standard-rsi-v1-gen4ctl", "tradableAgeSec >= 12"),
     ];
     for (name, age_clause) in cases {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-gen4ctl",
-  "description": "RSI 独立策略「通用 4 支对照」（2026-12-29）：主包 v51 的 4 条通用买腿分支逐字原样（tradableAgeSec >= 12）；特殊腿 P40/P42/P43/P44/P45/P46 全部关闭；卖腿=主包 v51 9 腿逐字。用作 early/earlyinc 的同期对照臂。",
+  "description": "RSI 独立策略「通用 4 支对照」（2026-12-29）：主包 v51 的 4 条通用买腿分支逐字原样（tradableAgeSec >= 12）；特殊腿 P40/P42/P43/P44/P45/P46 全部关闭；卖腿=主包 v51 9 腿逐字。用作 early/early120/earlyinc 的同期对照臂。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -14,7 +14,7 @@
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "description": "[前期点位] 【通用臂合并·risestab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为 12..∞"
+        "description": "[前期点位] 【通用臂合并·risestab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为：tradableAgeSec >= 12"
       },
       {
         "action": "buy",
@@ -25,7 +25,7 @@
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "description": "[前期点位] 【通用臂合并·riseReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为 12..∞"
+        "description": "[前期点位] 【通用臂合并·riseReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为：tradableAgeSec >= 12"
       },
       {
         "action": "buy",
@@ -36,7 +36,7 @@
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "description": "[前期点位] 【通用臂合并·fallstab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为 12..∞"
+        "description": "[前期点位] 【通用臂合并·fallstab】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为：tradableAgeSec >= 12"
       },
       {
         "action": "buy",
@@ -47,7 +47,7 @@
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "description": "[前期点位] 【通用臂合并·fallReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为 12..∞"
+        "description": "[前期点位] 【通用臂合并·fallReb】tokenType OR 五类型（late 带 marketCap<25）；分支条件与 v50 原 5 条腿等价。；tradableAgeSec 门槛改为：tradableAgeSec >= 12"
       }
     ],
     "sellLegs": [
