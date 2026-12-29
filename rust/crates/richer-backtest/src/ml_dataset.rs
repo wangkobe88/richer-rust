@@ -1309,8 +1309,6 @@ impl<'a> TokenSim<'a> {
                     );
                     if ok {
                         market_leg_trigger = true;
-                        cnt_market += 1;
-                        trig_legs.push(self.pack.legs.iter().position(|x| x.id == leg.id).unwrap_or(99));
                     }
                 }
                 LegShape::PeakMin(_) => {
