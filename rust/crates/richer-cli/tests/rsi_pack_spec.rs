@@ -1095,3 +1095,23 @@ fn bpull2s_candidate_shortens_stall_stop_only() {
     }
     assert_eq!(changed, 1);
 }
+
+
+#[test]
+fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json")).expect("main");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    let b3_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-bpull3.json")).expect("b3");
+    let b3_v: serde_json::Value = serde_json::from_str(&b3_text).expect("parse b3");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-bmerge.json")).expect("bmerge");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse bmerge");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "bmerge validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().unwrap();
+    assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿");
+    assert_eq!(&legs[..25], main_v["definition"]["buyLegs"].as_array().unwrap().as_slice());
+    assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+}
