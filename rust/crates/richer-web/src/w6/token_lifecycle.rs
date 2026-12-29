@@ -451,8 +451,8 @@ fn fetch_token_create_row(state: &WebAppState, token: &str) -> Result<Option<Val
     Ok(rows.into_iter().next())
 }
 
-/// 可交易类别集合（买腿引用口径的近似：当前生命周期配置里非退化类别
-/// = 非 fallback 且 family ∉ {cold, zhuang}；与主包 RSI 买腿 tokenType 引用集一致）。
+/// 可交易类别集合（买腿引用口径的近似：当前生命周期配置里非 fallback 且
+/// family ≠ zhuang 的类别；主包 v54 起 P48 冷门币买腿引用 cold，故含 cold）。
 fn collect_tradable_types(
     fallback: &str,
     classes: &Value,
@@ -463,14 +463,14 @@ fn collect_tradable_types(
         for c in arr {
             let id = c.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let fam = c.get("family").and_then(|v| v.as_str()).unwrap_or("");
-            if !id.is_empty() && id != fallback && fam != "cold" && fam != "zhuang" {
+            if !id.is_empty() && id != fallback && fam != "zhuang" {
                 set.insert(id.to_string());
             }
         }
     }
     if set.is_empty() {
         for (_s, _e, ty, _label, fam) in segs {
-            if ty != fallback && fam != "cold" && fam != "zhuang" {
+            if ty != fallback && fam != "zhuang" {
                 set.insert(ty.clone());
             }
         }
