@@ -53,7 +53,7 @@
       "family": "lowcap_rsi",
       "color": "#f97316",
       "description": "低市值（<15 BNB）+ 币龄≥15s + 持续可交易≥12s + RSI 回调低点≤30 后回升/回弹/承接 + 跨块≥40（持续热度）+ 等额簇持仓≤41.9 + 峰后流动性比≥10 + 近30s交易块数≥30",
-      "condition": "tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 10 AND tradedBlkWin30s >= 30",
+      "condition": "tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 12 AND tradedBlkWin30s >= 30",
       "shortLabel": "低市值回调"
     }
   ],

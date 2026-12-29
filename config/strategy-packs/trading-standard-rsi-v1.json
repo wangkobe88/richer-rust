@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-29 v51：v50 26 买 / 9 卖 → 合并通用买腿为 10 买 / 9 卖——4 条 OR-tokenType 分支腿（上升企稳 P20 / 上升小反弹 P25 / 下跌企稳 P30 / 下跌小反弹 P35，各合并原 5 个 tokenType 腿；条件逐字等价）+ 特殊腿 P40/P42/P43/P44/P45/P46；legmerge 六窗 A/B 与 v50 逐窗 stats 完全一致：130 回合 / 122 票 / 81.97% / ROI 21.28%）。",
+  "description": "RSI 策略主包（2026-12-29 v52：v51 10 买 / 9 卖；P46 postPeakLiqPct 10 → 12（峰后流动性比 ≥12%，bpull3 58 回合静态切片：43 回合 / 74.4% / ROI 22.4% vs 基线 58 / 74.1% / 18.7%，六窗全正）；其余 9 腿不变）。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -112,7 +112,7 @@
       {
         "action": "buy",
         "priority": 46,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 10 AND tradedBlkWin30s >= 30",
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 12 AND tradedBlkWin30s >= 30",
         "maxExecutions": 1,
         "signalGate": {
           "maxTriggers": 3,

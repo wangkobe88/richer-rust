@@ -195,10 +195,10 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "uniqueTraderCount >= 21",
         "minMaxBlockSpan >= 40",
         "evenClusterHoldCircPct <= 41.9",
-        "postPeakLiqPct >= 10",
+        "postPeakLiqPct >= 12",
         "tradedBlkWin30s >= 30",
     ] {
-        assert!(b46_c.contains(need), "v50 P46 缺子句 {need}: {b46_c}");
+        assert!(b46_c.contains(need), "v52 P46 缺子句 {need}: {b46_c}");
     }
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
@@ -1072,7 +1072,7 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     let legs = v["definition"]["buyLegs"].as_array().unwrap();
     assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿（v50 快照）");
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
-    assert_eq!(&legs[20..], &main_v["definition"]["buyLegs"].as_array().unwrap()[4..], "v50 的 6 条特殊腿须与 v51 主包 P40..P46 逐字相同");
+    assert_eq!(&legs[20..25], &main_v["definition"]["buyLegs"].as_array().unwrap()[4..9], "v50 的 P40..P45 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct）");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
 
@@ -1100,7 +1100,7 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
     }
     let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json")).expect("main");
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
-    assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "v51 主包 = legmerge 定义（10 买腿）");
+    assert_eq!(&legs[..9], &main_v["definition"]["buyLegs"].as_array().unwrap()[..9], "v51 主包前 9 腿 = legmerge 定义（P46 后续 v52 收紧 postPeakLiqPct 10→12）");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
 
