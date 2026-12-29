@@ -1098,6 +1098,12 @@ impl<'a> TokenSim<'a> {
         );
         let mut market_leg_trigger = false;
         let mut need_esb = false;
+        let mut cnt_market = 0usize;
+        let mut cnt_profit_min = 0usize;
+        let mut cnt_profit_max = 0usize;
+        let mut cnt_peak = 0usize;
+        let mut cnt_esb = 0usize;
+        let mut trig_legs: Vec<usize> = Vec::new();
         for leg in &self.pack.legs {
             match leg.shape {
                 LegShape::MarketOnly => {
@@ -1111,6 +1117,8 @@ impl<'a> TokenSim<'a> {
                     );
                     if ok {
                         market_leg_trigger = true;
+                        cnt_market += 1;
+                        trig_legs.push(self.pack.legs.iter().position(|x| x.id == leg.id).unwrap_or(99));
                     }
                 }
                 LegShape::ProfitMin(thr) => {
@@ -1133,6 +1141,7 @@ impl<'a> TokenSim<'a> {
                         for id in ids {
                             if !self.entries[id].closed {
                                 cand.push(id);
+                                cnt_profit_min += 1;
                             }
                         }
                     }
@@ -1158,6 +1167,7 @@ impl<'a> TokenSim<'a> {
                         for id in ids {
                             if !self.entries[id].closed {
                                 cand.push(id);
+                                cnt_profit_max += 1;
                             }
                         }
                     }
@@ -1175,6 +1185,7 @@ impl<'a> TokenSim<'a> {
                         for id in self.peak_ready.iter().copied() {
                             if !self.entries[id].closed && self.entries[id].peak_active {
                                 cand.push(id);
+                                cnt_peak += 1;
                             }
                         }
                     }
@@ -1229,6 +1240,7 @@ impl<'a> TokenSim<'a> {
                                     && self.entries[id].anchor_idx <= bound
                                 {
                                     cand.push(id);
+                                    cnt_esb += 1;
                                 }
                             }
                         }
@@ -1245,6 +1257,11 @@ impl<'a> TokenSim<'a> {
         }
         cand.sort_unstable();
         cand.dedup();
+        if t % 200 == 0 && self.token.starts_with("0xb75697") {
+            eprintln!("TRACE-EVAL t={} open={} pending={} peak_ready_vec={} cand={} m={} pmin={} pmax={} peak={} esb={} mkt_trigger={} trig={:?} esb_latest={:?}",
+                t, self.open_count, self.pending_ids.len(), self.peak_ready.len(), cand.len(),
+                cnt_market, cnt_profit_min, cnt_profit_max, cnt_peak, cnt_esb, market_leg_trigger, trig_legs, self.data[t].esb_latest);
+        }
         let price_usd = self.data[t].price_usd;
         let price_bnb = self.data[t].cur_bnb;
         for id in cand {
@@ -1292,6 +1309,8 @@ impl<'a> TokenSim<'a> {
                     );
                     if ok {
                         market_leg_trigger = true;
+                        cnt_market += 1;
+                        trig_legs.push(self.pack.legs.iter().position(|x| x.id == leg.id).unwrap_or(99));
                     }
                 }
                 LegShape::PeakMin(_) => {
@@ -1307,6 +1326,7 @@ impl<'a> TokenSim<'a> {
                         for id in self.peak_ready.iter().copied() {
                             if !self.entries[id].closed && self.entries[id].peak_active {
                                 cand.push(id);
+                                cnt_peak += 1;
                             }
                         }
                     }
@@ -1572,7 +1592,7 @@ impl<'a> TokenSim<'a> {
         let mut last_processed: Option<usize> = None;
         let trace_start = std::time::Instant::now();
         for i in 0..tlen {
-            if self.ticks.len() >= 5000 && i > 0 && i % 2000 == 0 {
+            if self.ticks.len() >= 5000 && i > 0 && i % 300 == 0 {
                 eprintln!(
                     "TRACE token={} tick={}/{} open={} pending={} peak_ready={} entries={} rows={} t_ms={}",
                     self.token, i, tlen, self.open_count, self.pending_ids.len(),
