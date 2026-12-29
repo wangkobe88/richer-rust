@@ -1324,7 +1324,6 @@ impl<'a> TokenSim<'a> {
                         for id in self.peak_ready.iter().copied() {
                             if !self.entries[id].closed && self.entries[id].peak_active {
                                 cand.push(id);
-                                cnt_peak += 1;
                             }
                         }
                     }
