@@ -1218,3 +1218,35 @@ fn earlyv1_v2_packs_add_scan_slice_filters() {
         assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
     }
 }
+
+#[test]
+fn earlyv3_packs_add_famous_participation_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let v2_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-earlyv2.json"),
+    )
+    .expect("read earlyv2 pack");
+    let v2: serde_json::Value = serde_json::from_str(&v2_text).expect("parse earlyv2 pack json");
+    let v2_cond = v2["definition"]["buyLegs"][0]["condition"].as_str().unwrap();
+    for (name, add) in [
+        ("trading-standard-rsi-v1-earlyv3", " AND famousBuySharePct >= 3"),
+        ("trading-standard-rsi-v1-earlyv3w", " AND famousBuySharePct > 0"),
+    ] {
+        let text = std::fs::read_to_string(root.join(format!("config/strategy-packs/{name}.json")))
+            .expect("read candidate pack");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("parse candidate pack json");
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{name} validate_pack errors: {:?}", res.errors);
+        let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(legs.len(), 1);
+        let c = legs[0]["condition"].as_str().unwrap();
+        assert_eq!(c, format!("{}{}", v2_cond, add), "{name} 须等于 earlyv2 条件 + famous 门槛");
+        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    }
+}
