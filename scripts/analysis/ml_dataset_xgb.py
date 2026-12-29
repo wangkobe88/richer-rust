@@ -95,6 +95,95 @@ def feature_clean_array(feat, keys):
     return Xc, keep, dropped
 
 
+def read_rows(dirs):
+    keys_ref = None
+    metas = []
+    frames = []
+    for d in dirs:
+        meta = json.load(open(os.path.join(d, "meta.json")))
+        keys = meta["feature_keys"]
+        if keys_ref is None:
+            keys_ref = list(keys)
+        else:
+            assert keys_ref == list(keys), f"feature_keys mismatch in {d}"
+        metas.append(meta)
+        win = meta.get("window") or os.path.basename(os.path.normpath(d))
+        recs = []
+        with gzip.open(os.path.join(d, "rows.jsonl.gz"), "rt") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                rec = {c: r.get(c) for c in ROW_COLS}
+                rec["_window"] = win
+                recs.append(rec)
+        frames.append(pd.DataFrame(recs))
+        print(f"rows loaded {d}: rows={len(recs)} window={win}", flush=True)
+    df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+    del frames
+    return keys_ref, df, metas
+
+
+def stream_keep_features(dirs, keys, dir_masks):
+    nk = len(keys)
+    total = int(sum(int(m.sum()) for m in dir_masks))
+    nfin = np.zeros(nk, dtype=np.int64)
+    vmin = np.full(nk, np.inf, dtype=np.float64)
+    vmax = np.full(nk, -np.inf, dtype=np.float64)
+    for d, meta, mask in zip(dirs, [json.load(open(os.path.join(x, "meta.json"))) for x in dirs], dir_masks):
+        nr = int(meta["n_rows"])
+        raw = gzip.open(os.path.join(d, "features.f32.gz"), "rb").read()
+        arr = np.frombuffer(raw, dtype=np.float32).reshape(nr, nk)
+        arr_p = arr[mask]
+        del arr, raw
+        fin = np.isfinite(arr_p)
+        cnt = fin.sum(axis=0)
+        nfin += cnt
+        mn = np.fmin.reduce(arr_p, axis=0)
+        mx = np.fmax.reduce(arr_p, axis=0)
+        has = cnt > 0
+        vmin[has] = np.minimum(vmin[has], mn[has].astype(np.float64))
+        vmax[has] = np.maximum(vmax[has], mx[has].astype(np.float64))
+        del arr_p, fin, mn, mx
+        print(f"stats scanned {os.path.basename(os.path.normpath(d))}", flush=True)
+    keep_idx = []; keep = []; dropped = {}
+    for i, k in enumerate(keys):
+        if k.startswith("market") and k != "marketCap":
+            dropped[k] = "market_cross_section"; continue
+        if k in ABS_EXCLUDE:
+            dropped[k] = "abs_price_time"; continue
+        if nfin[i] < total * 0.005:
+            dropped[k] = "missing>99.5%"; continue
+        if nfin[i] > 0 and vmin[i] == vmax[i]:
+            dropped[k] = "constant"; continue
+        keep_idx.append(i); keep.append(k)
+    return keep_idx, keep, dropped
+
+
+def load_priced_features(dirs, keys, keep_idx, dir_masks):
+    total = int(sum(int(m.sum()) for m in dir_masks))
+    nkeep = len(keep_idx)
+    Xc = np.empty((total, nkeep), dtype=np.float32)
+    off = 0
+    for d, mask in zip(dirs, dir_masks):
+        meta = json.load(open(os.path.join(d, "meta.json")))
+        nr = int(meta["n_rows"])
+        raw = gzip.open(os.path.join(d, "features.f32.gz"), "rb").read()
+        arr = np.frombuffer(raw, dtype=np.float32).reshape(nr, len(meta["feature_keys"]))
+        arr_p = arr[mask]
+        del arr, raw
+        n = arr_p.shape[0]
+        chunk = 200000
+        for st in range(0, n, chunk):
+            en = min(n, st + chunk)
+            Xc[off + st:off + en, :] = arr_p[st:en, keep_idx]
+        off += n
+        del arr_p
+        print(f"features loaded {os.path.basename(os.path.normpath(d))} rows={n}", flush=True)
+    assert off == total, (off, total)
+    return Xc
+
+
 def within_token_stats(y, pred, tok, min_rows=10):
     df = pd.DataFrame({"tok": tok, "y": y, "pred": pred})
     w_ics = []; up20 = []; up10 = []; up5 = []
@@ -210,38 +299,54 @@ def main():
     ap.add_argument("--save-preds", default=None)
     ap.add_argument("--top-candidates", default=None, help="write top-N test rows by reg pred to this JSON path")
     ap.add_argument("--top-candidates-n", type=int, default=200)
+    ap.add_argument("--skip-clf", action="store_true", help="skip binary classifier (saves time/memory)")
     a = ap.parse_args()
     dirs = []
     for d in a.dir:
         dirs.extend([x for x in d.split(",") if x])
     assert dirs, "missing --dir"
-    keys, feat_all, df_all, metas = load_datasets(dirs)
+    keys, df_all, metas = read_rows(dirs)
     n_rows = len(df_all)
-    mask = df_all["pnl_pct"].notna().to_numpy()
-    df = df_all[mask].reset_index(drop=True)
-    feat = feat_all[mask]
-    del feat_all
-    print("rows total", n_rows, "priced", len(df), "tokens priced", df["token"].nunique(),
-          "windows", sorted(df["_window"].unique().tolist()))
+    priced = df_all["pnl_pct"].notna().to_numpy()
+    orig_idx = np.where(priced)[0]
+    df = df_all[priced].reset_index(drop=True)
+    del df_all
     uid = (df["_window"].astype(str) + "|" + df["token"].astype(str).str.lower())
+    toks_lower = df["token"].astype(str).str.lower()
     if a.min_token_rows > 0:
         vc = uid.value_counts()
         keep_uid = set(vc[vc >= a.min_token_rows].index)
         keep_row = uid.isin(keep_uid).to_numpy()
-        print(f"min_token_rows={a.min_token_rows}: rows {len(df)} -> {int(keep_row.sum())}, tokens {uid.nunique()} -> {len(keep_uid)}")
+        print(f"min_token_rows={a.min_token_rows}: rows {len(df)} -> {int(keep_row.sum())}, tokens {uid.nunique()} -> {len(keep_uid)}", flush=True)
         df = df[keep_row].reset_index(drop=True)
-        feat = feat[keep_row]
+        orig_idx = orig_idx[keep_row]
         uid = uid[keep_row].reset_index(drop=True)
-    if a.min_age_sec > 0 and "tokenAgeSec" in keys:
-        age_col = feat[:, keys.index("tokenAgeSec")].astype(np.float64)
+    print("rows total", n_rows, "priced", len(df), "tokens priced", df["token"].nunique(),
+          "windows", sorted(df["_window"].unique().tolist()), flush=True)
+    dir_offsets = []
+    off = 0
+    for meta in metas:
+        nr = int(meta["n_rows"])
+        dir_offsets.append((off, nr)); off += nr
+    dir_masks = []
+    for o, nr in dir_offsets:
+        sel = orig_idx[(orig_idx >= o) & (orig_idx < o + nr)] - o
+        m = np.zeros(nr, dtype=bool); m[sel] = True
+        dir_masks.append(m)
+    keep_idx, keep, dropped = stream_keep_features(dirs, keys, dir_masks)
+    Xc = load_priced_features(dirs, keys, keep_idx, dir_masks)
+    print(f"features kept {len(keep)} dropped {len(dropped)} (market/abs/const/missing)", flush=True)
+    if a.min_age_sec > 0 and "tokenAgeSec" in keep:
+        age_col = Xc[:, keep.index("tokenAgeSec")].astype(np.float64)
         keep_age = np.isfinite(age_col) & (age_col >= a.min_age_sec)
-        print(f"min_age_sec={a.min_age_sec}: rows {len(df)} -> {int(keep_age.sum())}")
+        print(f"min_age_sec={a.min_age_sec}: rows {len(df)} -> {int(keep_age.sum())}", flush=True)
         df = df[keep_age].reset_index(drop=True)
-        feat = feat[keep_age]
+        Xc = np.ascontiguousarray(Xc[keep_age])
         uid = uid[keep_age].reset_index(drop=True)
-    Xc, keep, dropped = feature_clean_array(feat, keys)
-    del feat
-    print(f"features kept {len(keep)} dropped {len(dropped)} (market/abs/const/missing)")
+    if "tokenAgeSec" in keep:
+        age_all = Xc[:, keep.index("tokenAgeSec")].astype(np.float32).copy()
+    else:
+        age_all = np.full(len(df), np.nan, dtype=np.float32)
     windows = df["_window"].astype(str).to_numpy()
     toks_lower = df["token"].astype(str).str.lower()
     if a.split == "token":
@@ -276,9 +381,15 @@ def main():
         cntv = pd.Series(tok[va]).value_counts()
         w_va = np.array([1.0 / cntv[t] for t in tok[va]], dtype=np.float64)
         w_va *= len(w_va) / w_va.sum()
-    dtr = xgb.DMatrix(Xc[tr], label=y_train, weight=w_tr, feature_names=keep)
-    dva = xgb.DMatrix(Xc[va], label=y[va], weight=w_va, feature_names=keep)
-    dte = xgb.DMatrix(Xc[te], label=y[te], feature_names=keep)
+    def build_dm(mask, label, weight):
+        sub = np.ascontiguousarray(Xc[mask])
+        dm = xgb.DMatrix(sub, label=label, weight=weight, feature_names=keep)
+        del sub
+        return dm
+    dtr = build_dm(tr, y_train, w_tr)
+    dva = build_dm(va, y[va], w_va)
+    dte = build_dm(te, y[te], None)
+    del Xc
     params = {
         "objective": "reg:squarederror", "eval_metric": "rmse",
         "eta": 0.05, "max_depth": a.max_depth, "min_child_weight": 30,
@@ -323,129 +434,79 @@ def main():
     for k, v in top:
         print(f"  {k:<42} {v:.1f}")
     res["top_gain"] = [{"key": k, "gain": float(v)} for k, v in top]
-    # binary classifier
-    ybin = (y > a.clf_thresh).astype(np.float32)
-    dbtr = xgb.DMatrix(Xc[tr], label=ybin[tr], weight=w_tr, feature_names=keep)
-    dbva = xgb.DMatrix(Xc[va], label=ybin[va], weight=w_va, feature_names=keep)
-    dbte = xgb.DMatrix(Xc[te], label=ybin[te], feature_names=keep)
-    params_c = dict(params); params_c.update({"objective": "binary:logistic", "eval_metric": a.clf_metric})
-    bstc = xgb.train(params_c, dbtr, num_boost_round=a.rounds, evals=[(dbva, "valid")],
-                     early_stopping_rounds=100, verbose_eval=False)
-    pc = bstc.predict(dbte, iteration_range=(0, bstc.best_iteration + 1))
-    pc_va = bstc.predict(dbva, iteration_range=(0, bstc.best_iteration + 1))
-    pc_tr = bstc.predict(dbtr, iteration_range=(0, bstc.best_iteration + 1))
-    prob_all = np.empty(len(df), dtype=np.float64)
-    prob_all[tr] = pc_tr; prob_all[va] = pc_va; prob_all[te] = pc
-    yt = ybin[te]
-    print(f"\n=== CLF test (n={len(yt)}) best_iter={bstc.best_iteration} ===")
-    auc_v = auc_t = ap_v = ap_t = None
-    try:
-        from sklearn.metrics import roc_auc_score, average_precision_score
-        auc_v = float(roc_auc_score(ybin[va], pc_va)); ap_v = float(average_precision_score(ybin[va], pc_va))
-        auc_t = float(roc_auc_score(yt, pc)); ap_t = float(average_precision_score(yt, pc))
-        print("valid AUC", round(auc_v, 4), "AP", round(ap_v, 4), "| test AUC", round(auc_t, 4), "AP", round(ap_t, 4))
-    except Exception as e:
-        print("sklearn missing", e)
-    res["clf"] = {"best_iteration": bstc.best_iteration, "valid_auc": auc_v, "valid_ap": ap_v,
-                  "test_auc": auc_t, "test_ap": ap_t,
-                  "eval_valid": eval_pred("CLF valid (prob as score)", y[va], pc_va, tok[va]),
-                  "eval_test": eval_pred("CLF test (prob as score)", y[te], pc, tok[te]),
-                  "top_gain": [{"key": k, "gain": float(v)} for k, v in sorted(bstc.get_score(importance_type="gain").items(), key=lambda kv: -kv[1])[:40]]}
+    if not a.skip_clf:
+        # binary classifier
+        ybin = (y > a.clf_thresh).astype(np.float32)
+        dbtr = dtr; dbva = dva; dbte = dte
+        dbtr.set_label(ybin[tr]); dbva.set_label(ybin[va]); dbte.set_label(ybin[te])
+        params_c = dict(params); params_c.update({"objective": "binary:logistic", "eval_metric": a.clf_metric})
+        bstc = xgb.train(params_c, dbtr, num_boost_round=a.rounds, evals=[(dbva, "valid")],
+                         early_stopping_rounds=100, verbose_eval=False)
+        pc = bstc.predict(dbte, iteration_range=(0, bstc.best_iteration + 1))
+        pc_va = bstc.predict(dbva, iteration_range=(0, bstc.best_iteration + 1))
+        pc_tr = bstc.predict(dbtr, iteration_range=(0, bstc.best_iteration + 1))
+        prob_all = np.empty(len(df), dtype=np.float64)
+        prob_all[tr] = pc_tr; prob_all[va] = pc_va; prob_all[te] = pc
+        yt = ybin[te]
+        print(f"\n=== CLF test (n={len(yt)}) best_iter={bstc.best_iteration} ===")
+        auc_v = auc_t = ap_v = ap_t = None
+        try:
+            from sklearn.metrics import roc_auc_score, average_precision_score
+            auc_v = float(roc_auc_score(ybin[va], pc_va)); ap_v = float(average_precision_score(ybin[va], pc_va))
+            auc_t = float(roc_auc_score(yt, pc)); ap_t = float(average_precision_score(yt, pc))
+            print("valid AUC", round(auc_v, 4), "AP", round(ap_v, 4), "| test AUC", round(auc_t, 4), "AP", round(ap_t, 4))
+        except Exception as e:
+            print("sklearn missing", e)
+        res["clf"] = {"best_iteration": bstc.best_iteration, "valid_auc": auc_v, "valid_ap": ap_v,
+                      "test_auc": auc_t, "test_ap": ap_t,
+                      "eval_valid": eval_pred("CLF valid (prob as score)", y[va], pc_va, tok[va]),
+                      "eval_test": eval_pred("CLF test (prob as score)", y[te], pc, tok[te]),
+                      "top_gain": [{"key": k, "gain": float(v)} for k, v in sorted(bstc.get_score(importance_type="gain").items(), key=lambda kv: -kv[1])[:40]]}
+    else:
+        bstc = None; pc = pc_va = pc_tr = prob_all = None
+        res["clf"] = None
     if a.save_preds:
-        if "tokenAgeSec" in keep:
-            age_all = Xc[:, keep.index("tokenAgeSec")].astype(np.float32)
-        else:
-            age_all = np.full(len(df), np.nan, dtype=np.float32)
-        fkeys_top = [x["key"] for x in res["top_gain"][:30] if x["key"] in keep]
-        top_vals_te = Xc[te][:, [keep.index(k) for k in fkeys_top]] if fkeys_top else np.zeros((int(te.sum()), 0), dtype=np.float32)
-        np.savez_compressed(
-            a.save_preds,
+        toks_lower_np = toks_lower.to_numpy()
+        save_kwargs = dict(
             pred_te=pred_te, y_te=y[te], tok_te=tok[te], win_te=windows[te],
             fire_te=df["fire_ts_ms"].to_numpy(dtype=np.float64)[te],
             age_te=age_all[te], pred_all=pred_all, y_all=y, tok_all=tok,
             win_all=windows, age_all=age_all,
             fire_all=df["fire_ts_ms"].to_numpy(dtype=np.float64),
-            clf_prob_te=pc, clf_prob_all=prob_all,
-            top_keys=np.array(fkeys_top),
-            top_vals_te=top_vals_te,
-            token_te=toks_lower.to_numpy()[te],
+            token_te=toks_lower_np[te],
             hold_te=df["hold_sec"].to_numpy(dtype=np.float64)[te],
             exit_reason_te=df["exit_reason"].astype(str).to_numpy()[te],
             platform_te=df["platform"].astype(str).to_numpy()[te],
             token_type_te=np.array([str(x) for x in df["token_type"].to_numpy()[te]]),
             entry_price_te=df["entry_price_usd"].to_numpy(dtype=np.float64)[te],
         )
+        if prob_all is not None:
+            save_kwargs["clf_prob_te"] = pc
+            save_kwargs["clf_prob_all"] = prob_all
+        np.savez_compressed(a.save_preds, **save_kwargs)
     if a.top_candidates:
         dte_df = df[te].reset_index(drop=True)
         predw = pd.Series(pred_te).groupby(tok[te]).rank(pct=True).to_numpy()
         cand = pd.DataFrame({
             "window": windows[te],
-            "token": toks_lower.to_numpy()[te],
+            "token": toks_lower[te],
             "fire_ts_ms": dte_df["fire_ts_ms"].to_numpy(),
             "pnl_pct": y[te],
             "hold_sec": dte_df["hold_sec"].to_numpy(),
             "exit_reason": dte_df["exit_reason"].to_numpy(),
             "reg_pred": pred_te,
             "within_pctile": predw,
-            "clf_prob": pc,
+            "age": age_all[te],
             "platform": dte_df["platform"].to_numpy(),
             "token_type": dte_df["token_type"].to_numpy(),
-            "_te_pos": np.arange(int(te.sum())),
-        }).sort_values("reg_pred", ascending=False).head(a.top_candidates_n).reset_index(drop=True)
-        fkeys = [x["key"] for x in res["top_gain"][:25] if x["key"] in keep]
-        Xte = Xc[te]
-        for k in fkeys:
-            cand["f_" + k] = Xte[cand["_te_pos"].to_numpy(), keep.index(k)]
-        cand = cand.drop(columns=["_te_pos"])
+        })
+        if pc is not None:
+            cand["clf_prob"] = pc
+        cand = cand.sort_values("reg_pred", ascending=False).head(a.top_candidates_n)
         cand.to_json(a.top_candidates, orient="records", indent=1, force_ascii=False)
         print(f"top candidates written: {a.top_candidates} ({len(cand)})")
     if a.signals:
-        sigs = []
-        for sp in a.signals:
-            for x in sp.split(","):
-                if x:
-                    sigs.extend(json.load(open(x)))
-        idx_map = {}
-        for i, (t, fts) in enumerate(zip(toks_lower, df["fire_ts_ms"])):
-            idx_map[(t, int(round(fts)))] = i
-        matched = 0; sig_rows = []
-        for s in sigs:
-            if s.get("action") != "buy" or s.get("ts_ms") is None:
-                continue
-            key = (str(s["token"]).lower(), int(round(s["ts_ms"])))
-            fi = idx_map.get(key)
-            if fi is None:
-                for d in range(-2, 3):
-                    fi = idx_map.get((key[0], key[1] + d))
-                    if fi is not None: break
-            if fi is None:
-                continue
-            matched += 1
-            sig_rows.append(fi)
-        if sig_rows:
-            Xs = Xc[np.array(sig_rows)]
-            ps = bst.predict(xgb.DMatrix(Xs, feature_names=keep), iteration_range=(0, bst.best_iteration + 1))
-            psc = bstc.predict(xgb.DMatrix(Xs, feature_names=keep), iteration_range=(0, bstc.best_iteration + 1))
-            sig_meta = df.iloc[sig_rows][["_window", "token", "fire_ts_ms", "pnl_pct", "exit_reason", "hold_sec"]].copy()
-            sig_meta["reg_pred"] = ps; sig_meta["clf_prob"] = psc
-            sig_meta["reg_pctile_all"] = [(pred_all <= p).mean() for p in ps]
-            sig_meta["clf_pctile_all"] = [(prob_all <= p).mean() for p in psc]
-            reg_within = []
-            for i_s, fi_s in enumerate(sig_rows):
-                same = tok == tok[fi_s]
-                reg_within.append(float((pred_all[same] <= ps[i_s]).mean()))
-            sig_meta["reg_pctile_within"] = reg_within
-            print(f"\n=== Actual strategy buy-signal rows matched: {matched} ===")
-            print(sig_meta.to_string(index=False))
-            print(f"signals mean pnl={sig_meta.pnl_pct.mean():.3f}% win={(sig_meta.pnl_pct>0).mean():.3f} "
-                  f"| all rows mean={y.mean():.3f}% win={(y>0).mean():.3f} "
-                  f"| signal clf_prob mean={sig_meta.clf_prob.mean():.3f} (all {prob_all.mean():.3f}) "
-                  f"| signal reg_pctile_within mean={sig_meta.reg_pctile_within.mean():.3f}")
-            res["signal_rows"] = sig_meta.to_dict(orient="records")
-            res["signal_summary"] = {"matched": int(matched), "mean_pnl": float(sig_meta.pnl_pct.mean()),
-                                     "win": float((sig_meta.pnl_pct > 0).mean()),
-                                     "clf_prob_mean": float(sig_meta.clf_prob.mean()),
-                                     "reg_pctile_within_mean": float(sig_meta.reg_pctile_within.mean())}
+        print("signals scoring skipped (memory-optimized mode frees feature matrix)", flush=True)
     if a.out:
         json.dump(res, open(a.out, "w"), indent=1, default=lambda o: float(o) if hasattr(o, "item") else str(o))
 
