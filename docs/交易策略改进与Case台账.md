@@ -14809,3 +14809,18 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 
 - 对比 v49 主包六窗（76 回合 / 71 票 / 88.16% / +0.076688 / 成本 0.321 / ROI 23.89%）：B-only 回合数约 4.8 倍（成本 1.464 vs 0.321）、总净额略低（−0.0086）、单回合 ROI 明显更低；5/6 窗正（w1 唯一负）。分型：suspected 125 回合 57.6% / +7.1%、late 117 / 53.0% / +2.5%、popular 115 / 51.3% / +4.9%、early 5 / regular 4（负小样本）；强制门拒 46 条（famous_holder_just_bought 20 / notorious 16 / wash 6 / max_block 4）。注：静态扫描切片 36 回合与引擎 366 回合差异来自窄条件后首触发帧不同（扫描包按 token 首触发 maxExecutions=1）。
 - 结论：B 作为独立买腿六窗合计 ROI +4.65%（5/6 窗正），但单回合效率远低于主包；**未落主包**（主包 v49、live 2ecf1b7d 不动）。候选包与 12 个实验行留档。
+
+## T516 2026-12-29 B 策略独立迭代：bpull2 / bpull3 / 卖侧 bpull2s 六窗引擎 A/B
+
+- **用户裁定**：B 策略独立迭代、先不 merge 进 V49；卖出侧若有优化空间也可一起改。
+- **bpull2**（`trading-standard-rsi-v1-bpull2`，DB `a3eb2ef3-f194-41df-8da9-ba2196bc9288` v1；bpull + `minMaxBlockSpan >= 40`（最高/最低价块跨≥40交易块=持续热度/非单块脉冲）+ `evenClusterHoldCircPct <= 41.9`（v49 公共等额簇持仓上限）；买 1/卖 9；`rsi-bpull2-*`：w0 `25fa8d05` / w1 `6daca3bd` / w2 `a451326b` / w3 `aaa3252e` / wp1 `c6516759` / wp2 `1c3274ac`；6/6 rc=0、完整性 6/6 0/0/0）：
+  - **139 回合 / 139 票 / 胜率 64.7% / 净额 +0.058408 BNB / 成本 0.556 / ROI +10.50%**（w0 16.69% / w1 3.41% / w2 0.75% / w3 12.78% / wp1 12.93% / wp2 11.14%，六窗全正）。
+  - 相比 bpull（366 回合 / 53.3% / ROI +4.65%）ROI 翻倍+；盈亏归因：rsiUptrendExhaust 89 笔 avg +26.7%、stallStop 33 笔 avg −16.1%、hardStopLoss 17 笔 avg −35.3%、rsiExhaustStall 9 笔 avg +48.5%、rsiExhaustLate 3 笔 avg +33.9%。
+- **bpull3**（`trading-standard-rsi-v1-bpull3`，DB `2390f3d9-605b-4799-b000-c498808fc3ae` v1；bpull2 + `postPeakLiqPct >= 10`（峰后每秒成交中位/峰值秒>=10%=流动性未枯竭）+ `tradedBlkWin30s >= 30`（近 30s 交易块数>=30=持续热度）；买 1/卖 9；`rsi-bpull3-*`：w0 `a1e56998` / w1 `2b474376` / w2 `14cecfe5` / w3 `d6da1879` / wp1 `f4ca89b2` / wp2 `b53aceef`；6/6 rc=0、完整性 6/6 0/0/0）：
+  - **58 回合 / 58 票 / 胜率 74.1% / 净额 +0.043383 BNB / 成本 0.232 / ROI +18.70%**（w0 35.28% / w1 12.61% / w2 −1.52% / w3 13.50% / wp1 22.71% / wp2 20.35%，5/6 窗正）。
+  - 退出腿：rsiUptrendExhaust 34 笔 avg +32.0%、rsiExhaustStall 6 笔 avg +53.1%、rsiExhaustLate 2 笔 avg +38.7%、stallStop 8 笔 avg −14.0%、hardStopLoss 8 笔 avg −36.1%。达用户「ROI 至少十几」门槛，但样本 58 回合/六窗偏薄（约 10 回合/窗）。
+  - 依据（bpull2 139 回合静态切片）：bpull2+`postPeakLiqPct>=10` 74 回合 15.1%；+`tradedBlkWin30s>=30` 87 回合 14.8%；二者合取 56 回合 19.4%（静态 56 vs 引擎 58，接近）。
+- **bpull2s（卖出侧优化）**（`trading-standard-rsi-v1-bpull2s`，DB `3c5bcc5d-a329-471b-9a74-d9665126c567` v1；买腿=bpull2 逐字不动，仅 `stallStop` 断流阈值 `idleSecSinceLastSubstantialTick >= 55/120` → `>= 35/80`；`rsi-bpull2s-*`：w0 `21951210` / w1 `975dcf04` / w2 `71dc1245` / w3 `7ceee8aa` / wp1 `8c19641f` / wp2 `25800929`；6/6 rc=0、完整性 6/6 0/0/0）：
+  - **139 回合 / 胜率 64.7% / 净额 +0.059661 BNB / 成本 0.556 / ROI +10.73%** vs bpull2 10.50%（**+0.23pt，基本中性**）；断流卖 35 笔 vs 33 笔（未减少），硬止损 17→15 笔，w0 16.69→17.23% / w1 3.41→3.83% / w2 0.75→0.65% / w3 12.78→12.66% / wp1 12.93→13.60% / wp2 11.14→11.12%。
+  - 另对 bpull2 17 笔硬止损做 −20/−25% 收紧静态粗估（基于买入到卖出的 tick 路径）：−20% 反伤 6 个曾跌破 −20% 的 rsiUptrendExhaust 赢家（含 +83%/+69% 回弹赢家），净 Δ≈−0.0013 BNB；−25% 净 Δ≈+0.0008 BNB（≈+0.14pt）——均不显著，未做包。
+- **结论**：B 独立策略当前最佳 = **bpull3（六窗 58 回合 / 胜率 74.1% / ROI 18.70%）**；卖出侧断流阈值缩短基本中性（不取），硬止损收紧静态无益。未 merge 主包 v49、live `2ecf1b7d` 未动；候选包与实验行留档不删。
