@@ -309,7 +309,7 @@
                         <span id="lifecycle-version" class="text-xs text-gray-500"></span>
                     </div>
                     <div id="lifecycle-legend" class="px-4 pt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-300"></div>
-                    <div style="padding:4px 20px 8px;">
+                    <div id="lifecycle-chart-pad" style="padding:4px 20px 8px;">
                         <div class="relative" style="height:220px;">
                             <canvas id="lifecycle-chart"></canvas>
                             <div id="lifecycle-tooltip" class="hidden absolute z-20 pointer-events-none max-w-sm rounded-lg border border-gray-600 bg-gray-900/95 px-3 py-2 text-xs text-gray-200 shadow-xl"></div>
@@ -507,6 +507,6 @@
     <!-- T263 卖腿去抖口径（UMD：浏览器挂 window.SellDebounce，Node 下可单测）——腿 → 描述 / 留痕 → 文案；
          规则是服务端 normalizeSellLegDebounce 的镜像（单测对锁）。改一次 bump 一次 ?v= -->
     <script src="/static/js/sell_debounce.js?v=3"></script>
-    <script src="/static/js/experiment_signals.js?v=547"></script>
+    <script src="/static/js/experiment_signals.js?v=548"></script>
 </body>
 </html>

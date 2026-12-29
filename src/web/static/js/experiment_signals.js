@@ -2352,6 +2352,39 @@ class ExperimentSignals {
     return '#94a3b8';
   }
 
+  /**
+   * 代币生命周期图与主散点图水平对齐：把主图左侧 Y 轴占宽（chartArea.left）与右侧留白
+   * 补到生命周期图外框内边距上（两图 canvas 同宽同基准 padding=20），使两图 X 轴绘图区
+   * 落在同一像素区间。
+   */
+  _alignLifecyclePadToMain(mainChart) {
+    const pad = document.getElementById('lifecycle-chart-pad');
+    if (!pad) return;
+    const base = 20; // 模板内联左右 padding（与 .chart-container 一致）
+    const area = mainChart && mainChart.chartArea;
+    if (area && Number.isFinite(mainChart.width)) {
+      pad.style.paddingLeft = `${base + Math.max(0, area.left)}px`;
+      pad.style.paddingRight = `${base + Math.max(0, mainChart.width - area.right)}px`;
+    } else {
+      pad.style.paddingLeft = `${base}px`;
+      pad.style.paddingRight = `${base}px`;
+    }
+  }
+
+  /** 窗口尺寸变化后主图 chartArea / x 轴范围重算 → 防抖重绘生命周期图重对齐（只绑一次） */
+  _bindLifecycleResizeSync() {
+    if (this._lifecycleResizeBound) return;
+    this._lifecycleResizeBound = true;
+    let timer = null;
+    window.addEventListener('resize', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (this._lastToken) this._renderLifecycleForWindow();
+      }, 150);
+    });
+  }
+
   _patternPointColor(p) {
     const pt = (p && p.patternType) || {};
     if (typeof pt.color === 'string' && pt.color) return pt.color;
@@ -2464,8 +2497,17 @@ class ExperimentSignals {
       }
     }
     this._lifecycleSignals = sigs;
-    const start = axisStart;
-    const end = axisEnd;
+    // 与主散点图「Tick 交易散点图与交易信号」垂直对齐：X 轴范围与绘图区左右边界直接取
+    // 主图最终布局（主图 Y 轴标签占宽与窗口口径可能与本图不同，只复制窗口时间会让同一
+    // 时刻在两图落在不同像素列）。主图未就绪时回落原窗口口径。
+    const mainChart = this.chart;
+    const mainX = mainChart && mainChart.scales && mainChart.scales.x;
+    const mainRange = mainX && Number.isFinite(mainX.min) && Number.isFinite(mainX.max) && mainX.max > mainX.min
+      ? { min: mainX.min, max: mainX.max }
+      : null;
+    this._bindLifecycleResizeSync();
+    const start = mainRange ? mainRange.min : axisStart;
+    const end = mainRange ? mainRange.max : axisEnd;
     const mapPatternPoints = (raw) => raw
       .filter(p => p && Number.isFinite(p.t) && p.patternType && p.patternType.id)
       .map(p => ({ ...p, _t: p.t }))
@@ -2716,6 +2758,7 @@ class ExperimentSignals {
     empty.classList.add('hidden');
     empty.style.display = 'none';
     destroyChart();
+    this._alignLifecyclePadToMain(this.chart);
     this._lifecycleSegments = segs;
     this._lifecycleRsiSeries = rsiSeries;
     this._lifecycleWindow = { start, end };
@@ -2748,7 +2791,8 @@ class ExperimentSignals {
           // X 轴与散点图/K线图/Holder 同款（同一窗口范围 + 同款时间刻度格式与上限）
           x: {
             type: 'time',
-            ...(win && win.pinned ? { min: start, max: end } : { suggestedMin: start, suggestedMax: end }),
+            // 主图就绪时钉到主图最终范围（保证同像素映射）；否则回落原钉轴/建议范围
+            ...(mainRange || (win && win.pinned) ? { min: start, max: end } : { suggestedMin: start, suggestedMax: end }),
             time: {
               tooltipFormat: 'HH:mm:ss',
               displayFormats: { second: 'HH:mm:ss', minute: 'HH:mm', hour: 'MM-dd HH:mm' },
