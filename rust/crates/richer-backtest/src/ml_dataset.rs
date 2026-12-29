@@ -484,6 +484,7 @@ struct TickData {
     subst_at: Option<f64>,
     water_at: Option<f64>,
     esb_latest: Option<f64>,
+    pool_inflow_bnb: f64,
 }
 
 struct Entry {
@@ -646,6 +647,13 @@ struct TokenSim<'a> {
     global_first_ts: f64,
     global_last_ts: f64,
     created_at_ms_state: f64,
+    fa_platform: String,
+    quote_token_state: Option<String>,
+    total_supply_state: f64,
+    graduation_threshold_bnb: Option<f64>,
+    fp_graduation_funds_bnb: f64,
+    fp_graduation_anchor_bnb: f64,
+    quote_first_event: &'a HashMap<Option<String>, (f64, f64)>,
     data: Vec<TickData>,
     p_tree: MaxSeg,
     rel_tree: MaxSeg,
@@ -675,7 +683,33 @@ impl<'a> TokenSim<'a> {
         m[IDX_IDLE] = idle_at(td, now);
         m[IDX_TOKEN_AGE] = age;
         m[IDX_TRADES_PER_SEC] = trades_per_sec_val(m[IDX_TOTAL_TRADES], age);
+        let prog = self.graduation_progress_at(t, now);
+        m[5] = prog.unwrap_or(f64::NAN);
         m
+    }
+
+    fn graduation_progress_at(&self, t: usize, now: f64) -> Option<f64> {
+        let td = &self.data[t];
+        let plat = self.fa_platform.as_str();
+        if plat == "flap" || plat == "gang" {
+            let threshold = if plat == "gang" {
+                self.graduation_threshold_bnb.unwrap_or(15.0)
+            } else {
+                match self.quote_first_event.get(&self.quote_token_state) {
+                    Some((ts0, funds)) if *ts0 <= now && *funds > 0.0 => *funds,
+                    _ => self.fp_graduation_funds_bnb,
+                }
+            };
+            if threshold > 0.0 {
+                Some(td.pool_inflow_bnb / threshold)
+            } else {
+                None
+            }
+        } else if self.total_supply_state > 0.0 && td.rel_bnb > 0.0 {
+            Some((td.rel_bnb * self.total_supply_state) / self.fp_graduation_anchor_bnb)
+        } else {
+            None
+        }
     }
 
     fn market_fr(&self, m: &[f64; 15]) -> FactorResults {
@@ -1426,9 +1460,19 @@ impl<'a> TokenSim<'a> {
         if fire_ts < self.slice_start_ms || fire_ts >= self.slice_end_ms {
             return Ok(());
         }
-        let Some(factors) = fa.inner_mut().build_factor_map(&self.token, fire_ts) else {
+        let Some(mut factors) = fa.inner_mut().build_factor_map(&self.token, fire_ts) else {
             return Ok(());
         };
+        if anchor_idx < self.data.len() {
+            let gp = self.graduation_progress_at(anchor_idx, fire_ts);
+            factors.fields.insert(
+                "graduationProgress".into(),
+                match gp {
+                    Some(v) => FactorValue::Number(v),
+                    None => FactorValue::Null,
+                },
+            );
+        }
         let token_type = self
             .tracker
             .as_ref()
@@ -1581,7 +1625,19 @@ impl<'a> TokenSim<'a> {
             };
             let snapshot = fa.inner().rsi_factors(&self.token);
             let snap = snapshot.unwrap_or_default();
-            let (p, rel, subst, last_tick, esb_latest, created_state) = {
+            let (
+                p,
+                rel,
+                subst,
+                last_tick,
+                esb_latest,
+                created_state,
+                pool_inflow,
+                state_platform,
+                state_quote,
+                state_supply,
+                state_grad_thr,
+            ) = {
                 let st = fa
                     .inner()
                     .get_token_state(&self.token)
@@ -1593,8 +1649,27 @@ impl<'a> TokenSim<'a> {
                     st.last_tick_at,
                     latest_qualifying_esb_ts(st, ts),
                     st.created_at_ms,
+                    st.pool_inflow_bnb,
+                    st.platform.clone(),
+                    st.quote_token.clone(),
+                    st.total_supply,
+                    st.graduation_threshold_bnb,
                 )
             };
+            if let Some(pl) = state_platform {
+                if !pl.is_empty() {
+                    self.fa_platform = pl;
+                }
+            }
+            if state_quote.is_some() {
+                self.quote_token_state = state_quote;
+            }
+            if state_supply > 0.0 {
+                self.total_supply_state = state_supply;
+            }
+            if state_grad_thr.is_some() {
+                self.graduation_threshold_bnb = state_grad_thr;
+            }
             if self.created_at_ms_state == 0.0 && created_state != 0.0 && !created_state.is_nan() {
                 self.created_at_ms_state = created_state;
             }
@@ -1624,7 +1699,12 @@ impl<'a> TokenSim<'a> {
                 subst_at: subst,
                 water_at: subst.or(last_tick),
                 esb_latest,
+                pool_inflow_bnb: pool_inflow,
             };
+            // corrected graduationProgress (global learned quote threshold timeline)
+            self.data[i].market[5] = self
+                .graduation_progress_at(i, ts)
+                .unwrap_or(f64::NAN);
             self.p_tree.update(i, p);
             self.rel_tree.update(i, rel);
             // sell evaluation at tick i (post process_tick)
@@ -1904,6 +1984,36 @@ pub fn generate_ml_dataset(
     let pack = SellPack::from_engine(engine)?;
     let global_first_ts = ticks.first().map(|t| t.timestamp).unwrap_or(0.0);
     let global_last_ts = ticks.last().map(|t| t.timestamp).unwrap_or(0.0);
+    // Global graduation threshold learning timeline (engine consumes events in
+    // chronological order; first note_graduation per quote token wins).
+    let mut quote_first_event: HashMap<Option<String>, (f64, f64)> = HashMap::new();
+    for ev in graduation_events {
+        let plat = token_meta
+            .get(&ev.token)
+            .and_then(|m| m.get("platform"))
+            .filter(|v| v.truthy())
+            .map(|v| v.js_to_string())
+            .unwrap_or_default();
+        if plat != "flap" {
+            continue;
+        }
+        let funds = match &ev.funds_bnb {
+            JsJsonValue::Number(n) if *n > 0.0 => *n,
+            _ => continue,
+        };
+        let key: Option<String> = match &ev.quote_token {
+            JsJsonValue::String(s) if !s.is_empty() => Some(s.to_lowercase()),
+            _ => None,
+        };
+        let ent = quote_first_event.entry(key).or_insert((ev.ts_ms, funds));
+        if ev.ts_ms < ent.0 {
+            *ent = (ev.ts_ms, funds);
+        }
+    }
+    let (fp_grad_funds, fp_grad_anchor) = {
+        let fp = fa.inner().factor_params();
+        (fp.graduation_funds_bnb, fp.graduation_anchor_bnb)
+    };
 
     // Group graduation events by token.
     let mut grad_by_token: HashMap<String, Vec<GradEvent>> = HashMap::new();
@@ -1978,6 +2088,7 @@ pub fn generate_ml_dataset(
             subst_at: None,
             water_at: None,
             esb_latest: None,
+            pool_inflow_bnb: f64::NAN,
         };
         let tracker = if lifecycle_cfg.is_some() {
             Some(TokenLifecycleTracker::default())
@@ -2005,6 +2116,13 @@ pub fn generate_ml_dataset(
             global_first_ts,
             global_last_ts,
             created_at_ms_state,
+            fa_platform: platform.clone(),
+            quote_token_state: None,
+            total_supply_state: 0.0,
+            graduation_threshold_bnb: None,
+            fp_graduation_funds_bnb: fp_grad_funds,
+            fp_graduation_anchor_bnb: fp_grad_anchor,
+            quote_first_event: &quote_first_event,
             data: vec![nan_td; tlen],
             p_tree: MaxSeg::new(tlen),
             rel_tree: MaxSeg::new(tlen),
@@ -2113,6 +2231,7 @@ pub fn generate_ml_dataset(
         "n_rows": summary.frames,
         "n_features": schema.len(),
         "feature_keys": schema,
+        "sell_legs": pack.legs.iter().map(|l| json!({"id": l.id, "name": l.name, "immediate": l.immediate})).collect::<Vec<_>>(),
         "exits_by_reason": summary.exits_by_reason,
         "tokens_seen": summary.tokens_seen,
         "tokens_processed": summary.tokens_processed,
