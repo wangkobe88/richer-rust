@@ -1144,3 +1144,31 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
 }
+
+#[test]
+fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1-legmerge.json"),
+    )
+    .expect("read legmerge pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse legmerge pack json");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "legmerge validate_pack errors: {:?}", res.errors);
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 10, "4 合并通用腿 + 6 特殊腿 = 10");
+    let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46]);
+    for l in &legs[..4] {
+        let c = l["condition"].as_str().unwrap();
+        assert!(c.starts_with("(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND "), "通用合并腿前缀: {c}");
+        assert!(c.contains("famousBuySharePct >= 3"));
+        assert!(c.contains("tokenAgeAtHighestPriceSec >= 10"));
+        assert!(!c.contains("tokenType == \"strong_market_maker\" AND "), "不得残留单类型前缀");
+    }
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json")).expect("main");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    assert_eq!(&legs[4..], &main_v["definition"]["buyLegs"].as_array().unwrap()[20..], "6 条特殊腿须与 v50 主包 P40..P46 逐字相同");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+}
