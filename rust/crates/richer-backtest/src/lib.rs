@@ -21,6 +21,7 @@ pub mod gzip;
 pub mod init;
 pub mod js_json;
 pub mod logging;
+pub mod ml_dataset;
 pub mod parallel_plan;
 pub mod pattern_scan;
 pub mod prebuy;

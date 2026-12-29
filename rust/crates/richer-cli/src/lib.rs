@@ -6,6 +6,7 @@
 //! `legacy/README.md`.
 
 pub mod backtest;
+pub mod ml_dataset;
 pub mod backtest_prod;
 pub mod build_token_profiles;
 pub mod case_sync;
@@ -209,6 +210,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         Some("condition") => condition::run_batch(),
         Some("condition-bench") => condition::run_bench(),
         Some("backtest") => backtest::run_backtest_cli(&args[1..]),
+        Some("ml-dataset") => ml_dataset::run_cli(&args[1..]),
         Some("build-wallet-profiles") => wallet_profiles::run_cli_subcommand(&args[1..]),
         Some("scan-unknown-factors") => {
             scan_unknown_factors::run_cli_subcommand(&args[1..])
