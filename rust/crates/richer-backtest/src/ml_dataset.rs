@@ -1044,6 +1044,9 @@ impl<'a> TokenSim<'a> {
     }
 
     fn process_tick_sell_eval(&mut self, t: usize) -> Result<(), String> {
+        if self.open_count == 0 {
+            return Ok(());
+        }
         let ts = self.data[t].ts;
         let cur = self.data[t].cur_bnb;
         // peakProfitPct running max advances on every build_factor_map at tick t
@@ -1225,6 +1228,9 @@ impl<'a> TokenSim<'a> {
         grid_ts: f64,
         is_main_loop_advance: bool,
     ) -> Result<(), String> {
+        if self.open_count == 0 {
+            return Ok(());
+        }
         if is_main_loop_advance {
             self.advance_pending_at(grid_ts, state_t)?;
         }
@@ -1285,7 +1291,7 @@ impl<'a> TokenSim<'a> {
         let price_usd = self.data[state_t].price_usd;
         let price_bnb = self.data[state_t].cur_bnb;
         for id in cand {
-            if self.entries[id].closed {
+            if self.entries[id].closed || self.entries[id].fire_ts > grid_ts {
                 continue;
             }
             let selected = self.eval_selected(state_t, grid_ts, &self.entries[id])?;
@@ -1629,6 +1635,18 @@ impl<'a> TokenSim<'a> {
             self.buy_deb
                 .touch_virtual(&self.token, Some(&tick_val), Some(&JsNum::Number(vt)))
                 .map_err(|e| format!("ml-dataset buy debounce touch: {}", e.message()))?;
+            // If the next tick of this token arrives at/after the debounce due
+            // time, the pending fire is dispatched before processing that tick
+            // (engine advances all token debouncers on every global tick); fire
+            // it now with anchor = i so the entry exists for the inter-tick gap.
+            if i + 1 < tlen {
+                let next_vt = self.ticks[i + 1].vt.unwrap_or(self.ticks[i + 1].timestamp);
+                let early_fires = self.buy_deb.advance(next_vt);
+                for ev in early_fires {
+                    let fire_ts = ev.fire_ts.to_number();
+                    self.record_frame_and_maybe_open(fa, fire_ts, i, meta_platform)?;
+                }
+            }
             // gap scan events for gap (ts, next_ts]
             if i + 1 < tlen {
                 let next_ts = self.ticks[i + 1].timestamp;
@@ -1779,6 +1797,14 @@ fn build_feature_schema(
             continue;
         }
         keys.push(k.clone());
+    }
+    // Conditionally-emitted FA keys (e.g. holderTrend*) are not always present
+    // on the single probe frame; get_factor_keys probes the full literal set.
+    for k in probe.inner_mut().get_factor_keys(1100.0).into_iter() {
+        if k == "tokenType" {
+            continue;
+        }
+        keys.push(k);
     }
     keys.sort();
     keys.dedup();
