@@ -1467,3 +1467,30 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     }
     assert_eq!(v56p30_def, v56["definition"]);
 }
+
+
+#[test]
+fn newlegs_candidate_pack_validates_and_matches_main_sell_legs() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
+        .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-newlegs-v1.json"))
+        .expect("read newlegs pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse newlegs");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "newlegs validate_pack errors: {:?}", res.errors);
+    assert_eq!(v["name"], "trading-standard-rsi-newlegs-v1");
+    let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 5);
+    let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+    assert_eq!(prios, vec![50, 51, 52, 53, 54]);
+    let conds: Vec<&str> = legs.iter().map(|l| l["condition"].as_str().unwrap()).collect();
+    assert!(conds[0].contains("max10sDropPct >= 35") && conds[0].contains("curBlkRecoveryRatio >= 0.6"));
+    assert!(conds[1].contains("mcapFromPeakPct >= 2 AND mcapFromPeakPct <= 12"));
+    assert!(conds[2].contains("zigzagCycleCount >= 1") && conds[2].contains("zigzagCycleNewHighCount >= 1"));
+    assert!(conds[3].contains("minVsFirstPricePct < 0"));
+    assert!(conds[4].contains("shakeoutReclaim == 1"));
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+}

@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "name": "trading-standard-rsi-newlegs-v1",
+  "description": "全新独立买入臂策略（2026-12-29 初稿，5 条新买腿：急跌长下影恐慌承接 / 突破前高浅回踩 / ZigZag多波higher-low / 破发洗盘后收复发行价 / 深V洗盘收复前高确认；与主包现有 12 条买腿无关；卖腿沿用主包 9 条卖腿逐字；cards=4/maxExecutions=1/signalGate 3/3）。依据 12 条现有腿骨架推导，阈值均为初稿，先在最新 6 窗（g08~g13）初测。",
+  "version": 1,
+  "definition": {
+    "buyLegs": [
+      {
+        "action": "buy",
+        "priority": 50,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND evenClusterHoldCircPct <= 41.9 AND famousBuySharePct >= 3 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND idleSecSinceLastSubstantialTick < 1.9 AND tokenAgeAtHighestPriceSec >= 10 AND tokenAgeSec >= 15 AND tokenAgeSec <= 300 AND marketCap >= 5 AND marketCap <= 25 AND max10sDropPct >= 35 AND max10sDropPct < 70 AND curBlkRecoveryRatio >= 0.6 AND dipActive == 1 AND dipReboundPct >= 15 AND actBuyBnb >= 0.5 AND curBlockSellSharePct <= 40 AND tradesNetBuyRatioShortWin >= 40 AND priceVsPrevBlockClosePct > 0 AND rsiLife <= 40 AND rsiLife > rsiLifePrev AND tailBuyBnb4s >= 0.03 AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND uniqueTraderCount >= 18 AND holdersExDust >= 10",
+        "cards": 4,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "急跌长下影恐慌承接：六类主流币种（late 需市值<25）、可交易≥12s、币龄15~300s、市值5~25 BNB；10秒内曾急跌 35%~70%，当前块下影收回率≥0.6（已收回当块振幅大半）、dip 后自低点反弹≥15%、当前主动买额≥0.5 BNB 且卖盘占比≤40%、短窗净买占比≥40%、价格高于上块收盘、RSI≤40且回升；近4秒尾买≥0.03 BNB且尾买占比达标；独立交易者≥18、去尘持有人≥10、等额簇≤41.9%、famous买入占比≥3%、famous近30s卖/全史买<40%、近1.9s有足额成交、到峰年龄≥10s。"
+      },
+      {
+        "action": "buy",
+        "priority": 51,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND evenClusterHoldCircPct <= 41.9 AND famousBuySharePct >= 3 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND idleSecSinceLastSubstantialTick < 1.9 AND tokenAgeAtHighestPriceSec >= 10 AND tokenAgeSec >= 15 AND tokenAgeSec <= 300 AND mcapFromPeakPct >= 2 AND mcapFromPeakPct <= 12 AND reboundFromPostPeakLowPct >= 1 AND reboundFromPostPeakLowPct <= 8 AND chg5Pct >= -10 AND chg5Pct <= 5 AND trendSlope > 0 AND priceVsPrevBlockClosePct > 0 AND rsiLife >= 35 AND rsiLife <= 58 AND rsiLife > rsiLifePrev AND blockVolShrinkPct <= 65 AND curBlockSellSharePct <= 40 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.02 AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND uniqueTraderCount >= 21 AND top1HolderCircPct <= 25 AND maxBlockBuyCircPct <= 62.8",
+        "cards": 4,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "突破前高浅回踩确认：六类主流币种（late 需市值<25）、可交易≥12s、币龄15~300s；价格距前高仅回撤 2%~12%、自峰后低点反弹 1%~8%、近5秒涨跌在 −10%~+5%、趋势斜率>0；价格高于上块收盘、RSI 在 35~58 且回升；块成交额收缩≤65%、当前块卖盘≤40%、无捆绑砸盘；近4秒尾买≥0.02 BNB且尾买占比达标；独立交易者≥21、top1 持仓占流通≤25%、单块买入占流通≤62.8%、等额簇≤41.9%、famous买入占比≥3%、famous近30s卖/全史买<40%、近1.9s有足额成交、到峰年龄≥10s。"
+      },
+      {
+        "action": "buy",
+        "priority": 52,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND evenClusterHoldCircPct <= 41.9 AND famousBuySharePct >= 3 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND idleSecSinceLastSubstantialTick < 1.9 AND tokenAgeAtHighestPriceSec >= 10 AND tokenAgeSec >= 30 AND tokenAgeSec <= 600 AND zigzagCycleCount >= 1 AND zigzagCycleNewHighCount >= 1 AND zigzagMaxPullbackPct >= 10 AND zigzagMaxPullbackPct <= 30 AND dipActive == 1 AND dipTriggerDropPct >= -22 AND dipReboundPct >= 15 AND mcapFromPeakPct <= 25 AND priceVsPrevBlockClosePct > 0 AND rsiLife <= 50 AND rsiLife > rsiLifePrev AND blockVolShrinkPct <= 65 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND uniqueTraderCount >= 21 AND max10sDropPct < 45",
+        "cards": 4,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "ZigZag 多波 higher-low 再启动：六类主流币种（late 需市值<25）、可交易≥12s、币龄30~600s；已完成至少一轮 ZigZag 上升-回撤且出现过新高（zigzagCycleCount≥1、zigzagCycleNewHighCount≥1、最大回撤 10%~30%）；当前 dip 活跃且 dip 跌幅不超过−22%、自低点反弹≥15%、距峰回撤≤25%；价格高于上块收盘、RSI≤50且回升；块成交额收缩≤65%、当前块卖盘≤45%、无捆绑砸盘；近4秒尾买≥0.015 BNB且尾买占比达标；独立交易者≥21、10秒最大跌幅<45%、等额簇≤41.9%、famous买入占比≥3%、famous近30s卖/全史买<40%、近1.9s有足额成交、到峰年龄≥10s。"
+      },
+      {
+        "action": "buy",
+        "priority": 53,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND evenClusterHoldCircPct <= 41.9 AND famousBuySharePct >= 3 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND idleSecSinceLastSubstantialTick < 1.9 AND tokenAgeAtHighestPriceSec >= 10 AND tokenAgeSec >= 30 AND tokenAgeSec <= 600 AND minVsFirstPricePct < 0 AND currentVsLaunchPct >= 0 AND currentVsLaunchPct <= 30 AND dipActive == 1 AND dipReboundPct >= 15 AND priceVsPrevBlockClosePct > 0 AND rsiLife <= 45 AND rsiLife > rsiLifePrev AND blockVolShrinkPct <= 65 AND curBlockSellSharePct <= 45 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND uniqueTraderCount >= 18 AND holdersExDust >= 10 AND max10sDropPct < 50",
+        "cards": 4,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "破发洗盘后收复发行价：六类主流币种（late 需市值<25）、可交易≥12s、币龄30~600s；历史可靠最低价曾跌破首笔成交价（minVsFirstPricePct<0=曾破发），当前价格回到发行价上方 0%~30% 区间；dip 活跃且自低点反弹≥15%、价格高于上块收盘、RSI≤45且回升；块成交额收缩≤65%、当前块卖盘≤45%、无捆绑砸盘、10秒最大跌幅<50%；近4秒尾买≥0.015 BNB且尾买占比达标；独立交易者≥18、去尘持有人≥10、等额簇≤41.9%、famous买入占比≥3%、famous近30s卖/全史买<40%、近1.9s有足额成交、到峰年龄≥10s。"
+      },
+      {
+        "action": "buy",
+        "priority": 54,
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND evenClusterHoldCircPct <= 41.9 AND famousBuySharePct >= 3 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND idleSecSinceLastSubstantialTick < 1.9 AND tokenAgeAtHighestPriceSec >= 10 AND tokenAgeSec >= 15 AND tokenAgeSec <= 300 AND shakeoutReclaim == 1 AND mcapFromPeakPct <= 20 AND priceVsPrevBlockClosePct > 0 AND rsiLife <= 55 AND blockVolShrinkPct <= 75 AND curBlockSellSharePct <= 40 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.015 AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND uniqueTraderCount >= 18",
+        "cards": 4,
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "description": "深 V 洗盘收复前高确认：六类主流币种（late 需市值<25）、可交易≥12s、币龄15~300s；FA 洗盘状态机确认发生过 ≥12% 急跌后已收复跌前高点并站稳（shakeoutReclaim==1）；距峰回撤≤20%、当前价高于上块收盘、RSI≤55、块成交额收缩≤75%、当前块卖盘≤40%、无捆绑砸盘；近4秒尾买≥0.015 BNB且尾买占比达标；独立交易者≥18、等额簇≤41.9%、famous买入占比≥3%、famous近30s卖/全史买<40%、近1.9s有足额成交、到峰年龄≥10s。"
+      }
+    ],
+    "sellLegs": [
+      {
+        "id": "stallStop",
+        "name": "断流止损-无成交超时55s全清（稀疏盘豁免：没热∧没人卖∧人少 → 120s）",
+        "action": "sell",
+        "priority": 0,
+        "condition": "(idleSecSinceLastSubstantialTick >= 55 AND (tradesPerSecSinceLaunch > 0.05 OR tradesPerSecSinceLaunch IS NULL OR sinceLaunchTrades > 30 OR sinceLaunchTrades IS NULL OR tradesNetBuyRatioLongWin < 75 OR tradesNetBuyRatioLongWin IS NULL OR holdersExSybil > 5 OR holdersExSybil IS NULL)) OR (idleSecSinceLastSubstantialTick >= 120 AND (tradesPerSecSinceLaunch <= 0.05 AND sinceLaunchTrades <= 30 AND tradesNetBuyRatioLongWin >= 75 AND holdersExSybil <= 5))",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "stalledScanAfterSec": 45,
+        "description": "断流止损（保命腿，最高优先级 0、绕过确认窗立即卖、冷却 10 秒）：距上一笔足额成交（≥0.01 BNB）超过 55 秒 → 立即全清；若同时属于稀疏盘（自发行平均每秒成交 ≤0.05 笔、总成交 ≤30 笔、长期净买占比 ≥75%=没人卖、去 Sybil 持有人 ≤5=人少），则放宽到 120 秒才全清 —— 盘面彻底没量时尽早离场，避免死票拖住资金。"
+      },
+      {
+        "id": "hardStopLoss",
+        "name": "硬止损-浮亏30%全清(兜底)",
+        "cards": "all",
+        "priority": 2,
+        "condition": "profitPercent <= -30",
+        "cumulativeLossLockPct": -22,
+        "cooldownSec": null,
+        "description": "硬止损兜底（最后防线）：持仓浮亏达到或超过 30% → 全清；确认窗 3500ms / 至少 8 个新 tick / 最长等 120 秒，无有效成本锚时不触发；不设最大执行次数，卖出失败会持续重试直到清仓。",
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 8,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "graduationTakeProfit1",
+        "name": "毕业止盈①-进度90%卖半",
+        "cards": 2,
+        "priority": 3,
+        "condition": "graduationProgress >= 0.9",
+        "cooldownSec": null,
+        "description": "毕业止盈①：可靠价市值达到毕业进度 90% 时卖出 2 张卡（留少量仓位到毕业；最多执行 1 次；确认窗 3500ms / 至少 5 个新 tick / 最长 120 秒）。",
+        "maxExecutions": 1,
+        "sellDebounce": {
+          "debounceMs": 3500,
+          "minTicks": 5,
+          "maxWaitMs": 120000
+        },
+        "bypassDebounce": false
+      },
+      {
+        "id": "profitTakeProfit100",
+        "name": "收益100%止盈-回踩落袋1卡",
+        "action": "sell",
+        "priority": 7,
+        "condition": "profitPercent > 100 AND fallLegDepthPct >= 5",
+        "cards": 1,
+        "maxExecutions": 2,
+        "cooldownSec": 60,
+        "bypassDebounce": false,
+        "sellDebounce": {
+          "debounceMs": 1500,
+          "minTicks": 3,
+          "maxWaitMs": 60000
+        },
+        "description": "收益 100% 止盈（回踩落袋）：浮盈 >100% 且出现 ≥5% 的确认下跌腿 → 卖 1 张卡（最多 2 次、冷却 60 秒；确认窗 1500ms / 至少 3 个新 tick / 最长 60 秒）；上涨途中不卖，只在确认回踩时落袋一小部分利润。"
+      },
+      {
+        "id": "entrySmallSellBundleExit",
+        "name": "买入后小额捆绑砸盘-回撤确认全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 0,
+        "condition": "secSinceEntrySmallSellBundle <= 30 AND drawdownFromHighestSinceLastBuy <= -20",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "买入后小额捆绑砸盘离场：买入后同一区块内出现 ≥10 个卖方钱包各卖 0.015~0.15 BNB，且其中 ≥80% 的卖方此前没有买入过本票（马甲/分发特征）→ 30 秒内持仓期最高点回撤 ≥20% → 立即全清（绕过确认窗与卖出门层）。"
+      },
+      {
+        "id": "highProfitNoBackingExit",
+        "name": "高点无背书止盈-全清",
+        "action": "sell",
+        "cards": "all",
+        "priority": 2,
+        "condition": "peakProfitPct >= 180 AND tokenAgeSec >= 30 AND famousLifetimeBuyBnb < 0.47",
+        "bypassDebounce": true,
+        "cooldownSec": 10,
+        "maxExecutions": null,
+        "description": "高点无背书止盈：持仓期可靠价峰值浮盈曾达到 ≥180%、币龄 ≥30 秒，且 famous 名单钱包全史累计买入 <0.47 BNB（没有 famous 背书）→ 立即全清落袋（曾达高点即成立，不要求当前仍在最高点；绕过确认窗与卖出门层，冷却 10 秒）。"
+      },
+      {
+        "id": "rsiExhaustStall",
+        "name": "上涨后缩量滞涨全清（RSI 高位·分支A）",
+        "action": "sell",
+        "priority": 10,
+        "condition": "(profitPercent >= 8 AND tradedBlkChg10Pct >= 6 AND blockVolShrinkPct <= 60 AND curBlockSellSharePct >= 50 AND rsiLife >= 60)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "上涨后缩量滞涨止盈（分支 A，RSI 高位）：浮盈 ≥8%、近 10 个交易块涨幅 ≥6%、块成交额收缩 ≤60%、当前块卖盘占比 ≥50%、RSI ≥60 → 立即全清；上涨末段量能背离且卖盘抬头时落袋。"
+      },
+      {
+        "id": "rsiExhaustReversal",
+        "name": "上涨后缩量反转全清（分支B：利润≥6%）",
+        "action": "sell",
+        "priority": 11,
+        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "上涨后缩量反转止盈（分支 B）：浮盈 ≥6%、近 10 个交易块涨幅 ≥4%、块成交额收缩 ≤65%、当前价跌破上一块收盘价且 RSI 回落 → 立即全清；锁定中段利润。"
+      },
+      {
+        "id": "rsiExhaustLateReversal",
+        "name": "上涨后缩量反转全清（分支C：利润≥15%）",
+        "action": "sell",
+        "priority": 12,
+        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "cards": "all",
+        "maxExecutions": null,
+        "cooldownSec": 10,
+        "bypassDebounce": true,
+        "description": "上涨后缩量反转止盈（分支 C）：浮盈 ≥15%、近 10 个交易块涨幅 ≥4%、块成交额收缩 ≤70%、当前价跌破上一块收盘价且 RSI 回落 → 立即全清；锁住较大浮盈。"
+      }
+    ]
+  }
+}
