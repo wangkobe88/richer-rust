@@ -14849,3 +14849,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **legmerge 六窗引擎回测**（frozen cache，182 HEAD `8402a19`；`rsi-legmerge-*`：w0 `3d2aea7f` / w1 `84d1c3bf` / w2 `a2fb11e4` / w3 `9ca9afea` / wp1 `26e48c8d` / wp2 `f68cd76f`；6/6 rc=0、完整性 6/6 0/0/0）：逐窗与 v50（bmerge）**stats 精确相同**（w0 26/0.031173/88.46%、w1 17/0.022829/76.47%、w2 13/0.002805/61.54%、w3 23/0.025254/86.96%、wp1 14/0.011659/92.86%、wp2 29/0.018405/79.31%；合计 130 回合 / 122 票 / 81.97% / +0.112124 / 21.28%）。
 - **另一个 B 家族候选并入评估**：bpull2（139 回合 / 10.50%）若也加入主包，bmerge 尚无的重叠外回合 71 个 / +0.002077 BNB / 成本 0.284（ROI 0.7%），会把总 ROI 从 21.28% 摊到约 14.08% → 不建议并入；bpull/bpull2s 更弱。
 - 结论：**20 条通用买腿可以机械合并为 4 条 OR-tokenType 分支腿且六窗结果逐位相同（10 买/9 卖）**；是否把 legmerge 落成 v51 待用户裁定（主包 v50、实盘 `74ac2fe3` 未动）。
+
+## T520 2026-12-29 落定主包 v51（通用买腿 20→4 合并，10 买/9 卖）+ 实盘重启待 NEX 持仓处置
+
+- 用户裁定「可以」（同意把 legmerge 落主包 v51 并同步实盘重启）：主包 `trading-standard-rsi-v1` v50 → v51 = legmerge 定义（4 条 OR-tokenType 分支腿 P20/P25/P30/P35 + 特殊腿 P40/P42/P43/P44/P45/P46 = 10 买腿 / 9 卖腿；卖腿 9 不变；patternType 6 个覆盖不变）。测试 `rsi_pack_spec` 28/28、`pattern_type` 5/5、`hot_pullback_pack_spec` 1/1、`w6_server` 2/2。提交 `68d8341`。
+- 182 部署：`strategy deploy --pack-file config/strategy-packs/trading-standard-rsi-v1.json --commit` → `买 10 腿 / 卖 9 腿`，DB `f68d2da1` v50 → v51。
+- 实盘：运行中 `74ac2fe3`（live-rsi-v50-20261229，v50 进程）于 05:22:13Z 刚买入 **NEX `0xcA52000000000000000000ae00Af0CbD07637777`**（flap，P33 腿，0.003 BNB / 3 卡，得 300502.849 tokens，@4.6168e-6 USD；最新 tick price_bnb≈9.2519e-9 → 约 0.00278 BNB，浮亏约 −7.3%）。按 live-restart-positions-check 纪律，**有持仓不自行重启**——v51 重启待用户裁定（等卖腿平仓后重启 / 先卖再重启 / 带仓重启）。
