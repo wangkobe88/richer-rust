@@ -15,6 +15,10 @@
 //!   （秒，as-of）；仅在离开可交易集合后存在，重新进入可交易集合清零；当前可交易 /
 //!   从未进入过可交易类别 / 未记录 → `None`（null，条件裸比较恒 false，不误触发）。
 //!   由引擎/回测评估前从生命周期 tracker 注入（不来自 FA 因子表）。
+//! - `tokenAgeAtHighestPriceSec` = 首次达到买入前最高可靠价时的代币年龄（秒）=
+//!   `(highestPriceAt - createdAtMs) / 1000`；由 FA `rsi_factors` 从 TokenState
+//!   填充（不扩 490 键集），创建时间缺失 / 无可靠价 / 最高价早于创建 → None
+//!   （条件裸比较 fail-closed，防缺证据入场）。
 
 /// 派生合成因子键。
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
@@ -37,9 +41,12 @@ pub const FAMOUS_HOLD_BUY_RATIO_PCT_KEY: &str = "famousHoldBuyRatioPct";
 /// famous 30s 卖出额 ÷ famous 全史买入额（%）= `recentFamousSell30sBnb / famousLifetimeBuyBnb × 100`。
 /// 历史买入额缺失/非有限/≤0 或 30s 卖出缺失/非有限/负 → None（条件用 IS NULL 臂 fail-open）。
 pub const FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY: &str = "famousSell30ToLifetimePct";
+/// 到达买入前最高可靠价时的代币年龄（秒，as-of）= `(highestPriceAt - createdAtMs)/1000`。
+/// 创建时间缺失 / 无可靠高点 / 最高点早于创建 → None（条件裸比较 fail-closed）。
+pub const TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY: &str = "tokenAgeAtHighestPriceSec";
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 8] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 9] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
@@ -48,6 +55,7 @@ pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 8] = [
     TOKEN_CARDS_KEY,
     FAMOUS_HOLD_BUY_RATIO_PCT_KEY,
     FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
+    TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。
@@ -118,6 +126,22 @@ pub fn famous_sell_30_to_lifetime_pct(
     }
 }
 
+/// `tokenAgeAtHighestPriceSec` 派生公式：`(highestPriceAtMs - createdAtMs) / 1000`。
+/// 任一缺失/非有限，或 created ≤ 0、highest < created → None。
+pub fn token_age_at_highest_price_sec(
+    created_at_ms: Option<f64>,
+    highest_price_at_ms: Option<f64>,
+) -> Option<f64> {
+    match (created_at_ms, highest_price_at_ms) {
+        (Some(c), Some(h))
+            if c.is_finite() && h.is_finite() && c > 0.0 && h >= c =>
+        {
+            Some((h - c) / 1000.0)
+        }
+        _ => None,
+    }
+}
+
 pub fn tail_buy_share_4s(tail_buy_bnb4s: Option<f64>, act_total_bnb: Option<f64>) -> Option<f64> {
     match (tail_buy_bnb4s, act_total_bnb) {
         (Some(num), Some(den)) if num.is_finite() && den.is_finite() && den > 0.0 => {
@@ -165,6 +189,24 @@ mod tests {
     }
 
     #[test]
+    fn derive_token_age_at_highest_price() {
+        assert_eq!(
+            token_age_at_highest_price_sec(Some(1_000_000.0), Some(1_004_000.0)),
+            Some(4.0)
+        );
+        assert_eq!(
+            token_age_at_highest_price_sec(Some(1_000_000.0), Some(1_000_000.0)),
+            Some(0.0)
+        );
+        assert_eq!(token_age_at_highest_price_sec(Some(1_000_000.0), Some(999_000.0)), None);
+        assert_eq!(token_age_at_highest_price_sec(Some(0.0), Some(1_000.0)), None);
+        assert_eq!(token_age_at_highest_price_sec(None, Some(1_000.0)), None);
+        assert_eq!(token_age_at_highest_price_sec(Some(1_000.0), None), None);
+        assert_eq!(token_age_at_highest_price_sec(Some(f64::NAN), Some(1_000.0)), None);
+        assert_eq!(token_age_at_highest_price_sec(Some(1_000.0), Some(f64::INFINITY)), None);
+    }
+
+    #[test]
     fn synthetic_key_sets() {
         assert!(is_synthetic_derived_key(TAIL_BUY_SHARE4S_KEY));
         assert!(is_synthetic_factor_key(TAIL_BUY_SHARE4S_KEY));
@@ -204,6 +246,9 @@ mod tests {
             synthetic_dependency_keys(FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY),
             &["famousLifetimeBuyBnb"]
         );
+        assert!(is_synthetic_derived_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
+        assert!(is_synthetic_factor_key(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY));
+        assert!(synthetic_dependency_keys(TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY).is_empty());
     }
 
     #[test]

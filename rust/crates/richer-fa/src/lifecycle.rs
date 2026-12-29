@@ -164,6 +164,14 @@ impl FactorAggregator {
             snap.recent_famous_sell_30s_bnb = s
                 .last_tick_at
                 .map(|now| crate::famous::famous_sell_window_bnb_30s(s, now));
+            snap.token_age_at_highest_price_sec = if s.created_at_ms_null {
+                None
+            } else {
+                richer_core::synthetic::token_age_at_highest_price_sec(
+                    Some(s.created_at_ms),
+                    s.highest_price_at,
+                )
+            };
             snap
         })
     }

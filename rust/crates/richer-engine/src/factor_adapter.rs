@@ -100,6 +100,13 @@ fn derived_famous_sell_30_to_lifetime_from_fr(
     )
 }
 
+/// 从 RSI 快照派生 `tokenAgeAtHighestPriceSec`（到达买入前最高价时的代币年龄秒数）。
+fn derived_token_age_at_highest_price_from_snapshot(
+    snapshot: Option<&richer_core::rsi::RsiFactorSnapshot>,
+) -> Option<f64> {
+    snapshot.and_then(|s| s.token_age_at_highest_price_sec)
+}
+
 /// 给 `FactorResults` 附加 RSI 合成因子 + 派生合成因子 `tailBuyShare4s`
 /// （None 快照 = 只注入派生键；派生键始终注入，缺分母时为 Null 供 IS NULL 判）。
 pub fn with_rsi_factors(
@@ -113,7 +120,8 @@ pub fn with_rsi_factors(
     ));
     let famous_hold_buy_ratio = derived_famous_hold_buy_ratio_from_fr(&fr);
     let famous_sell_30_to_lifetime = derived_famous_sell_30_to_lifetime_from_fr(&fr, snapshot);
-    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(19);
+    let token_age_at_highest_price = derived_token_age_at_highest_price_from_snapshot(snapshot);
+    let mut pairs: Vec<(&'static str, Option<f64>)> = Vec::with_capacity(20);
     if let Some(snapshot) = snapshot {
         pairs.extend(snapshot.pairs());
     }
@@ -132,6 +140,10 @@ pub fn with_rsi_factors(
     pairs.push((
         richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
         famous_sell_30_to_lifetime,
+    ));
+    pairs.push((
+        richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
+        token_age_at_highest_price,
     ));
     fr.with_extra_numbers(pairs)
 }
@@ -217,6 +229,16 @@ pub fn inject_rsi_into_jsval(
     upsert(
         &mut entries,
         richer_core::synthetic::FAMOUS_SELL_30_TO_LIFETIME_PCT_KEY,
+        val,
+    );
+    let token_age_at_highest_price = derived_token_age_at_highest_price_from_snapshot(snapshot);
+    let val = match token_age_at_highest_price {
+        Some(n) => JsVal::Number(n),
+        None => JsVal::Null,
+    };
+    upsert(
+        &mut entries,
+        richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
         val,
     );
     JsVal::Object(std::sync::Arc::new(entries))
@@ -569,5 +591,40 @@ mod tests {
         assert_eq!(out4.prop("a").js_to_number(), 1.0);
         let none = inject_token_cards(&out4, None);
         assert!(matches!(get(&none), Some(JsVal::Null)));
+    }
+
+    #[test]
+    fn inject_token_age_at_highest_price_in_both_paths() {
+        use richer_core::rsi::RsiFactorSnapshot;
+        use richer_strategy::strategy::value::JsVal;
+        let snap = RsiFactorSnapshot {
+            token_age_at_highest_price_sec: Some(4.0),
+            ..Default::default()
+        };
+        let key = richer_core::synthetic::TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY;
+        let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(56.1))]);
+        let fr = with_rsi_factors(base, Some(&snap));
+        assert!(matches!(factor_results_get(&fr, key), Some(JsValue::Number(n)) if (*n - 4.0).abs() < 1e-12));
+        let js = JsVal::Object(std::sync::Arc::new(vec![(
+            "tokenAgeSec".to_string(),
+            JsVal::Number(56.1),
+        )]));
+        let out = inject_rsi_into_jsval(&js, Some(&snap));
+        match &out {
+            JsVal::Object(arc) => {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Number(n)) if (n - 4.0).abs() < 1e-12));
+            }
+            _ => panic!("expected object"),
+        }
+        // 缺快照 → Null（裸比较 fail-closed）
+        let out_none = inject_rsi_into_jsval(&js, None);
+        match &out_none {
+            JsVal::Object(arc) => {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Null)));
+            }
+            _ => panic!("expected object"),
+        }
     }
 }

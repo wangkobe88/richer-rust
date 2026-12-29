@@ -696,3 +696,32 @@ fn fs30_threshold_relax_candidate_packs_validate_and_match_main_sell_legs() {
         assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v48 逐字相同");
     }
 }
+
+#[test]
+fn peak_time_candidate_packs_validate_and_carry_token_age_at_highest_price_gate() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    for (file, threshold) in [
+        ("trading-standard-rsi-v1-peak10.json", 10),
+        ("trading-standard-rsi-v1-peak15.json", 15),
+    ] {
+        let text = std::fs::read_to_string(root.join("config/strategy-packs").join(file))
+            .unwrap_or_else(|e| panic!("read {file}: {e}"));
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {file}: {e}"));
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{file} validate_pack errors: {:?}", res.errors);
+        let buy_legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(buy_legs.len(), 25, "{file} buyLegs len");
+        let suffix = format!(" AND tokenAgeAtHighestPriceSec >= {threshold}");
+        for l in buy_legs {
+            let c = l["condition"].as_str().expect("condition");
+            assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
+        }
+        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v48 逐字相同");
+    }
+}

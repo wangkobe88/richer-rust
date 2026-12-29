@@ -178,6 +178,9 @@ pub struct RsiFactorSnapshot {
     /// famous 近 30s 卖出额（BNB，as-of 最近 tick）；由 FA `rsi_factors` 从
     /// `_famous_sell_events` 填充（不扩 490 键集），无数据 → None。
     pub recent_famous_sell_30s_bnb: Option<f64>,
+    /// 买入前最高可靠价出现时的代币年龄（秒，as-of）= `(highestPriceAt - createdAtMs)/1000`；
+    /// 由 FA `rsi_factors` 从 TokenState 填充（不扩 490 键集），缺时间/无高点 → None。
+    pub token_age_at_highest_price_sec: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
@@ -655,6 +658,7 @@ impl RsiTracker {
             rebound_from_buy_low_pct: None,
             nearest_fall_leg_max_drop3s_pct: None,
             recent_famous_sell_30s_bnb: None,
+            token_age_at_highest_price_sec: None,
         }
     }
 }

@@ -70,6 +70,8 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     let mut ref_snap = ref_t.snapshot();
     ref_snap.nearest_fall_leg_max_drop3s_pct = snap.nearest_fall_leg_max_drop3s_pct;
     ref_snap.recent_famous_sell_30s_bnb = snap.recent_famous_sell_30s_bnb;
+    ref_snap.token_age_at_highest_price_sec = snap.token_age_at_highest_price_sec;
+    assert_eq!(snap.token_age_at_highest_price_sec, Some(0.45));
     assert_eq!(snap, ref_snap);
 }
 
