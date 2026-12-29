@@ -1103,3 +1103,48 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
     assert_eq!(v["definition"]["buyLegs"], main_v["definition"]["buyLegs"], "v51 主包 = legmerge 定义（10 买腿）");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
+
+#[test]
+fn early_point_pack_relaxes_tradable_age_clause_only() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(
+        root.join("config/strategy-packs/trading-standard-rsi-v1.json"),
+    )
+    .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
+    let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
+    let main_generic: Vec<&serde_json::Value> =
+        main_legs.iter().filter(|l| matches!(l["priority"].as_i64(), Some(20 | 25 | 30 | 35))).collect();
+    assert_eq!(main_generic.len(), 4, "主包 v51 通用分支腿 4 条");
+    let cases = [
+        ("trading-standard-rsi-v1-early", "tradableAgeSec >= 2 AND tradableAgeSec < 12"),
+        ("trading-standard-rsi-v1-earlyinc", "tradableAgeSec >= 2"),
+        ("trading-standard-rsi-v1-gen4ctl", "tradableAgeSec >= 12"),
+    ];
+    for (name, age_clause) in cases {
+        let text = std::fs::read_to_string(root.join(format!("config/strategy-packs/{name}.json")))
+            .expect("read candidate pack");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("parse candidate pack json");
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{name} validate_pack errors: {:?}", res.errors);
+        let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
+        assert_eq!(legs.len(), 4, "{name} 只含 4 条通用分支腿（其它买腿关闭）");
+        let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
+        assert_eq!(prios, vec![20, 25, 30, 35], "{name} 分支优先级");
+        for (leg, base) in legs.iter().zip(main_generic.iter()) {
+            assert_eq!(leg["priority"], base["priority"]);
+            assert_eq!(leg["cards"], base["cards"]);
+            assert_eq!(leg["signalGate"], base["signalGate"]);
+            let c = leg["condition"].as_str().unwrap();
+            assert!(c.contains(age_clause), "{name} P{} 缺 age 子句 {age_clause}", leg["priority"]);
+            let base_c = base["condition"].as_str().unwrap();
+            let expect = base_c.replacen("tradableAgeSec >= 12", age_clause, 1);
+            assert_eq!(c, expect, "{name} P{} 除 tradableAgeSec 子句外须与 v51 主包逐字相同", leg["priority"]);
+        }
+        assert_eq!(
+            v["definition"]["sellLegs"], main_v["definition"]["sellLegs"],
+            "{name} 卖腿须与主包 v51 逐字相同"
+        );
+    }
+}
