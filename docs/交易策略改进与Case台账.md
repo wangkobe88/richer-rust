@@ -14788,3 +14788,24 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 
 - 用户裁定「先不放宽了。删除这一批新的回测实验吧」：`exp-cleanup --match "^rsi-patrelax" --keep <V49 六窗 peak10 id> --archive-dir /home/ubuntu/exp-bt-cleanup-20261229-patrelax --skip-derived --commit` → dry-run 36 行全部 backtest/completed、ticks 归属 0；归档+级联删除 36/36；readback 删除集剩余 0、11 张子表残留全 0、悬空引用 0。删除集 = `rsi-patrelax{1..6}-{w0,w1,w2,w3,wp1,wp2}-20261229` 共 36 行（patrelax1/2/3/4/5/6 各 6）。
 - 保留：V49 六窗 `rsi-peak10-*` 6 行 + 并行会话 `rsi-rechigh-*` 6 行（未触碰）+ 4 实盘（`2ecf1b7d` v49 running 等）+ 2 虚拟；实验表 18 行。主包 v49、实盘 2ecf1b7d 未动。
+
+## T515 2026-12-29 B 候选点位（低市值<15 + 持续可交易≥12s + 币龄≥15 + rsiLife≤30 + 回弹/承接）扫描与 B-only 六窗回测
+
+- **背景**：用户提出新点位想法——价格低（<15B）、持续热度（有交易的块多数处于可交易类别）、币龄 15s 以上、RSI 回调低点 30 以下，必要时加承接/回弹。先跑宽松核心扫描定标 → 确认初步策略 → 只启动 B 买腿六窗回测。
+- **扫描包 `trading-standard-rsi-v1-bscan`**（DB `106487d3-956f-48de-8153-8a4c12f30ea0` v1；仅 1 条买腿 P46 = 6 类 OR ∧ tradableAgeSec>=12 ∧ tokenAgeSec>=15 ∧ marketCap<15 ∧ rsiLife<=30，cards 4 / maxExecutions 1 / signalGate 3/3；卖腿 = 主包 v49 9 腿逐字）：六窗引擎回测（frozen cache，182 HEAD `09189a1`；`rsi-bscan-*`：w0 `ffc972b1` / w1 `cc6703c0` / w2 `22e1e241` / w3 `a7924e9a` / wp1 `e3552e84` / wp2 `b02249ad`；另有一条误建未跑重复 w0 `d4670c7f` 留档）。6/6 rc=0、完整性 0/0/0 → **2081 回合 / 2081 票 / 胜率 32.0% / 净额 −0.2213 BNB / 成本 8.324 / ROI −2.66%**（六窗全负：w0 −1.52% / w1 −4.62% / w2 −2.78% / w3 −3.89% / wp1 −0.47% / wp2 −2.38%）。
+- **扫描集切片**（2081 回合 fire 帧因子，样本内）：`rsiLife > rsiLifePrev`（RSI 回升）101 回合 ROI +1.1%；+ `tailBuyBnb4s >= 0.0099`（承接）74 回合 +2.9%；+ `uniqueTraderCount >= 21` 36 回合 47.2% / +6.4%（5/6 窗正，wp1 −4.0%）。`tailBuyShare4s` 子句在该样本上不增益（58 回合 +1.6%）；叠加 v49 公共过滤（famous3/even41/idle19/drop65/dip23/fall26）后仅 6 回合。结论：宽松核心本身负期望，加回弹/承接+质量过滤后才转正（样本内、小样本）。
+- **初步策略包 `trading-standard-rsi-v1-bpull`**（DB `69da6754-1aae-4bec-93fd-47c42f1a2b13` v1；仅 1 条 B 买腿 P46 = 6 类 OR ∧ tradableAgeSec>=12 ∧ tokenAgeSec>=15 ∧ marketCap<15 ∧ rsiLife<=30 ∧ rsiLife>rsiLifePrev ∧ priceVsPrevBlockClosePct>0 ∧ tailBuyBnb4s>=0.0099 ∧ uniqueTraderCount>=21，cards 4 / maxExecutions 1 / signalGate 3/3；卖腿 = 主包 v49 9 腿逐字；`rsi_pack_spec` 契约单测 23/23）。
+- **B-only 六窗引擎回测**（frozen cache，182 HEAD `d7176db`；`rsi-bpull-*`：w0 `e60eba5a-1d46-455d-96f9-2d152038b900` / w1 `392a0ff4-1cbf-488b-8eb5-19ab27b71195` / w2 `82cf0e3b-35b0-41e0-bd81-3cdc029c0aff` / w3 `ed569688-587f-4732-b18c-43decc02d872` / wp1 `28215848-fd85-4aac-95e7-8915545a6675` / wp2 `bfc3bbc8-27b4-4df8-b3c6-3adb175ae0f3`；6/6 rc=0、完整性 6/6 0/0/0）：
+
+| 窗 | 回合 | 胜率 | 净额 BNB | ROI |
+|---|---:|---:|---:|---:|
+| w0 | 77 | 55.8% | +0.021736 | +7.06% |
+| w1 | 54 | 48.1% | −0.003952 | −1.83% |
+| w2 | 39 | 59.0% | +0.013073 | +8.38% |
+| w3 | 63 | 50.8% | +0.021346 | +8.47% |
+| wp1 | 42 | 57.1% | +0.009495 | +5.65% |
+| wp2 | 91 | 51.6% | +0.006413 | +1.76% |
+| **合计** | **366** | **53.3%** | **+0.068110** | **+4.65%** |
+
+- 对比 v49 主包六窗（76 回合 / 71 票 / 88.16% / +0.076688 / 成本 0.321 / ROI 23.89%）：B-only 回合数约 4.8 倍（成本 1.464 vs 0.321）、总净额略低（−0.0086）、单回合 ROI 明显更低；5/6 窗正（w1 唯一负）。分型：suspected 125 回合 57.6% / +7.1%、late 117 / 53.0% / +2.5%、popular 115 / 51.3% / +4.9%、early 5 / regular 4（负小样本）；强制门拒 46 条（famous_holder_just_bought 20 / notorious 16 / wash 6 / max_block 4）。注：静态扫描切片 36 回合与引擎 366 回合差异来自窄条件后首触发帧不同（扫描包按 token 首触发 maxExecutions=1）。
+- 结论：B 作为独立买腿六窗合计 ROI +4.65%（5/6 窗正），但单回合效率远低于主包；**未落主包**（主包 v49、live 2ecf1b7d 不动）。候选包与 12 个实验行留档。
