@@ -199,6 +199,34 @@ impl FactorAggregator {
                 snap.recent_down_leg_sec = dl.sec;
                 snap.recent_down_leg_speed_pct_per_sec = dl.speed_pct_per_sec;
                 snap.sec_since_recent_down_leg_trough = dl.trough_age_sec;
+
+                // 块级「纯卖小额捆绑砸盘块」事件（as-of，30s 窗）：逐块逐钱包卖额
+                // （`_entry_small_sell_blocks`）+ 块买入额（`_block_buy_bnb_all`）+
+                // 块首刻（`_block_first_ts_all`，缺则用块内首卖 tick 时刻）。
+                let mut psb_count30 = 0.0f64;
+                let mut psb_sec_since: Option<f64> = None;
+                if let Some(blocks) = s._entry_small_sell_blocks.as_ref() {
+                    for (bn, e) in blocks.iter() {
+                        let ts = s._block_first_ts_all.get(bn).copied().unwrap_or(e.ts);
+                        if !ts.is_finite() || ts > now_ms {
+                            continue;
+                        }
+                        let per_w: Vec<f64> = e.per_w.values().copied().collect();
+                        let buy = s._block_buy_bnb_all.get(bn).copied().unwrap_or(0.0);
+                        if !richer_core::synthetic::pure_sell_bundle_block_qualifies(&per_w, buy) {
+                            continue;
+                        }
+                        let age = (now_ms - ts) / 1000.0;
+                        if age <= richer_core::synthetic::PURE_SELL_BUNDLE_BLOCK_WINDOW_MS / 1000.0 {
+                            psb_count30 += 1.0;
+                        }
+                        if psb_sec_since.map_or(true, |cur| age < cur) {
+                            psb_sec_since = Some(age);
+                        }
+                    }
+                }
+                snap.pure_sell_bundle_block_count_30s = Some(psb_count30);
+                snap.sec_since_pure_sell_bundle_block = psb_sec_since.map(|a| (a * 100.0).round() / 100.0);
             }
             snap
         })

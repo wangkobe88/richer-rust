@@ -79,6 +79,49 @@ pub const SEC_SINCE_RECENT_DOWN_LEG_TROUGH_KEY: &str = "secSinceRecentDownLegTro
 /// 峰→后续谷对；峰/谷其一滑出窗口，该腿即不再计入。
 pub const RECENT_DOWN_LEG_WINDOW_MS: f64 = 60000.0;
 
+// ── 块级「纯卖小额捆绑砸盘」事件（块级别小量捆绑砸盘：多钱包各卖小额、块内几乎
+//    无买入混入、块卖总额较大；as-of 最近 30s 内出现即视为庄家跑路信号）──
+/// 合格块条件：卖方钱包数 ≥ 该值。
+pub const PURE_SELL_BUNDLE_BLOCK_MIN_WALLETS: usize = 10;
+/// 合格块条件：各卖方钱包该块卖额（BNB）中位 ≤ 该值（小额）。
+pub const PURE_SELL_BUNDLE_BLOCK_MAX_MEDIAN_BNB: f64 = 0.25;
+/// 合格块条件：块内买入总额（BNB）≤ 该值（几乎无买入混入）。
+pub const PURE_SELL_BUNDLE_BLOCK_MAX_BUY_BNB: f64 = 0.05;
+/// 合格块条件：块内卖方合计卖额（BNB）≥ 该值（较大幅度）。
+pub const PURE_SELL_BUNDLE_BLOCK_MIN_SELL_BNB: f64 = 0.8;
+/// 「纯卖捆绑砸盘块」回溯窗口（毫秒，as-of）：计数落在此窗口内。
+pub const PURE_SELL_BUNDLE_BLOCK_WINDOW_MS: f64 = 30000.0;
+/// 最近 30s 内合格「纯卖小额捆绑砸盘块」数量（0 = 无；as-of；缺证据 → None）。
+pub const PURE_SELL_BUNDLE_BLOCK_COUNT_30S_KEY: &str = "pureSellBundleBlockCount30s";
+/// 最近一个合格「纯卖小额捆绑砸盘块」距 now 秒数（as-of；从未出现/已滑出保留窗 → None）。
+pub const SEC_SINCE_PURE_SELL_BUNDLE_BLOCK_KEY: &str = "secSincePureSellBundleBlock";
+
+/// 单个块是否构成「纯卖小额捆绑砸盘块」：
+/// - 卖方钱包数 ≥ 10（`sell_wallet_bnbs` 只收有限正数，逐钱包该块卖额合计）；
+/// - 逐钱包卖额中位数（排序后上中位 `vals[n/2]`）≤ 0.25 BNB（小额）；
+/// - 块内买入总额 `buy_bnb` ≤ 0.05 BNB（几乎无买入混入；非有限 → 不合格）；
+/// - 卖方合计卖额 ≥ 0.8 BNB（较大幅度）。
+pub fn pure_sell_bundle_block_qualifies(sell_wallet_bnbs: &[f64], buy_bnb: f64) -> bool {
+    if !buy_bnb.is_finite() || buy_bnb > PURE_SELL_BUNDLE_BLOCK_MAX_BUY_BNB {
+        return false;
+    }
+    let mut vals: Vec<f64> = sell_wallet_bnbs
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .collect();
+    if vals.len() < PURE_SELL_BUNDLE_BLOCK_MIN_WALLETS {
+        return false;
+    }
+    let total: f64 = vals.iter().sum();
+    if total < PURE_SELL_BUNDLE_BLOCK_MIN_SELL_BNB {
+        return false;
+    }
+    vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median = vals[vals.len() / 2];
+    median <= PURE_SELL_BUNDLE_BLOCK_MAX_MEDIAN_BNB
+}
+
 /// 「最近下行腿」四元组。`drop_pct == None` = 缺证据（窗内可靠价点 < 2 或
 /// now/window 非法）；`Some(0.0)` = 有证据但窗内无下跌（谷龄 None）。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -500,6 +543,31 @@ mod tests {
         let f40 = recent_down_leg_factors(&pairs, 40_000.0, 60_000.0);
         assert_eq!(f40.drop_pct, Some(-50.0));
         assert_eq!(f40.trough_age_sec, Some(30.0));
+    }
+
+    #[test]
+    fn pure_sell_bundle_block_qualifies_thresholds() {
+        // 10 钱包各 0.1 → 合计 1.0 ≥0.8，中位 0.1 ≤0.25，买入 0 ≤0.05 → 合格
+        let v: Vec<f64> = vec![0.1; 10];
+        assert!(pure_sell_bundle_block_qualifies(&v, 0.0));
+        assert!(pure_sell_bundle_block_qualifies(&v, 0.05));
+        // 买入混入 >0.05 → 不合格
+        assert!(!pure_sell_bundle_block_qualifies(&v, 0.051));
+        assert!(!pure_sell_bundle_block_qualifies(&v, f64::NAN));
+        // 钱包数 <10 → 不合格
+        assert!(!pure_sell_bundle_block_qualifies(&vec![0.2; 9], 0.0));
+        // 合计 <0.8 → 不合格
+        assert!(!pure_sell_bundle_block_qualifies(&vec![0.07; 10], 0.0));
+        // 中位 >0.25 → 不合格（10×0.3=3.0）
+        assert!(!pure_sell_bundle_block_qualifies(&vec![0.3; 10], 0.0));
+        // 含 0/负/非有限项被过滤后不足 10 钱包 → 不合格
+        let mut bad = vec![0.1; 9];
+        bad.extend([0.0, -1.0, f64::NAN]);
+        assert!(!pure_sell_bundle_block_qualifies(&bad, 0.0));
+        // 大钱包 + 多个小额钱包：中位按上中位取值
+        let v2 = vec![0.02, 0.02, 0.02, 0.02, 0.02, 0.12, 0.13, 0.13, 0.14, 0.18, 0.30];
+        assert_eq!(v2.len() / 2, 5);
+        assert!(pure_sell_bundle_block_qualifies(&v2, 0.008));
     }
 
     #[test]

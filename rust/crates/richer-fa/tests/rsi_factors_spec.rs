@@ -77,8 +77,68 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     ref_snap.recent_down_leg_sec = snap.recent_down_leg_sec;
     ref_snap.recent_down_leg_speed_pct_per_sec = snap.recent_down_leg_speed_pct_per_sec;
     ref_snap.sec_since_recent_down_leg_trough = snap.sec_since_recent_down_leg_trough;
+    ref_snap.pure_sell_bundle_block_count_30s = snap.pure_sell_bundle_block_count_30s;
+    ref_snap.sec_since_pure_sell_bundle_block = snap.sec_since_pure_sell_bundle_block;
     assert_eq!(snap.token_age_at_highest_price_sec, Some(0.45));
     assert_eq!(snap, ref_snap);
+}
+
+/// 块级「纯卖小额捆绑砸盘块」合成因子：块 A（10 钱包各卖 0.1 BNB、买入 0）合格；
+/// 块 B（同款但块内买入 0.5 BNB 混入）不合格；30s 窗外/从未出现 → 计数 0 / 谷龄语义；
+/// 保留窗内最近合格块给 secSincePureSellBundleBlock。
+#[test]
+fn pure_sell_bundle_block_factors_from_state() {
+    let mut fa = make_fa();
+    let opts = ProcessOptions {
+        emit_factors: false,
+        defer_wallet: false,
+    };
+    let t0 = 1_700_000_000_000.0;
+    fn sell_tick(
+        fa: &mut FactorAggregator,
+        bn: i64,
+        li: i64,
+        ts: f64,
+        w: &str,
+        bnb: f64,
+        price: f64,
+        opts: ProcessOptions,
+    ) {
+        let mut t = tick(bn, li, ts, price, bnb, "sell");
+        t.trader_address = Some(w.to_string());
+        t.sender_address = Some(w.to_string());
+        fa.process_tick(&t, opts).unwrap();
+    }
+    // 块 100：10 钱包各卖 0.1 BNB（价 10），无买入 → 合格（合计 1.0，中位 0.1）
+    for i in 0..10 {
+        sell_tick(&mut fa, 100, i + 1, t0 + 100.0 + i as f64, &format!("0xw{i}"), 0.1, 10.0, opts);
+    }
+    // 块 101：同款 10 钱包各卖 0.1，但混入一笔 0.5 BNB 买入 → 不合格（buy>0.05）
+    let mut b = tick(101, 1, t0 + 1000.0, 9.0, 0.5, "buy");
+    b.trader_address = Some("0xbuyer".to_string());
+    b.sender_address = Some("0xbuyer".to_string());
+    fa.process_tick(&b, opts).unwrap();
+    for i in 0..10 {
+        sell_tick(&mut fa, 101, i + 2, t0 + 1100.0 + i as f64, &format!("0xw{i}"), 0.1, 9.0, opts);
+    }
+    // 块 102：一笔普通买入作为 now（ts = t0+5000）
+    let now_tick = tick(102, 1, t0 + 5000.0, 9.0, 0.01, "buy");
+    fa.process_tick(&now_tick, opts).unwrap();
+    let snap = fa.rsi_factors("0xtoken").expect("snapshot");
+    // 块 100 首刻 t0+100，now = t0+5000 → age 4.9s ≤ 30s → count=1，secSince=4.9
+    assert_eq!(snap.pure_sell_bundle_block_count_30s, Some(1.0));
+    assert_eq!(snap.sec_since_pure_sell_bundle_block, Some(4.9));
+    // 30s 之后（now = t0+40000）：计数归 0，但 secSince 仍记录（保留窗内 39.9s）
+    let later = tick(103, 1, t0 + 40000.0, 9.0, 0.01, "buy");
+    fa.process_tick(&later, opts).unwrap();
+    let snap_late = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap_late.pure_sell_bundle_block_count_30s, Some(0.0));
+    assert_eq!(snap_late.sec_since_pure_sell_bundle_block, Some(39.9));
+    // 合成因子注入通道：key 在 SYNTHETIC_RSI_FACTOR_KEYS + snapshot.pairs()
+    for k in ["pureSellBundleBlockCount30s", "secSincePureSellBundleBlock"] {
+        assert!(richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS.contains(&k), "missing key {k}");
+        assert!(snap_late.pairs().iter().any(|(pk, _)| *pk == k), "pairs missing {k}");
+    }
 }
 
 #[test]
