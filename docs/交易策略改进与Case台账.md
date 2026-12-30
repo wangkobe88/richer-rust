@@ -15280,3 +15280,18 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - P46（Uni 那条腿）在 popular∧曾MM：7 回合 7 胜 / +0.0141 / ROI 50.45%（ALM +215.5%、仙气 +28.5%、QQ +29.1%、Gs +28.0%、4CAT +26.9%、币咩咩 +14.3%、涨 +10.9%，其中 ALM/币咩咩/仙气 形状与 Uni 同款：MM 族早期→popular 降级 2–12 块后 P46 买）；
   - 交叉验证 v56 13 窗（302 回合）：popular 61 回合 90.2% 胜 / ROI 24.03% 同为最高。
 - **结论/状态**：静态证据不支持该门控（「曾做市→热门币」不是净负桶、反而是最肥的桶之一；Uni 是单票样本，live de863b1c 今日 3 笔 popular 买入为 +4.1% / −0.4% / −40.7%，样本极小）。**未实现合成因子/强制门，未改策略包/实验/实盘**；若要继续，需要在「降级」之外叠加可事前观测的做市撤退代理再做候选扫描与五窗 A/B。产物：本地 `logs/analysis-p49r4-13/{lc-segments.json,signal-lc.json,lc-rounds-joined.json}`（快照不入 git）。
+
+### T550 续一 2026-12-30 「做市币没有钱→弱庄」复核（同一 case；静态仍无负桶，未改代码/包/实盘）
+
+- **用户直觉**：Uni `0xca52…7777` 做市币「没有钱，是个弱庄」。
+- **Uni 资金画像（fire 帧）**：lifetimeTradeVolumeBnb 21.17（13 窗 r4 基线 MM 族中位 48.6 / 20 分位）、buyVolumeBnb 11.69（中位 26.0）、maxSingleBuyTickBnb 0.70（中位 1.00）、maxBlockBuyBnb 1.242（中位 1.98，MM 族 8 分位）、bigBuyersCount 20（中位 52）、holdersExDust 26（中位 44）、marketCap 9.35（中位 13.6）、actTotalBnb(10s)=0.585（MM 族 0 分位 / popular 7 分位）、blockGapLe1Pct16=56.25（MM 族 0 分位）；tick 实看总买 11.69 BNB / 98 笔，单笔中位 0.073、最大 0.70，卖 100 笔 11.44 BNB，每块中位 0.112。→「资金薄、买入帧做市买盘已停」成立。
+- **分类器 weak_zhuang 不认它**：weak_zhuang enter = actTotalBnb30s<=1.9 ∧ actTotalBnb>=0.1 ∧ athVsFloorPct<150 ∧ priceMa60SlopePct∈[5,60] ∧ chg10Pct>=0（低活跃还在涨）；Uni fire 帧 actTotalBnb30s 5.39、athVsFloorPct 172.27、chg10Pct −9.36 → popular。且 RSI 买腿 tokenType 白名单本来不收 weak_zhuang。
+- **静态检验（13 窗：r4 347 回合 81.8%/ROI 18.18%；交叉 v56 302 回合 82.8%/18.72%；两窗样本高度重叠）**：
+  - weak_zhuang 类条件在 fire 帧（enter∨stay）：12 回合 91.7% 胜 / ROI 25.78% → 正桶，不能当门；
+  - 资金弱代理（命中 vs 保留，胜率/ROI）——全部仍为正净额，没有负桶：
+    * actTotalBnb<=0.6：r4 75.3%/15.99%（n77）→ 83.7%/19.29%（n270）；v56 77.8%/16.31%（n72）→ 84.3%/20.09%（n230）
+    * launchEqualClusterBnb<=0.2：r4 78.4%/16.56%（n194）→ 86.3%/20.96%；v56 79.1%/17.02%（n172）→ 87.7%/21.85%
+    * maxSingleBuyTickBnb<=0.7：r4 78.1%/17.10%（n128）→ 84.0%/19.16%；v56 79.7%/16.82%（n118）→ 84.8%/20.68%
+    * maxBlockBuyBnb<=1.25：r4 78.5%/17.64%（n121）→ 83.6%/18.66%；v56 79.6%/17.59%（n108）→ 84.5%/19.81%
+  - 最贴 Uni 的组合 `tokenType=popular ∧ actTotalBnb<=0.6`：r4 6 回合 2 胜 33.3% / ROI 4.05%（善 +26.0%、若猫 +87.7%；GOAT −12.7%、爱情杀手 −3.1%、Maltese −40.4%、老张 −26.1%）；v56 同条件 1 回合 −3.05%。n 太小，且阈值系同批样本内观察（多重检验）。
+- **结论/状态**：资金薄/做市停摆只是低 ROI 尾部而非负桶；弱庄类条件本身是正桶。未做门控（未改代码/包/实盘）。若要继续：候选方向 = 买入帧活跃度塌缩类键（actTotalBnb 等）或启动资金类键（launchEqualClusterBnb），需 skeptic + 独立窗/引擎 A/B 确认，避免样本内阈值自证。
