@@ -15452,3 +15452,20 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - 已排除：tick 缺失（5 个 live 独有 token 全部在 g15 cache 中，云飞羊 458 行、蜕变 214 行、你 234 行、大蜂 666 行、羊屎蛋 724 行；drawdown −41.153%/currentPrice 5.9175e-6 与 live 快照逐位一致）；lifecycle 定义/分类器同版本（TL-9c49b36d72a3）；`tradesNetBuyShortWinBnb` 等同步复算与 live 记录一致（0.2513/0.7354/0.3386/0.2736）。
   - 已定位机制（蜕变 P47）：lifecycle 段在 g15 与 live 不同——live 蜕变 12:00:56–12:01:02 为 `suspected_market_maker`（12:00:58.6 触发时 `tradableAgeSec≈2.6s`，在 P47 的 2–12s 窗内）；g15 12:00:53–12:01:09 为 `market_maker_late` 且自 12:00:42 连续可交易 → `tradableAgeSec≈16s > 12`，P47 在回测里就不会触发。其余 P49 四币的 lifecycle 段在触发秒两边一致；分歧来自同秒块竞态：live 按 WS 到达实时评估（云飞羊 live 快照 `curBlockBuyBnb=0.2291` = 块 142367062 全买单、`curBlockSellSharePct=0`），回测把同秒块按 450ms 亚秒块时钟铺开 + 1500ms 买去抖/5000ms 硬顶，评估帧落在块 142367063（卖 0.1119 / 买 0.0525 → 块卖占比 68% > 55）→ P49 被拒；同类时序漂移也解释了共有票的价位差（分 11:19 vs 11:20 等）。
 - **状态**：未改策略包/代码（仅本轮台账）；15 窗回测实验 `rsi-v63-g01..g15-20261230` 保留在库；实盘 `128f8f7a` v63 running。
+
+### T556 续一 2026-12-30 实盘四窗（28567892 / de863b1c / 3e11baf1 / bc3f2c2b）同窗反事实回测（最新策略 主包 v63 + 6 强制门；30 票 / 胜率 70.0% / +0.006857 BNB / ROI +4.63%）
+
+- **起因（用户）**：「实盘实验 bc3f2c2b-b5cb-43e2-8bf6-b71b04bfe23d 3e11baf1-9305-4db1-ac11-6179ffb8af72 de863b1c-1e2e-4bfd-9c94-ac18c405463f 28567892-b0c1-4602-8b03-172645a1c53d 用最新的策略回测一下吧」。
+- **口径**：四个实盘窗口 = 各自实盘进程活跃区间（`logs/live-rsi-*.log` birth → DB `stopped_at`）；最新策略 = 主包 `trading-standard-rsi-v1` v63（`f68d2da1-a226-484c-b2fc-875f5a3f6d73`）+ 6 条强制门（`max_block_buy_circ_high / wash_wallet_cluster / notorious_wallet_supply_high / famous_holder_just_bought / pure_sell_bundle_block_dump / act_total_bnb_too_low`）+ `buySignalMaxPerToken=15` / `perCardBNB=0.001` / `initialBalance=100` / `signalGateReal=true` / `gateLayerObserveOnly=true` / `maxTickRows=2000000`（模板 = g15 `d191b677`，与现行实盘 `128f8f7a` 配置逐键核对一致）。
+- **建行与跑批**：182 主树 `4fd9557`（tracked clean；binary sha256 `c637845e…`）；`clone-experiment --src d191b677 --pack trading-standard-rsi-v1` → `exp-window` 写窗口（4 行均 `SET_WINDOW_OK` 回读断言）→ `richer-cli backtest -e <id> --force` 串行（14:50:49Z–14:56:43Z，日志 `logs/bt-live-{v56,v57,v60,v62}-samewin-v63-20261230.log`）；四窗引擎横幅均为 `trading-standard-rsi-v1 v63 | 买13/卖9 腿`，完整性三条 4/4 为 0/0/0。
+- **逐窗结果**（左 = 该实盘实际；右 = 最新策略 v63 同窗回测）：
+  | 实盘实验（活跃窗 UTC） | 实盘 票·胜率·净额·成本·ROI | v63 同窗回测 票·胜率·净额·成本·ROI | 回测实验 id |
+  |---|---|---|---|
+  | `28567892` live-rsi-v56（12-29T12:13:15Z~12-30T00:01:03Z，11.80h，含 17:15–23:57 数据空洞） | 6 / 33.3% / −0.006107 / 0.030 / −20.36% | 4 / 75.0% / +0.000641 / 0.014 / +4.58% | `cc2b2b78-5b46-4637-896e-f5b00ddb7c29`（`live-v56-samewin-v63-20261230`） |
+  | `de863b1c` live-rsi-v57（12-30T00:01:16Z~06:07:17Z，6.10h） | 8 / 37.5% / −0.002658 / 0.045 / −5.91% | 7 / 71.4% / +0.000193 / 0.037 / +0.52% | `917a4e36-83be-4a0e-bd9c-802e33d7b9cc`（`live-v57-samewin-v63-20261230`） |
+  | `3e11baf1` live-rsi-v60（12-30T06:07:20Z~09:26:56Z，3.33h） | 12 / 41.7% / −0.007029 / 0.057 / −12.33% | 11 / 72.7% / +0.002225 / 0.055 / +4.04% | `486b08f5-527b-4add-bd40-e78ba33bfd31`（`live-v60-samewin-v63-20261230`） |
+  | `bc3f2c2b` live-rsi-v62（12-30T09:27:01Z~13:57:42Z，4.51h） | 9 / 33.3% / −0.003474 / 0.034 / −10.22% | 8 / 62.5% / +0.003798 / 0.042 / +9.04% | `5684f054-6a52-4cf5-8c55-059c2abf7c40`（`live-v62-samewin-v63-20261230`） |
+  | **合计** | **35 票 / 13 胜 22 负 / 37.14% / −0.019267 BNB / 成本 0.166 / ROI −11.61%** | **30 票 / 21 胜 9 负 / 70.0% / +0.006857 BNB / 成本 0.148 / ROI +4.63%** | — |
+- **回测窗数据规模**：v56 4809 代币元数据 / 110747 tick；v57 4589 / 116912；v60 4150 / 97299；v62 4935 / 125682；回放 8/18/22/16 笔交易（买=卖，全成功）。
+- **口径提醒**：四窗为同时间段反事实，回测统一按最新 v63（主包 v63 + 6 强制门），不还原各实盘当时的旧版本（v56/v57/v60/v62）；四窗互不重叠，合计为 12-29T12:13Z~12-30T13:57Z 全段（12-29 17:15–23:57 数据空洞落在 v56 窗内）；v62 窗回测结果与 T556 已记的 g15 同子区间一致（8 票 +9.04%）。
+- **状态**：未改代码/策略包/实盘；4 个回测实验行 `live-v{56,57,60,62}-samewin-v63-20261230` 保留在库；实盘 `128f8f7a` v63 running。
