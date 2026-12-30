@@ -15267,3 +15267,16 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **旧实盘**：`de863b1c-1e2e-4bfd-9c94-ac18c405463f`（live-rsi-v57-20261230，v60 进程 PID 2453735）重启前 22 笔成交 / 9 票 / 0 未平仓持仓（最新成交 05:59:17Z SUMMER 平仓）；旧日志备份 `logs/live-rsi-v60-20261230.pre-newlive.log`；SIGTERM 优雅停 3s（`finalStatus=stopped, stoppedBySignal=SIGTERM`，`stopped_at=2026-12-30T06:07:17.138Z`，留行不删）。
 - **新实盘**：PID **2473343**（`2026-12-30 14:07:25` 本地 / 06:07:25Z 启动，命令 `./rust/target/release/richer-cli engine -e 3e11baf1-9305-4db1-ac11-6179ffb8af72 --approve-live --force`），日志 `logs/live-rsi-v60-3e11baf1-20261230.log`；启动摘要 `策略包=trading-standard-rsi-v1 v60 (f68d2da1-a226-484c-b2fc-875f5a3f6d73) | 买腿=13 卖腿=9 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap | debounce=200ms/10`；`live 持仓恢复完成: 0 个代币`（cash≈267.60 USD）、`引擎启动`、实时新代币入池正常；`[ERROR]` 0 / `[WARN]` 0；DB `running`（`started_at=2026-12-30T06:07:25.953Z`），唯一 running live；库内主包 v60 / r4 v4。回滚：SIGTERM 2473343 → 重启旧 `de863b1c`（停止行保留）。
 
+
+## T550 2026-12-30 「做市形态破位→降级热门币」门控候选 13 窗静态取证（负结果：不做门控；未改代码/包/实盘）
+
+- **起因**：用户 case 实盘 de863b1c 票 `0xca52…7777`（Uni，P46 `lowcap_rsi_pullback`，05:14:28 买 0.004 BNB → 05:15:25 硬止损 −40.7%）——该票生命周期：弱形态做市币 3–9s → 做市币 9–16s → 后段做市币 16–41s → 热门币 44–60s → 未分类 62s+（买入帧 tokenType=popular dwell 9，bundle2WalletBnbSharePct 74.27、blockGapLe1Pct16 56.25、actTotalBnb 0.585）。用户提出：代币前期大比例做市币、后期降为热门币 = 做市者撤退 → 能否形成门控。
+- **口径与数据**：13 窗基线 `rsi-p49r4-g01..g13-20261230`（331 票 / 347 回合 / +0.320842 BNB / 成本 1.765 / ROI 18.18% / 回合胜率 81.84%）；从 DB 拉 13 个实验的 `token_lifecycle_runs`（id 917–929）对应 `token_lifecycle_segments`（8248 段，331 票全覆盖），按信号 `metadata.tokenLifecycle.sinceBlock` 精确定位当前段（0 mismatch），历史段=同 token `start_block < sinceBlock`。MM 族 = strong_market_maker / market_maker_late / market_maker_regular / market_maker_early / suspected_market_maker；「前期大比例做市」= 历史段中 MM 族块占比 = Σ(end_block−start_block) 占比；「降为热门币」= 当前 tokenType=popular。
+- **静态结果（负）**：
+  - popular 全类 83 回合 / 85.5% 胜 / +0.0719 BNB / ROI 21.78%——7 个 tokenType 桶里 ROI 最高（cold 17.52%、suspected 16.13%、late 17.27%）；
+  - A 宽口径「popular ∧ 曾 MM 族」：被拦 75 回合 / 85.3% 胜 / +0.0650 BNB / ROI 21.9%；保留 272 回 → 净 +0.2558 / ROI 17.42%（Δ净 −0.065 ≈ 总净额 20%、ΔROI −0.76pt、Δ胜率 81.84→80.9%）；
+  - 收紧口径全部仍为正：紧邻上一段=MM 族 43 回 88.4% / +0.0370 / 22.81%；∧MM 块占比≥50% 27 回 81.5% / +0.0241 / 24.09%；∧降级驻留≤15 块 22 回 86.4% / +0.0246 / 29.59%；∧mmShapeBrokenStrictSec≥1 3 回 3 胜 +0.0047 / 36.35%；MM 块占全生命周期 ≥70% 13 回 92.3% / +0.0184 / 34.67%、≥80% 5 回 5 胜 +0.0124 / 62.08%；
+  - popular∧曾MM 75 回合内按 75 个数值因子中位/四分位二分扫描（n≥8）无任何负 pnl 桶；MM 形态破位子条件（blockGapLe1Pct16<60 / currentVsLaunchPct<70 / tradesPerSecSinceLaunch<1 等）叠加后仍全正；
+  - P46（Uni 那条腿）在 popular∧曾MM：7 回合 7 胜 / +0.0141 / ROI 50.45%（ALM +215.5%、仙气 +28.5%、QQ +29.1%、Gs +28.0%、4CAT +26.9%、币咩咩 +14.3%、涨 +10.9%，其中 ALM/币咩咩/仙气 形状与 Uni 同款：MM 族早期→popular 降级 2–12 块后 P46 买）；
+  - 交叉验证 v56 13 窗（302 回合）：popular 61 回合 90.2% 胜 / ROI 24.03% 同为最高。
+- **结论/状态**：静态证据不支持该门控（「曾做市→热门币」不是净负桶、反而是最肥的桶之一；Uni 是单票样本，live de863b1c 今日 3 笔 popular 买入为 +4.1% / −0.4% / −40.7%，样本极小）。**未实现合成因子/强制门，未改策略包/实验/实盘**；若要继续，需要在「降级」之外叠加可事前观测的做市撤退代理再做候选扫描与五窗 A/B。产物：本地 `logs/analysis-p49r4-13/{lc-segments.json,signal-lc.json,lc-rounds-joined.json}`（快照不入 git）。
