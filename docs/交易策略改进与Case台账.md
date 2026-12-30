@@ -15215,3 +15215,17 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **机制/样例**：早期价格自高点回撤 ~10~20%、RSI 冷却 50~65，但最近 4/8 块 holderCount 仍强净增（筹码扩散/承接）→ 反弹；样例 w1 `0x89838f5ae72141869180dffe809d4dd5d19e7777`（age27.7s/ta1.7/rsi52/mc9.8/cv77/dd-8/holders 8→17 hrc15）首帧 +191.6%（sell_5_2）；w0 `0xeb4856c32263c9409a047c1a93820573d5467777`（age21.9/rsi67/mc9/cv62/dd-7/hrc12）+117.1%；失败例 w0 `0xc2c36f86d5d55ea1e8358ce68608cffb635f7777`（rsi 100→65、cv140→117、hst80 但 hrc6 滚动下跌）断流 -51.2%。
 - **对照（早期动量/参与度簇，非低RSI/偏追高）**：`tradedBlkConcPct<=25.48` 行均值+11.32%/首帧+9.55%/867 token/8窗正；`tradesRouterPct>=90.7` +8.50%/+10.69%/3629 token/8窗正（age~1.8s）；`uniqueTraderCount>=20` +8.81%/+10.82%/744 token/7窗正；`rsiLife>=100` +5.60%/首帧+4.36%/8窗正；其余 launchBuyBundleDominancePct>=67.7、launchFirstBlockWallets>=5、holdersExSybil>=27、microBundleBlockCount>=1 等。说明早期 alpha 集中在参与度/筹码扩散 + 承接，不是单纯低 RSI。
 - **边界/状态**：C6 为 8 窗同批阈值搜索（网格多组合）+ token 首帧近似（maxExecutions=1），样本 187 token 仍窄且 p10/p25 有硬止损/断流尾部；需独立窗口样本外 + 引擎 A/B（需实验 config 降 `tokenLifecycle.minTradableAgeSec` 并提供 tokenType 子句；rsi/holder 因子 null 比较false）。未构包、未改主包/实盘；与 T541~T544 的 P49（tradableAge>=12 后期低位承接）互补不冲突。详 `docs/ML买点早期机会探索-20261230.md`；182 产物 `/home/ubuntu/early-scan-20261230/`。
+
+## T546 2026-12-30 放开「不追高」约束的早期备选策略候选（E-A~E-F + C6；纯静态，未构包/未改主包实盘）
+
+- **需求**：用户「本质还是为了盈利，追高并非不可以。不必有不能追高的束缚，以盈利为目的找候选，形成一些备选策略」。
+- **口径**：早期主口径 `0<=tradable_age_sec<12 AND tokenAgeSec<=60`（116,387 行/26,220 token；8 窗 v54 ML 标签 1 卡，token 首帧近似 maxExecutions=1）。在 515 因子单因子池（45 选中）上做 train/test token 哈希切分 + pair/triple 组合挖掘（1681 组合→192 finalists）+ 手工机制组合；所有表达式均需加 tokenType 7 类子句，引擎需降 `tokenLifecycle.minTradableAgeSec`（当前 12）。
+- **候选（均接在共同前缀 `tradableAgeSec < 12 AND tokenAgeSec <= 60` 后）**：
+  - **E-A 早期广谱参与**：`uniqueTraderCount >= 20 AND launchBuyBundleWaves >= 2 AND curBlockBuyBnb >= 0.0198` → 340 token / 2102 行，首帧 +19.03% / 胜 69.4% / 中位 +13.37% / p25 -23.7% / 8/8 窗正（行均值 +17.58%，train/test 行均值 +17.8%/+21.9%）；中位 age14.45s/ta6.7/rsi80.7/mc16.4/cv191%/dd-1.6%；硬止损 59、断流 55。
+  - **E-B 低集中度加速**：`uniqueTraderCount >= 20 AND top1HolderCircPct <= 10.024 AND launchBuyBundleWaves >= 2` → 170 token/1259 行，首帧 +26.03% / 68.8% / 中位 +14.62% / p25 -31.5% / 7/8 窗（g02 -14.3%），行均值 +23.18%（train +18.8%/test +38.6%）。
+  - **E-C 微捆绑扩散**：`uniqueTraderCount >= 20 AND microBundleBlockCount >= 1 AND holdersExDust >= 21` → 224 token/1754 行，首帧 +23.21% / 69.2% / 中位 +15.73% / p25 -31.2% / 8/8 窗，行均值 +18.51%（test +21.8%）；硬止损 43/断流 31；注意微捆绑盘误伤需 cheat 门。
+  - **E-D 多块均匀上涨**：`tradedBlkConcPct <= 25.483`（单因子）→ 867 token/3427 行，首帧 +9.55% / 66.7% / 中位 +10.61% / p25 -28.9% / 8/8 窗，行均值 +11.32%（train +9.74%/test +14.46%）；覆盖最广最简。
+  - **E-E 低集中度+低往返+启动波**：`launchBuyBundleWaves >= 2 AND top2HolderCircPct <= 18.383 AND exactRoundTripWalletSharePct <= 7.69` → 231 token/1481 行，首帧 +21.33% / 69.3% / 中位 +15.44% / p25 -31.2% / 7/8 窗（g02 -0.5%），行均值 +20.49%。
+  - **E-F 开盘路由聚合买盘**：`tradesRouterPct >= 90.7085 AND gmgnRouterBuySharePct <= 7.35 AND buyTickBnb >= 0.0357269` → 1964 token/2080 行，首帧 +15.06% / 胜 57.2% / 中位 +1.58% / p25 -3.1% / 8/8 窗，行均值 +14.62%（test +15.05%/56%）；中位 age0.75s/ta0.7/mc5.92/cv6.6%；1496/1964 断流 sell_0_0 退出、max +633.5%——低尾险高分位依赖，费用滑点敏感。
+  - **C6（T545）**：为唯一低位型备选（8/8 窗正，首帧 +14.31%，p25 -23.4%），建议与追高型并行保留。
+- **状态/风险**：全部为同批 8 窗静态组合扫描（多重比较/过拟合风险），token 首帧非引擎实测；p10 普遍 -40%（E-F 除外 -6.8%）；需新窗口样本外 + 引擎 A/B（minTradableAgeSec 降低、tokenType 子句、enforcedGates、卖腿/卡牌/费用）后再定；未构包、未改主包/实盘。详 `docs/ML买点早期机会探索-20261230.md` §6；182 产物 `/home/ubuntu/early-scan-20261230/`。
