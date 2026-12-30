@@ -1626,3 +1626,59 @@ fn p49_r2_only_pack_keeps_single_p49_leg_and_main_sell_legs() {
     assert_eq!(legs[0], r2["definition"]["buyLegs"].as_array().unwrap()[12], "买腿须与 r2 的 P49 逐字一致");
     assert_eq!(only["definition"]["sellLegs"], main["definition"]["sellLegs"], "卖腿与主包 9 条逐字一致");
 }
+
+
+#[test]
+fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |n: &str| -> serde_json::Value {
+        let t = std::fs::read_to_string(root.join(format!("config/strategy-packs/{n}.json"))).expect("read");
+        serde_json::from_str(&t).expect("parse")
+    };
+    let main = read("trading-standard-rsi-v1");
+    let r3b = read("trading-standard-rsi-v1-p49-r3b");
+    let r4 = read("trading-standard-rsi-v1-p49-r4");
+    let pat_text = std::fs::read_to_string(root.join("config/pattern-types/default.json")).expect("pat");
+    let pat: serde_json::Value = serde_json::from_str(&pat_text).expect("pat json");
+    let pat_cond = pat["patterns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "low_rsi_absorption")
+        .and_then(|p| p["condition"].as_str())
+        .expect("low_rsi_absorption condition");
+    let def = JsVal::from_json_value(&r4["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "r4 validate_pack errors: {:?}", res.errors);
+    assert_eq!(r4["name"], "trading-standard-rsi-v1-p49-r4");
+    let main_legs = main["definition"]["buyLegs"].as_array().unwrap();
+    let r4_legs = r4["definition"]["buyLegs"].as_array().unwrap();
+    assert_eq!(r4_legs.len(), main_legs.len() + 1);
+    assert_eq!(&r4_legs[..main_legs.len()], &main_legs[..]);
+    assert_eq!(r4["definition"]["sellLegs"], main["definition"]["sellLegs"]);
+    let c4 = r4_legs[12]["condition"].as_str().unwrap();
+    let c3b = r3b["definition"]["buyLegs"].as_array().unwrap()[12]["condition"].as_str().unwrap();
+    assert_eq!(c4.matches(pat_cond).count(), 1, "P49 条件须内嵌一次 pattern 表达式");
+    let norm = |s: &str| {
+        let mut v: Vec<String> = s.split(" AND ").map(|x| x.trim().to_string()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(norm(c4), norm(c3b), "r4 与 r3b 子句集合须逐条等价（仅重排）");
+    // 点位要求全部在 pattern 表达式内；tokenType/可交易时长/质量护栏在另外的其它要求
+    assert!(pat_cond.contains("rsiLife <= 45"));
+    assert!(pat_cond.contains("drawdownFromHighest <= -40"));
+    assert!(pat_cond.contains("chg30Pct <= 0"));
+    assert!(pat_cond.contains("tailBuyBnb4s >= 0.05"));
+    assert!(pat_cond.contains("tailBuyShare4s >= 0.10"));
+    assert!(pat_cond.contains("curBlockSellSharePct <= 55"));
+    assert!(pat_cond.contains("curBlockSellBundleDump == 0"));
+    assert!(!pat_cond.contains("tokenType"), "pattern 表达式不得含 tokenType");
+    assert!(!pat_cond.contains("tradableAgeSec"));
+    assert!(!pat_cond.contains("firstBlockBuySupplyPct"));
+    assert!(!pat_cond.contains("notoriousWalletSupplyPct"));
+    assert!(c4.contains("tokenType == \"strong_market_maker\""));
+    assert!(c4.contains("tradableAgeSec >= 12"));
+    assert!(c4.contains("firstBlockBuySupplyPct < 8.5"));
+    assert!(c4.contains("(notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4)"));
+}

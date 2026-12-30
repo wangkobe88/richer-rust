@@ -21,6 +21,7 @@
 | `early_mm_shallow_wash_reversal` | 早段做市币首波浅洗翻阳确认 | 早段翻阳 | P40 |
 | `hl2_higher_low` | 深回撤二波 Higher-Low | HL2二波 | P42~44 |
 | `hot_uptrend_pullback` | 高热做市币上涨回调 | 高热回调 | 主包 P45（v40 落定，condition=低位站稳≥3s + peakMcapBnb≤30）；单腿测试包 `trading-standard-rsi-v1-hot-pullback`（v1）/ `-hot-pullback-hold`（v2）/ `-hold-mcap30`（v3） |
+| `low_rsi_absorption` | 低位买盘承接 | 低位承接 | 候选包 P49（`trading-standard-rsi-v1-p49-r4`，r3b 条件）：点位要求=RSI 低位（rsiLife≤45）+ 自最高价回撤≥40% + 近30s不涨（chg30Pct≤0）+ 近4s买额≥0.05B 且占近10s总成交≥10% + 当块卖盘占比≤55% 且无捆绑砸盘；tokenType/连续可交易≥12s/首块买供<8.5/notorious<2.4 归买腿其它要求 |
 
 ### 卖出点位模式（`sellPatterns`）
 
@@ -63,7 +64,7 @@
 ## 单测
 
 - `cargo test -p richer-strategy --lib pattern_type --offline`
-  - 默认配置编译、5 个买入模式与 v40 买腿映射全覆盖（每条买腿恰命中 1 个模式：P20~P44 命中原 4 模式、P45 命中 `hot_uptrend_pullback`）；
+  - 默认配置编译、9 个买入模式；主包 12 条买腿映射全覆盖（每条买腿恰命中 1 个模式：P20~P44 命中原 4 模式、P45 `hot_uptrend_pullback`、P46 `lowcap_rsi_pullback`、P47 `early_point_pullback`、P48 `cold_absorption_rebound`）；候选包 P49（`trading-standard-rsi-v1-p49-r4`）命中 `low_rsi_absorption`；
   - 2 个 RSI 卖出模式与 v39 三条 RSI 卖腿映射全覆盖（其他卖腿/止损腿不命中）、严格腿绑定、requiresPosition 跳过逐帧扫描、其它要求字段；
   - 因子表分类 + 腿条件子串优先级；未知因子 / tokenType 引用 / 买卖 id 重复拒绝。
 - `cargo test -p richer-web --test w6_server --offline`

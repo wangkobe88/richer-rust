@@ -409,7 +409,7 @@ fn loopback_w6_pages_and_api_roundtrips() {
     assert_eq!(j["data"]["segments"].as_array().unwrap().len(), 1);
     assert_eq!(j["data"]["segments"][0]["tokenType"], "cold");
     assert!(j["data"]["rsiSeries"].as_array().unwrap().len() >= 1);
-    assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 8);
+    assert_eq!(j["data"]["patternTypes"].as_array().unwrap().len(), 9);
     assert!(j["data"]["patternTypesVersion"].as_str().unwrap().starts_with("PAT-"));
     assert!(
         j["data"]["patternEvalFrames"].as_u64().unwrap() >= 1,
@@ -495,7 +495,7 @@ fn loopback_w6_pages_and_api_roundtrips() {
     let j = r.json();
     assert_eq!(j["success"], true);
     assert!(j["data"]["version"].as_str().unwrap().starts_with("PAT-"));
-    assert_eq!(j["data"]["patterns"].as_array().unwrap().len(), 8);
+    assert_eq!(j["data"]["patterns"].as_array().unwrap().len(), 9);
     assert!(!j["data"]["patterns"][0]["condition"].as_str().unwrap().is_empty());
     assert_eq!(j["data"]["sellPatterns"].as_array().unwrap().len(), 2);
     assert!(j["data"]["sellPatterns"][0]["legNames"].is_array());

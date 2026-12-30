@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn default_config_compiles_and_covers_v39_buy_legs() {
         let cfg = load_cfg();
-        assert_eq!(cfg.patterns.len(), 8);
+        assert_eq!(cfg.patterns.len(), 9);
         assert!(cfg.version.starts_with("PAT-"));
         let text = std::fs::read_to_string(repo_config_path(
             "config/strategy-packs/trading-standard-rsi-v1.json",
@@ -573,6 +573,7 @@ mod tests {
         assert!(cfg.pattern_by_id("lowcap_rsi_pullback").is_some());
         assert!(cfg.pattern_by_id("early_point_pullback").is_some());
         assert!(cfg.pattern_by_id("cold_absorption_rebound").is_some());
+        assert!(cfg.pattern_by_id("low_rsi_absorption").is_some(), "新增 P49 低位买盘承接模式");
         assert_eq!(cfg.sell_patterns.len(), 2, "默认配置 2 个 RSI 卖点模式（反转 / 滞涨）");
         let sell_legs = v["definition"]["sellLegs"].as_array().unwrap();
         let mut sell_map: HashMap<String, String> = HashMap::new();
@@ -710,6 +711,32 @@ mod tests {
         assert_eq!(ids, vec!["p_ge1", "p_ge2"], "全部命中按配置顺序返回，不只首条");
         // classify 仍只返回首个（既有语义不变）
         assert_eq!(cfg.classify(&f).map(|p| p.id.as_str()), Some("p_ge1"));
+    }
+
+    #[test]
+    fn low_rsi_absorption_pattern_maps_p49_r4_leg() {
+        let cfg = load_cfg();
+        let pat = cfg.pattern_by_id("low_rsi_absorption").expect("pattern exists");
+        assert_eq!(pat.label, "低位买盘承接");
+        assert_eq!(pat.short_label, "低位承接");
+        let text = std::fs::read_to_string(repo_config_path(
+            "config/strategy-packs/trading-standard-rsi-v1-p49-r4.json",
+        ))
+        .expect("r4 pack");
+        let v: Value = serde_json::from_str(&text).expect("r4 json");
+        let legs = v["definition"]["buyLegs"].as_array().unwrap();
+        let p49 = legs.iter().find(|l| l["priority"].as_i64() == Some(49)).expect("P49");
+        let cond = p49["condition"].as_str().unwrap();
+        assert_eq!(cond.matches(&pat.condition).count(), 1, "P49 条件须恰内嵌一次模式表达式");
+        let hits: Vec<&PatternTypeDef> = cfg
+            .patterns
+            .iter()
+            .filter(|p| !p.condition.is_empty() && cond.contains(&p.condition))
+            .collect();
+        assert_eq!(hits.len(), 1, "P49 须恰命中 1 个点位模式");
+        assert_eq!(hits[0].id, "low_rsi_absorption");
+        let got = cfg.classify_for_leg(Some(cond), &fr(json!({}))).expect("classify");
+        assert_eq!(got.id, "low_rsi_absorption");
     }
 
     #[test]

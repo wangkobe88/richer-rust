@@ -73,6 +73,15 @@
       "description": "冷门币承接反弹买点：tokenType=cold，连续可交易≥12s 后，famousBuySharePct≥3 + 当块卖占比≤55 且无捆绑砸盘 + 4s尾买≥0.05 + 回调跌幅不深(dipTriggerDropPct≥-23.68) + 10s最大跌幅<65 + 断流<1.9s + 近30s有famous大额买入 + dev无净持仓 + 市值≤10 + 交易块≥8（T523 H3 六窗 44 回合 77.27% / ROI 13.57%；6/6 窗正）",
       "condition": "tradableAgeSec >= 12 AND famousBuySharePct >= 3 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0 AND tailBuyBnb4s >= 0.05 AND dipTriggerDropPct >= -23.68 AND max10sDropPct < 65 AND idleSecSinceLastSubstantialTick < 1.9 AND sinceLastFamousBigBuySec <= 30 AND devHoldSupplyPct <= 0 AND marketCap <= 10 AND tradedBlkCount >= 8",
       "shortLabel": "冷门承接"
+    },
+    {
+      "id": "low_rsi_absorption",
+      "label": "低位买盘承接",
+      "family": "low_rsi_absorption",
+      "color": "#db2777",
+      "description": "低位买盘承接：RSI 生命周期低位（rsiLife≤45）+ 已自最高可靠价回撤 ≥40%（明显下跌后的低位）+ 近 30 秒不涨（chg30Pct≤0，下跌/持平阶段）+ 近 4 秒买单额 ≥0.05 BNB 且占近 10 秒总成交 ≥10%（买盘量充裕、把下跌抵平；不要求缩量/不看 10 块跌幅）+ 当块卖盘占比 ≤55% 且无捆绑砸盘；tokenType/连续可交易时长/首块买供/notorious 等归买腿其它要求。",
+      "condition": "rsiLife <= 45 AND drawdownFromHighest <= -40 AND chg30Pct <= 0 AND tailBuyBnb4s >= 0.05 AND tailBuyShare4s >= 0.10 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+      "shortLabel": "低位承接"
     }
   ],
   "sellPatterns": [

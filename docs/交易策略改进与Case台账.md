@@ -15169,3 +15169,14 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - 182 主树 `/home/ubuntu/richer-rust` HEAD `87734f3` → `289dd7e`（`git checkout --detach origin/main`；87734f3..289dd7e diff 仅=新增合成因子 recentDownLeg*/pureSellBundleBlock* + 强制因子门单测 + P49/ML 候选包 + 文档脚本，无其它引擎行为改动）；cargo release 重建 `richer-cli`（sha256 `30e07194…`，旧 `d412935d…`），构建日志 `logs/build-main-psb.log`。
   - 重启前核对：当前实盘 0 笔交易 / 0 持仓 / ERROR 0；旧 PID 1664123 SIGTERM 优雅停（`finalStatus=stopped, stoppedBySignal=SIGTERM`，留行）；旧日志备份 `logs/live-rsi-v57-20261230.pre-psbgate.log`。
   - 新 PID **2122107**（同 id `--approve-live --force`），日志 `logs/live-rsi-v57-20261230-psbgate.log`；启动摘要 `trading-standard-rsi-v1 v57 | 买腿=12 卖腿=9 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`，`live 持仓恢复完成: 0 个代币`，两个 collector 订阅确认，无「gateLayerEnforcedGates 配置非法」，ERROR 0；DB `running` started_at `2026-12-30T03:22:47Z`，唯一 running live，5 条强制门在位。回滚：SIGTERM 2122107 → 恢复 config 备份（4 门）→ 可用旧二进制 d412935d… 重启。
+
+
+## T542 2026-12-30 P49「低位买盘承接」点位要求抽象为 patternType `low_rsi_absorption`（候选包 `trading-standard-rsi-v1-p49-r4`；未动主包/实盘）
+
+- **需求**：用户「可以抽象成一个 pattern type 吗。当然有一部分还是放到因子表达式，只把点位要求搞成 pattern type」。
+- **拆分**（r3b 条件逐子句等价，仅重排）：
+  - **patternType `low_rsi_absorption`**（`config/pattern-types/default.json` 买入模式第 9 条，label 低位买盘承接 / 短名 低位承接 / family low_rsi_absorption / color #db2777）：`rsiLife <= 45 AND drawdownFromHighest <= -40 AND chg30Pct <= 0 AND tailBuyBnb4s >= 0.05 AND tailBuyShare4s >= 0.10 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0`（不含 tokenType/可交易时长/质量护栏，符合 pattern 表达式禁 tokenType 约束）。
+  - **买腿其它要求（因子表达式）**：六类 tokenType 前置 OR + `tradableAgeSec >= 12` + `firstBlockBuySupplyPct < 8.5` + `(notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4)`。
+- **候选包**：`config/strategy-packs/trading-standard-rsi-v1-p49-r4.json`（`trading-standard-rsi-v1-p49-r4`；主包 12 买腿 + 9 卖腿逐字不变，P49 条件 = 其它要求 AND pattern 表达式原样子串；与 r3b 子句集合完全一致、仅重排 → 6/13 窗回测数值沿用 r3b 结果，未重跑）。
+- **代码/测试**：`pattern_type.rs` 默认配置模式数 8→9 + 新增 `low_rsi_absorption_pattern_maps_p49_r4_leg`（P49-r4 恰命中 1 模式且腿条件恰内嵌 1 次表达式）；`rsi_pack_spec.rs` 新增 `p49_r4_patternized_pack_is_clause_equivalent_to_r3b`（validate_pack、前 12 买腿/卖腿逐字一致、子句集合等价、pattern 表达式不含 tokenType/tradable/首块/notorious）；`w6_server.rs` patternTypes/patterns 数量断言 8→9；`docs/pattern-types.md` 表补行。测试：pattern_type 6/6、rsi_pack_spec 41/41、w6_server 2/2 全过。
+- **状态**：pattern 配置热生效（web 每次请求现读 config）；主包/实盘未动；候选包已部署 182 策略库（`trading-standard-rsi-v1-p49-r4` v1）。
