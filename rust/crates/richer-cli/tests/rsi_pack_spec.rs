@@ -10,6 +10,41 @@ use richer_strategy::strategy::constants::FactorKeySets;
 use richer_strategy::strategy::validate::validate_pack;
 use richer_strategy::JsVal;
 
+const P20_C_GATE_CLAUSE: &str =
+    " AND (downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)";
+const P20_C_GATE_DESC_SUFFIX: &str =
+    "；另加 C 口径门控：下跌腿内 ≥4 钱包小额捆绑卖出块 <3 次（downLegSmallSellBundleBlockCount，T547/T548）。";
+
+/// v60 起主包 P20 追加 C 口径门控（条件末子句 + 描述尾句）；
+/// 与历史候选包（v55 基线快照）逐字对比前先剥掉这两处。
+fn strip_p20_c_gate_from_leg(mut leg: serde_json::Value) -> serde_json::Value {
+    if leg["priority"].as_i64() == Some(20) {
+        if let Some(c) = leg["condition"].as_str() {
+            if let Some(stripped) = c.strip_suffix(P20_C_GATE_CLAUSE) {
+                leg["condition"] = serde_json::Value::String(stripped.to_string());
+            }
+        }
+        if let Some(d) = leg["description"].as_str() {
+            if let Some(stripped) = d.strip_suffix(P20_C_GATE_DESC_SUFFIX) {
+                // v60 把原描述末尾的「。」替换为「；另加 C 口径门控…。」，剥回时补回「。」
+                leg["description"] = serde_json::Value::String(format!("{stripped}。"));
+            }
+        }
+    }
+    leg
+}
+
+fn strip_p20_c_gate_from_legs(v: &serde_json::Value) -> serde_json::Value {
+    let mut out = v.clone();
+    if let Some(legs) = out["definition"]["buyLegs"].as_array_mut() {
+        for l in legs.iter_mut() {
+            let stripped = strip_p20_c_gate_from_leg(l.clone());
+            *l = stripped;
+        }
+    }
+    out
+}
+
 #[test]
 fn rsi_pack_v8_validates_and_carries_filters() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -30,6 +65,14 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
     assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46, 47, 48, 49]);
     let branch_prefix = "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ";
+    assert!(
+        legs[0]["condition"]
+            .as_str()
+            .unwrap()
+            .ends_with(P20_C_GATE_CLAUSE),
+        "v60 P20 条件须以 C 口径门控子句结尾: {}",
+        legs[0]["condition"]
+    );
     let shapes = [(8, true, true), (8, true, false), (3, false, true), (3, false, false)];
     for (i, (cards, is_rise, is_stab)) in shapes.into_iter().enumerate() {
         let l = &legs[i];
@@ -1182,6 +1225,12 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
         if i == 2 {
             let expected = format!("{} AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)", legs[i]["condition"].as_str().unwrap());
             assert_eq!(main_buy[i]["condition"].as_str().unwrap(), expected, "主包 P30 = legmerge P30 + v55 blockVolMa3Bnb 过滤");
+        } else if i == 0 {
+            assert_eq!(
+                legs[i],
+                strip_p20_c_gate_from_leg(main_buy[i].clone()),
+                "legmerge P20 须与主包 P20 剥掉 v60 C 口径门控后逐字相同"
+            );
         } else {
             assert_eq!(legs[i], main_buy[i], "legmerge 腿[{i}] 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct；P30 后续 v55 加 blockVolMa3Bnb）");
         }
@@ -1229,6 +1278,10 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
                 base_c
                     .strip_suffix(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)")
                     .expect("主包 P30 须带 v55 blockVolMa3Bnb 过滤")
+            } else if base["priority"].as_i64() == Some(20) {
+                base_c
+                    .strip_suffix(P20_C_GATE_CLAUSE)
+                    .expect("主包 P20 须带 v60 C 口径门控")
             } else {
                 base_c
             };
@@ -1406,6 +1459,12 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
                 " AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"
             };
             assert_eq!(o["condition"].as_str().unwrap(), main_c.strip_suffix(strip).unwrap_or(main_c));
+        } else if p == Some(20) {
+            assert_eq!(
+                o,
+                &strip_p20_c_gate_from_leg(m.clone()),
+                "opt55 P20 与主包 P20 剥掉 v60 C 口径门控后逐字一致"
+            );
         } else {
             assert_eq!(o, m, "opt55 与主包其余买腿应逐字一致（priority {p:?}）");
         }
@@ -1436,7 +1495,11 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
         .as_array_mut()
         .unwrap()
         .retain(|l| l["priority"].as_i64() != Some(49));
-    assert_eq!(v56["definition"], main_def_without_p49);
+    let main_def_stripped_p20 = strip_p20_c_gate_from_legs(&serde_json::json!({
+        "definition": main_def_without_p49.clone()
+    }))["definition"]
+        .clone();
+    assert_eq!(v56["definition"], main_def_stripped_p20);
     assert_eq!(v56p30["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
     let leg_of = |v: &serde_json::Value, priority: i64| -> String {
         v["definition"]["buyLegs"]
@@ -1523,7 +1586,11 @@ fn p49_candidate_pack_adds_low_rsi_absorption_leg() {
     assert_eq!(main_legs.len(), 13, "v58 主包 13 买腿");
     let legs = v["definition"]["buyLegs"].as_array().expect("p49 buyLegs");
     assert_eq!(legs.len(), 13, "历史候选 p49 仍为 13 买腿（前 12 主腿 + P49 v1）");
-    assert_eq!(&legs[..12], &main_legs[..12], "前 12 条买腿与主包逐字一致");
+    let main_first12: Vec<serde_json::Value> = main_legs[..12]
+        .iter()
+        .map(|l| strip_p20_c_gate_from_leg(l.clone()))
+        .collect();
+    assert_eq!(&legs[..12], main_first12.as_slice(), "前 12 条买腿与主包（剥掉 v60 P20 C 口径门控后）逐字一致");
     let l = legs.last().expect("last leg");
     assert_eq!(l["priority"].as_i64(), Some(49));
     assert_eq!(l["cards"].as_i64(), Some(4));
@@ -1566,7 +1633,11 @@ fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
     assert_eq!(main_legs.len(), 13);
     let legs = v["definition"]["buyLegs"].as_array().expect("r2 buyLegs");
     assert_eq!(legs.len(), 13);
-    assert_eq!(&legs[..12], &main_legs[..12]);
+    let main_first12: Vec<serde_json::Value> = main_legs[..12]
+        .iter()
+        .map(|l| strip_p20_c_gate_from_leg(l.clone()))
+        .collect();
+    assert_eq!(&legs[..12], main_first12.as_slice());
     let c = legs.last().expect("P49").get("condition").and_then(|x| x.as_str()).expect("condition");
     for need in [
         "rsiLife <= 45",

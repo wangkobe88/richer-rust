@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-p49-r4",
-  "description": "RSI 策略候选包第 4 轮（patternType 抽象 + 短窗净买确认 + C 口径下跌腿小额捆绑门控）：主包 trading-standard-rsi-v1（v59，13 买腿）+ P49「低位买盘承接」——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌），其它要求含 tokenType/连续可交易 ≥12s/首块买供/notorious/tradesNetBuyShortWinBnb > 0.16/downLegSmallSellBundleBlockCount < 3（或 NULL）；其余 12 买腿 + 9 卖腿与主包逐字一致。",
+  "description": "RSI 策略候选包第 4 轮（patternType 抽象 + 短窗净买确认 + C 口径下跌腿小额捆绑门控）：主包 trading-standard-rsi-v1（v60，13 买腿；P20/P49 均含 C 口径门控）+ P49「低位买盘承接」——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌），其它要求含 tokenType/连续可交易 ≥12s/首块买供/notorious/tradesNetBuyShortWinBnb > 0.16/downLegSmallSellBundleBlockCount < 3（或 NULL）；其余 12 买腿 + 9 卖腿与主包逐字一致。",
   "version": 1,
   "definition": {
     "buyLegs": [
       {
         "action": "buy",
         "priority": 20,
-        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10",
+        "condition": "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ((tradedBlkChg10Pct <= -8 OR (tradedBlkCount < 11 AND tradedBlkChg5Pct <= -6)) AND (blockVolShrinkPct <= 70 OR (blockVolShrinkPct IS NULL AND tradedBlkCount <= 6)) AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0) AND sellStreakBlocks <= 1 AND reboundFromPostPeakLowPct < 5 AND chg5Pct <= 0 AND chg5Pct > -25 AND (rsiLife <= 35 OR (rsiLife <= 48 AND (currentVsLaunchPct <= 60 OR tradedBlkCount <= 8))) AND (uniqueTraderCount >= 21) AND (tailBuyBnb4s >= 0.0099) AND (tailBuyShare4s IS NULL OR ((actTotalBnb >= 5 OR actTotalBnb15s >= 6) AND tailBuyShare4s >= 0.08) OR ((actTotalBnb < 5 AND (actTotalBnb15s < 6 OR actTotalBnb15s IS NULL)) AND tailBuyShare4s >= 0.02)) AND (fallLegMaxDrop3sPct IS NULL OR fallLegMaxDrop3sPct <= 26.23) AND (dipTriggerDropPct >= -23.68) AND (max10sDropPct < 65) AND (fallLegSec <= 0 OR fallLegSec IS NULL) AND famousBuySharePct >= 3 AND evenClusterHoldCircPct <= 41.9 AND idleSecSinceLastSubstantialTick < 1.9 AND (famousSell30ToLifetimePct IS NULL OR famousSell30ToLifetimePct < 40) AND tokenAgeAtHighestPriceSec >= 10 AND (downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)",
         "cards": 8,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
-        "description": "做市系/热门币的回调低位企稳买点：代币进入可交易状态 ≥12 秒；近 10 个交易块价格已回落 ≥8%（若交易块不足 11 个则看近 5 块回落 ≥6%），块成交额收缩 ≤70%（极短历史且无收缩数据时放行），当前块卖盘占比 ≤55%、无捆绑砸盘、连续净卖出块 ≤1；价格仍在峰后低点附近（自峰后低点反弹 <5%），近 5 秒涨幅 ≤0 且跌幅不超过 25%，RSI 处于低位（≤35，或 ≤48 且离发行价 ≤60% 或交易块 ≤8）；独立交易者 ≥21，近 4 秒尾买 ≥0.0099 BNB 且占近 10 秒成交额达标（热盘 ≥8%、冷盘 ≥2%），下跌腿内 3 秒最大跌幅 ≤26.23%、dip 回调深度 ≥−23.68%、10 秒最大跌幅 <65%、当前不在下跌腿；famous 买入占比 ≥3%、等额簇持仓 ≤41.9%、近 1.9 秒内有足额成交、famous 近 30 秒卖出/全史买入 <40%、到达最高点时代币年龄 ≥10 秒 —— 抓急跌后首次在低位企稳的回调反弹。"
+        "description": "做市系/热门币的回调低位企稳买点：代币进入可交易状态 ≥12 秒；近 10 个交易块价格已回落 ≥8%（若交易块不足 11 个则看近 5 块回落 ≥6%），块成交额收缩 ≤70%（极短历史且无收缩数据时放行），当前块卖盘占比 ≤55%、无捆绑砸盘、连续净卖出块 ≤1；价格仍在峰后低点附近（自峰后低点反弹 <5%），近 5 秒涨幅 ≤0 且跌幅不超过 25%，RSI 处于低位（≤35，或 ≤48 且离发行价 ≤60% 或交易块 ≤8）；独立交易者 ≥21，近 4 秒尾买 ≥0.0099 BNB 且占近 10 秒成交额达标（热盘 ≥8%、冷盘 ≥2%），下跌腿内 3 秒最大跌幅 ≤26.23%、dip 回调深度 ≥−23.68%、10 秒最大跌幅 <65%、当前不在下跌腿；famous 买入占比 ≥3%、等额簇持仓 ≤41.9%、近 1.9 秒内有足额成交、famous 近 30 秒卖出/全史买入 <40%、到达最高点时代币年龄 ≥10 秒 —— 抓急跌后首次在低位企稳的回调反弹；另加 C 口径门控：下跌腿内 ≥4 钱包小额捆绑卖出块 <3 次（downLegSmallSellBundleBlockCount，T547/T548）。"
       },
       {
         "action": "buy",
