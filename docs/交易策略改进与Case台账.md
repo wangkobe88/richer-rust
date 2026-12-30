@@ -15160,3 +15160,12 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - 两窗合计 gate 38 回合 / +0.039725 / 成本 0.196 / ROI 20.27% / 回合胜 89.47% == psb30 逐腿条件臂 38 回合 / +0.039725 / 0.196 / 20.27% / 89.47% == 完全一致；信号 `metadata.enforcedGates.rows` 中 `pure_sell_bundle_block_dump` 行的 value 与 `reason` 留痕正确。→ 强制因子门形式与逐腿条件形式行为等价，13 窗 A/B 结论（285 回合 / ROI 19.18%（+0.46pt）/ 胜 83.86%（+0.42pt）/ 净额 −0.0108）对因子门形式同样成立（未重跑全 13 窗）。
 - **过程遗留（均 stopped 留行不删）**：`rsi-psbgate-g03-20261230`（`dbab9602`，重复启动导致 signals/trades 重复污染，description 已标【作废勿用】）；`rsi-psbgate-g06-20261230`（`d1ba63a7`，该行按 id 等值查询在 Supabase 返回 0 行、按名/模糊可查到，未写入任何回测数据，不可用）。干净验证两窗=`rsi-psbgate2-*`；数据导出 `/home/ubuntu/psbgate-out*`。
 - **状态**：因子门形式已就绪（仅实验 config 一条规则，无需动策略包/12 条买腿；实盘落法=在实盘实验 `fourmemeWs.gateLayerEnforcedGates` 追加该条），仍未改主包、未动实盘，待用户决定是否落。
+
+### T540 续三 2026-12-30 落实盘：`pure_sell_bundle_block_dump` 强制因子门加入实盘 de863b1c（live-rsi-v57）
+
+- **用户裁定**：「好，落这个修改」→ 落实盘（config 追加一条强制因子门 + 新二进制重启；不改主包/不动 12 买腿）。
+- **操作**：
+  - 实盘实验 `de863b1c-1e2e-4bfd-9c94-ac18c405463f`（`live-rsi-v57-20261230`，主包 v57 `f68d2da1`，perCard 0.001，平台 both）：`fourmemeWs.gateLayerEnforcedGates` 追加 `pure_sell_bundle_block_dump`（`secSincePureSellBundleBlock <= 30`；4→5 条门）；其余 config 逐字未变（回读比对一致）；备份 `/home/ubuntu/de863b1c-config-before-psbgate.json`。
+  - 182 主树 `/home/ubuntu/richer-rust` HEAD `87734f3` → `289dd7e`（`git checkout --detach origin/main`；87734f3..289dd7e diff 仅=新增合成因子 recentDownLeg*/pureSellBundleBlock* + 强制因子门单测 + P49/ML 候选包 + 文档脚本，无其它引擎行为改动）；cargo release 重建 `richer-cli`（sha256 `30e07194…`，旧 `d412935d…`），构建日志 `logs/build-main-psb.log`。
+  - 重启前核对：当前实盘 0 笔交易 / 0 持仓 / ERROR 0；旧 PID 1664123 SIGTERM 优雅停（`finalStatus=stopped, stoppedBySignal=SIGTERM`，留行）；旧日志备份 `logs/live-rsi-v57-20261230.pre-psbgate.log`。
+  - 新 PID **2122107**（同 id `--approve-live --force`），日志 `logs/live-rsi-v57-20261230-psbgate.log`；启动摘要 `trading-standard-rsi-v1 v57 | 买腿=12 卖腿=9 | 卡牌=true perCardBNB=0.001 | 平台=fourmeme+flap`，`live 持仓恢复完成: 0 个代币`，两个 collector 订阅确认，无「gateLayerEnforcedGates 配置非法」，ERROR 0；DB `running` started_at `2026-12-30T03:22:47Z`，唯一 running live，5 条强制门在位。回滚：SIGTERM 2122107 → 恢复 config 备份（4 门）→ 可用旧二进制 d412935d… 重启。
