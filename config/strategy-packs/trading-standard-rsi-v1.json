@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-30 落定 v63：在 v62 基础上，P47 前期点位追加回撤/急跌过滤 mcapFromPeakPct >= 30 且 max5sDropPct ∈ [20,50]）",
+  "description": "RSI 策略主包（2026-12-30 落定 v64：在 v63 基础上，停用 P46 低市值 RSI 回调买腿（lowcap_rsi_pullback / priority 46 从 buyLegs 删除；买腿 13→12），其余 12 买腿与 9 卖腿逐字不变；patternType lowcap_rsi_pullback 定义保留供历史信号分类）",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -108,18 +108,6 @@
         },
         "cards": 4,
         "description": "高热做市币上涨回调企稳买点（hot pullback）：做市系/热门六类币（late 需市值 <25 BNB），进入可交易状态 ≥12 秒、币龄 8~60 秒；交易活跃（交易块 ≥20、自发行平均每秒 ≥3 笔、近 30 秒成交额 ≥12 BNB、近 30 秒每秒 ≥2.5 笔）；价格从近峰低点站住 3~20 秒后回升，峰市值 ≤30 BNB、距峰回撤 15%~55%、自峰后低点反弹 ≤20%、较发行价 +40%~+120%、10 秒最大跌幅 ≤60%、RSI ≤50、当前价高于上一块收盘、当前块卖盘 ≤50%；筹码干净（top1 持仓占流通 ≤22%、top2 ≤30%、首块买入占供给 ≤15%、零等额对倒、等额往返卖出占比 ≤55%、去尘持有人 ≥15、独立交易者 ≥18、买钱包 ≥30）；famous 买入占比 ≥3%、等额簇持仓 ≤41.9%、近 1.9 秒内有足额成交、famous 近 30 秒卖出/全史买入 <40%、到达最高点时代币年龄 ≥10 秒 —— 抓高热币上涨途中缩量回调后的低位再启动。"
-      },
-      {
-        "action": "buy",
-        "priority": 46,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND tokenAgeSec >= 15 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND tailBuyBnb4s >= 0.0099 AND uniqueTraderCount >= 21 AND minMaxBlockSpan >= 40 AND evenClusterHoldCircPct <= 41.9 AND postPeakLiqPct >= 12 AND tradedBlkWin30s >= 30 AND (notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4) AND (fallLegDepthPctFlex IS NULL OR fallLegDepthPctFlex > 27.5) AND (trendSlope IS NULL OR trendSlope > -0.15) AND (marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150)",
-        "maxExecutions": 1,
-        "signalGate": {
-          "maxTriggers": 3,
-          "triggerCooldownSec": 3
-        },
-        "cards": 4,
-        "description": "低市值 RSI 回调买点（bpull3）：做市系/热门六类币，进入可交易状态 ≥12 秒、币龄 ≥15 秒、市值 <15 BNB；RSI 低位（rsiLife ≤30）且开始回升，当前价高于上一块收盘，近 4 秒尾买 ≥0.0099 BNB，独立交易者 ≥21、区块跨度 ≥40、等额簇持仓 ≤41.9%、峰后流动性比 ≥12%（峰后有成交秒的成交额中位数 ÷ 峰值秒成交额 ≥12%）、近 30 秒有交易块数 ≥30；坏点位过滤：臭名钱包持筹占供给 <2.4%、下跌腿灵活深度 >27.5%、趋势斜率 >−0.15（缺证据时该条放行）—— 抓低市值币急跌回调后的第一口回升。"
       },
       {
         "action": "buy",

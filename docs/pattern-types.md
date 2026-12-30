@@ -64,7 +64,7 @@
 ## 单测
 
 - `cargo test -p richer-strategy --lib pattern_type --offline`
-  - 默认配置编译、9 个买入模式；主包 13 条买腿（v58）映射全覆盖（每条买腿恰命中 1 个模式：P20~P44 命中原 4 模式、P45 `hot_uptrend_pullback`、P46 `lowcap_rsi_pullback`、P47 `early_point_pullback`、P48 `cold_absorption_rebound`、P49 `low_rsi_absorption`）；候选包 `trading-standard-rsi-v1-p49-r4` 的 P49 与主包 P49 命中同一模式；
+  - 默认配置编译、9 个买入模式；主包 12 条买腿（v64 停用 P46 后）映射全覆盖（每条买腿恰命中 1 个模式：P20~P44 命中原 4 模式、P45 `hot_uptrend_pullback`、P47 `early_point_pullback`、P48 `cold_absorption_rebound`、P49 `low_rsi_absorption`；`lowcap_rsi_pullback` 模式定义保留供历史信号分类，v64 主包已不含 P46 买腿）；候选包 `trading-standard-rsi-v1-p49-r4` 的 P49 与主包 P49 命中同一模式；
   - 2 个 RSI 卖出模式与 v39 三条 RSI 卖腿映射全覆盖（其他卖腿/止损腿不命中）、严格腿绑定、requiresPosition 跳过逐帧扫描、其它要求字段；
   - 因子表分类 + 腿条件子串优先级；未知因子 / tokenType 引用 / 买卖 id 重复拒绝。
 - `cargo test -p richer-web --test w6_server --offline`

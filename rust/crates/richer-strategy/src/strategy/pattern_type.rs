@@ -566,12 +566,13 @@ mod tests {
             assert_eq!(map[&p], "hl2_higher_low");
         }
         assert_eq!(map[&45], "hot_uptrend_pullback");
-        assert_eq!(map[&46], "lowcap_rsi_pullback");
+        // v64 主包停用 P46（lowcap_rsi_pullback 买腿已从 buyLegs 删除）；模式定义保留供历史信号分类
+        assert!(!map.contains_key(&46), "v64 主包不应含 P46 买腿");
         assert_eq!(map[&47], "early_point_pullback");
         assert_eq!(map[&48], "cold_absorption_rebound");
         assert_eq!(map[&49], "low_rsi_absorption", "v58 主包 P49 低位买盘承接");
         assert!(cfg.pattern_by_id("hot_uptrend_pullback").is_some());
-        assert!(cfg.pattern_by_id("lowcap_rsi_pullback").is_some());
+        assert!(cfg.pattern_by_id("lowcap_rsi_pullback").is_some(), "v64 停用 P46 但保留 lowcap_rsi_pullback 模式定义");
         assert!(cfg.pattern_by_id("early_point_pullback").is_some());
         assert!(cfg.pattern_by_id("cold_absorption_rebound").is_some());
         assert!(cfg.pattern_by_id("low_rsi_absorption").is_some(), "新增 P49 低位买盘承接模式");

@@ -114,10 +114,14 @@ fn rsi_pack_v8_validates_and_carries_filters() {
 
     let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs array");
     // 2026-12-29 v51：20 条通用买腿按 4 个分支合并为 OR-tokenType 腿（10 买腿）；v53：+P47 前期点位 → 11 买腿；v54：+P48 冷门币 H3 → 12 买腿；
-    // 2026-12-30 v58：+P49 低位买盘承接（patternType low_rsi_absorption）→ 13 买腿
-    assert_eq!(legs.len(), 13, "4 分支通用腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + bpull3 P46 + 前期点位 P47 + 冷门币 P48 + 低位买盘承接 P49 = 13 买腿");
+    // 2026-12-30 v58：+P49 低位买盘承接（patternType low_rsi_absorption）→ 13 买腿；v64：停用 P46（lowcap_rsi_pullback 从 buyLegs 删除）→ 12 买腿
+    assert_eq!(legs.len(), 12, "4 分支通用腿 + early-mm P40 + hl2v2 P42/43/44 + hot-pullback P45 + 前期点位 P47 + 冷门币 P48 + 低位买盘承接 P49 = 12 买腿（v64 已停用 P46）");
     let prios: Vec<i64> = legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 46, 47, 48, 49]);
+    assert_eq!(prios, vec![20, 25, 30, 35, 40, 42, 43, 44, 45, 47, 48, 49]);
+    assert!(
+        legs.iter().all(|l| l["priority"].as_i64() != Some(46)),
+        "v64 P46（lowcap_rsi_pullback）已停用：buyLegs 不得含 priority 46"
+    );
     let branch_prefix = "(tokenType == \"strong_market_maker\" OR (tokenType == \"market_maker_late\" AND marketCap < 25) OR tokenType == \"market_maker_regular\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND ";
     assert!(
         legs[0]["condition"]
@@ -200,7 +204,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[4..];
     let new_prios: Vec<i64> = new_legs.iter().map(|l| l["priority"].as_i64().unwrap()).collect();
-    assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 46, 47, 48, 49]);
+    assert_eq!(new_prios, vec![40, 42, 43, 44, 45, 47, 48, 49]);
     // P40 early-mm：market_maker_early 早期首波浅洗翻阳确认（cards 4 / maxExec 1 / signalGate 2,3）
     let em = &new_legs[0];
     let em_c = em["condition"].as_str().expect("early-mm condition");
@@ -291,40 +295,9 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     ] {
         assert!(hp_c.contains(need), "hot-pullback P45 缺子句 {need}: {hp_c}");
     }
-    // ── v50 新增买腿（2026-12-29 bpull3 合并进主包 P46）──
-    let b46 = &new_legs[5];
-    let b46_c = b46["condition"].as_str().expect("bpull3 condition");
-    assert_eq!(b46["priority"], serde_json::json!(46));
-    assert_eq!(b46["cards"], serde_json::json!(4));
-    assert_eq!(b46["maxExecutions"], serde_json::json!(1));
-    assert_eq!(b46["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
-    for need in [
-        "tokenType == \"strong_market_maker\"",
-        "tokenType == \"market_maker_late\"",
-        "tokenType == \"market_maker_regular\"",
-        "tokenType == \"market_maker_early\"",
-        "tokenType == \"suspected_market_maker\"",
-        "tokenType == \"popular\"",
-        "tradableAgeSec >= 12",
-        "tokenAgeSec >= 15",
-        "marketCap < 15",
-        "rsiLife <= 30",
-        "rsiLife > rsiLifePrev",
-        "priceVsPrevBlockClosePct > 0",
-        "tailBuyBnb4s >= 0.0099",
-        "uniqueTraderCount >= 21",
-        "minMaxBlockSpan >= 40",
-        "evenClusterHoldCircPct <= 41.9",
-        "postPeakLiqPct >= 12",
-        "tradedBlkWin30s >= 30",
-        "(notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4)",
-        "(fallLegDepthPctFlex IS NULL OR fallLegDepthPctFlex > 27.5)",
-        "(trendSlope IS NULL OR trendSlope > -0.15)",
-    ] {
-        assert!(b46_c.contains(need), "v52/v55 P46 缺子句 {need}: {b46_c}");
-    }
+    // ── v50 曾合并 P46（bpull3）进主包；v64 停用 P46（已从 buyLegs 删除，见上 prios 断言）──
     // ── v53 新增买腿（2026-12-29 前期点位 P47，earlyv4 落主包）──
-    let ep = &new_legs[6];
+    let ep = &new_legs[5];
     let ep_c = ep["condition"].as_str().expect("early point condition");
     assert_eq!(ep["priority"], serde_json::json!(47));
     assert_eq!(ep["cards"], serde_json::json!(4));
@@ -359,7 +332,7 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         "v63 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句 + v62 年龄尾子句 + v63 回撤/急跌过滤子句"
     );
     // ── v54 新增买腿（2026-12-29 冷门币 P48，H3 落主包）──
-    let cold = &new_legs[7];
+    let cold = &new_legs[6];
     let cold_c = cold["condition"].as_str().expect("cold H3 condition");
     assert_eq!(cold["priority"], serde_json::json!(48));
     assert_eq!(cold["cards"], serde_json::json!(8));
@@ -1523,11 +1496,13 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&opt_v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     let opt_buy = opt_v["definition"]["buyLegs"].as_array().expect("opt buyLegs");
     let main_buy = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
-    // v58 起主包追加 P49（priority 49）；opt55 为 v55 快照 12 买腿，与去掉 P49 后的主包买腿对比
-    assert_eq!(main_buy.len(), 13, "v58 主包 13 买腿");
-    let main_buy12: Vec<&serde_json::Value> = main_buy.iter().filter(|l| l["priority"].as_i64() != Some(49)).collect();
-    assert_eq!(opt_buy.len(), main_buy12.len());
-    for (o, m) in opt_buy.iter().zip(main_buy12.iter()) {
+    // v58 起主包追加 P49（priority 49）；v64 停用 P46（priority 46）；opt55 为 v55 快照 12 买腿，
+    // 与去掉 P49（主包）与 P46（opt55 快照）后的买腿对比
+    assert_eq!(main_buy.len(), 12, "v64 主包 12 买腿（P46 已停用）");
+    let main_buy11: Vec<&serde_json::Value> = main_buy.iter().filter(|l| l["priority"].as_i64() != Some(49)).collect();
+    let opt_buy11: Vec<&serde_json::Value> = opt_buy.iter().filter(|l| l["priority"].as_i64() != Some(46)).collect();
+    assert_eq!(opt_buy11.len(), main_buy11.len());
+    for (o, m) in opt_buy11.iter().zip(main_buy11.iter()) {
         let m = strip_p20_c_gate_from_leg((*m).clone());
         let p = o["priority"].as_i64();
         if p == Some(47) || p == Some(48) {
@@ -1539,7 +1514,7 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
             };
             assert_eq!(o["condition"].as_str().unwrap(), main_c.strip_suffix(strip).unwrap_or(main_c));
         } else {
-            assert_eq!(o, &m, "opt55 与主包买腿应逐字一致（剥掉 v60 C 口径门控与 v62 年龄尾子句后；priority {p:?}）");
+            assert_eq!(**o, m, "opt55 与主包买腿应逐字一致（剥掉 v60 C 口径门控与 v62 年龄尾子句后；priority {p:?}）");
         }
     }
 }
@@ -1562,7 +1537,7 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     }
     assert_eq!(v56["name"], "trading-standard-rsi-v1-v56");
     assert_eq!(v56p30["name"], "trading-standard-rsi-v1-v56-p30");
-    // v56 候选定义 = 主包 v58 去掉 2026-12-30 追加的 P49（其余 buyLegs/sellLegs 逐字一致）
+    // v56 候选定义 = 主包 v58 去掉 2026-12-30 追加的 P49；v64 主包停用 P46 → 对照时同去 v56 快照的 P46（其余 buyLegs/sellLegs 逐字一致）
     let mut main_def_without_p49 = main_v["definition"].clone();
     main_def_without_p49["buyLegs"]
         .as_array_mut()
@@ -1573,7 +1548,12 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     }))["definition"]
         .clone();
     main_def_stripped_p20["sellLegs"] = strip_reversal_noise_guard_from_sell_legs(&main_def_stripped_p20["sellLegs"]);
-    assert_eq!(v56["definition"], main_def_stripped_p20);
+    let mut v56_def_cmp = v56["definition"].clone();
+    v56_def_cmp["buyLegs"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|l| l["priority"].as_i64() != Some(46));
+    assert_eq!(v56_def_cmp, main_def_stripped_p20);
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v56p30["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     let leg_of = |v: &serde_json::Value, priority: i64| -> String {
         let cond = v["definition"]["buyLegs"]
@@ -1658,14 +1638,19 @@ fn p49_candidate_pack_adds_low_rsi_absorption_leg() {
     assert!(res.valid, "p49 validate_pack errors: {:?}", res.errors);
     assert_eq!(v["name"], "trading-standard-rsi-v1-p49");
     let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
-    assert_eq!(main_legs.len(), 13, "v58 主包 13 买腿");
+    assert_eq!(main_legs.len(), 12, "v64 主包 12 买腿（P46 已停用）");
     let legs = v["definition"]["buyLegs"].as_array().expect("p49 buyLegs");
     assert_eq!(legs.len(), 13, "历史候选 p49 仍为 13 买腿（前 12 主腿 + P49 v1）");
-    let main_first12: Vec<serde_json::Value> = main_legs[..12]
+    let main_first11: Vec<serde_json::Value> = main_legs[..11]
         .iter()
         .map(|l| strip_p20_c_gate_from_leg(l.clone()))
         .collect();
-    assert_eq!(&legs[..12], main_first12.as_slice(), "前 12 条买腿与主包（剥掉 v60 P20 C 口径门控后）逐字一致");
+    let p49_first11: Vec<serde_json::Value> = legs[..12]
+        .iter()
+        .filter(|l| l["priority"].as_i64() != Some(46))
+        .cloned()
+        .collect();
+    assert_eq!(p49_first11, main_first11, "P20..P48（跳过 v64 已停用的 P46）与主包（剥掉 v60 P20 C 口径门控后）逐字一致");
     let l = legs.last().expect("last leg");
     assert_eq!(l["priority"].as_i64(), Some(49));
     assert_eq!(l["cards"].as_i64(), Some(4));
@@ -1705,14 +1690,19 @@ fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
     assert!(res.valid, "p49 r2 validate_pack errors: {:?}", res.errors);
     assert_eq!(v["name"], "trading-standard-rsi-v1-p49-r2");
     let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
-    assert_eq!(main_legs.len(), 13);
+    assert_eq!(main_legs.len(), 12);
     let legs = v["definition"]["buyLegs"].as_array().expect("r2 buyLegs");
     assert_eq!(legs.len(), 13);
-    let main_first12: Vec<serde_json::Value> = main_legs[..12]
+    let main_first11: Vec<serde_json::Value> = main_legs[..11]
         .iter()
         .map(|l| strip_p20_c_gate_from_leg(l.clone()))
         .collect();
-    assert_eq!(&legs[..12], main_first12.as_slice());
+    let r2_first11: Vec<serde_json::Value> = legs[..12]
+        .iter()
+        .filter(|l| l["priority"].as_i64() != Some(46))
+        .cloned()
+        .collect();
+    assert_eq!(r2_first11, main_first11);
     let c = legs.last().expect("P49").get("condition").and_then(|x| x.as_str()).expect("condition");
     for need in [
         "rsiLife <= 45",
@@ -1811,10 +1801,15 @@ fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
     assert_eq!(r4["name"], "trading-standard-rsi-v1-p49-r4");
     let main_legs = main["definition"]["buyLegs"].as_array().unwrap();
     let r4_legs = r4["definition"]["buyLegs"].as_array().unwrap();
-    assert_eq!(main_legs.len(), 13, "v58 主包 13 买腿");
+    assert_eq!(main_legs.len(), 12, "v64 主包 12 买腿（P46 已停用）");
     assert_eq!(r4_legs.len(), 13);
-    assert_eq!(&r4_legs[..12], &main_legs[..12]);
-    assert_eq!(r4_legs[12], main_legs[12], "主包 P49 须与 r4 P49 逐字一致（含 tradesNetBuyShortWinBnb > 0.16 与 C 口径门控）");
+    let r4_no46: Vec<serde_json::Value> = r4_legs
+        .iter()
+        .filter(|l| l["priority"].as_i64() != Some(46))
+        .cloned()
+        .collect();
+    assert_eq!(r4_no46.as_slice(), main_legs.as_slice(), "r4 去掉 v64 已停用的 P46 后须与主包 12 买腿逐字一致");
+    assert_eq!(r4_legs[12], main_legs[11], "主包 P49 须与 r4 P49 逐字一致（含 tradesNetBuyShortWinBnb > 0.16 与 C 口径门控）");
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&r4["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]));
     for id in ["rsiExhaustReversal", "rsiExhaustLateReversal"] {
         let mc = main["definition"]["sellLegs"].as_array().unwrap().iter().find(|l| l["id"] == id).unwrap()["condition"].as_str().unwrap();
