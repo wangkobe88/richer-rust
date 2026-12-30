@@ -45,6 +45,28 @@ fn strip_p20_c_gate_from_legs(v: &serde_json::Value) -> serde_json::Value {
     out
 }
 
+const REVERSAL_NOISE_GUARD_CLAUSE: &str = " AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))";
+
+/// v61 起主包/r4 的 RSI 反转 B/C 卖腿追加低位买入噪声触发护栏（条件末子句）；
+/// 与历史候选包卖腿对比前先剥掉该子句。
+fn strip_reversal_noise_guard_from_sell_legs(v: &serde_json::Value) -> serde_json::Value {
+    let mut out = v.clone();
+    if let Some(arr) = out.as_array_mut() {
+        for leg in arr.iter_mut() {
+            let id = leg["id"].as_str().unwrap_or("").to_string();
+            if id == "rsiExhaustReversal" || id == "rsiExhaustLateReversal" {
+                if let Some(c) = leg["condition"].as_str() {
+                    if let Some(stripped) = c.strip_suffix(REVERSAL_NOISE_GUARD_CLAUSE) {
+                        // 护栏替换掉了原条件末尾的「)」；剥离后补回
+                        leg["condition"] = serde_json::Value::String(format!("{stripped})"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn rsi_pack_v8_validates_and_carries_filters() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -371,6 +393,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     let late_c = late["condition"].as_str().expect("late condition");
     assert!(late_c.contains("profitPercent >= 15 AND tradedBlkChg10Pct >= 4"), "分支C 须补上涨前提 tradedBlkChg10Pct >= 4: {late_c}");
     assert!(late_c.contains("blockVolShrinkPct <= 70"), "分支C 条件: {late_c}");
+    assert!(rev_c.ends_with(REVERSAL_NOISE_GUARD_CLAUSE), "v61 分支B 须以低位买入噪声触发护栏结尾: {rev_c}");
+    assert!(late_c.ends_with(REVERSAL_NOISE_GUARD_CLAUSE), "v61 分支C 须以低位买入噪声触发护栏结尾: {late_c}");
     for l in [stall, rev, late] {
         assert_eq!(l["action"], serde_json::json!("sell"));
         assert_eq!(l["cards"], serde_json::json!("all"));
@@ -689,7 +713,7 @@ fn idle19_candidate_pack_validates_and_gates_substantial_tick_idle() {
     )
     .expect("read main pack");
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "候选包卖腿须与主包 v45 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "候选包卖腿须与主包 v45 逐字相同");
 }
 #[test]
 fn chg6_candidate_pack_validates_and_raises_branch_b_block_change_gate() {
@@ -745,7 +769,7 @@ fn fs30_candidate_pack_validates_and_carries_famous_sell_30s_ratio_gate() {
     )
     .expect("read main pack");
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main pack json");
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "候选包卖腿须与主包 v46 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "候选包卖腿须与主包 v46 逐字相同");
 }
 
 #[test]
@@ -773,7 +797,7 @@ fn fs30_threshold_relax_candidate_packs_validate_and_match_main_sell_legs() {
             let c = l["condition"].as_str().expect("condition");
             assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
 
@@ -802,7 +826,7 @@ fn peak_time_candidate_packs_validate_and_carry_token_age_at_highest_price_gate(
             let c = l["condition"].as_str().expect("condition");
             assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
 
@@ -831,7 +855,7 @@ fn fs60_threshold_candidate_packs_validate_and_carry_famous_sell_60s_ratio_gate(
             let c = l["condition"].as_str().expect("condition");
             assert!(c.ends_with(&suffix), "{file} 门槛缺失: prio {} {c}", l["priority"]);
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
 
@@ -863,7 +887,7 @@ fn patrelax_candidate_packs_validate_and_keep_v49_filters() {
             assert!(c.contains("famousSell30ToLifetimePct < 40"), "{file} 过滤丢失: {c}");
             assert!(c.contains("tokenAgeAtHighestPriceSec >= 10"), "{file} 过滤丢失: {c}");
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "{file} 卖腿须与主包 v49 逐字相同");
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "{file} 卖腿须与主包 v49 逐字相同");
     }
 }
 
@@ -937,7 +961,7 @@ fn rechigh_candidate_pack_validates_and_defines_p46_recovery_higher_low_pattern(
         assert!(c.contains(need), "P46 缺子句 {need}: {c}");
     }
     assert!(!c.contains("reboundFromPostPeakLowPct < 5"), "P46 不应带旧全时峰后低点锚: {c}");
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
 #[test]
@@ -1027,7 +1051,7 @@ fn bscan_candidate_pack_validates_single_b_buy_leg_and_main_sell_legs() {
     ] {
         assert!(c.contains(need), "bscan 缺子句 {need}: {c}");
     }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
 #[test]
@@ -1071,7 +1095,7 @@ fn bpull_candidate_pack_validates_single_b_prelim_buy_leg() {
     ] {
         assert!(c.contains(need), "bpull 缺子句 {need}: {c}");
     }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
 
@@ -1112,7 +1136,7 @@ fn bpull2_candidate_pack_adds_blockspan_and_evencluster_to_bpull() {
     ] {
         assert!(c.contains(need), "bpull2 缺子句 {need}: {c}");
     }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
 
@@ -1193,7 +1217,7 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿（v50 快照）");
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
     assert_eq!(&legs[20..25], &main_v["definition"]["buyLegs"].as_array().unwrap()[4..9], "v50 的 P40..P45 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct）");
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿须与主包 v49 逐字相同");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
 #[test]
@@ -1235,7 +1259,7 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
             assert_eq!(legs[i], main_buy[i], "legmerge 腿[{i}] 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct；P30 后续 v55 加 blockVolMa3Bnb）");
         }
     }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
 }
 
 #[test]
@@ -1289,7 +1313,7 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
             assert_eq!(c, expect, "{name} P{} 除 tradableAgeSec 子句外须与 v51 主包逐字相同", leg["priority"]);
         }
         assert_eq!(
-            v["definition"]["sellLegs"], main_v["definition"]["sellLegs"],
+            strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]),
             "{name} 卖腿须与主包 v51 逐字相同"
         );
     }
@@ -1324,7 +1348,7 @@ fn earlyscan_pack_validates_early_loose_core() {
     ] {
         assert!(c.contains(need), "earlyscan 缺子句 {need}: {c}");
     }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
 }
 
 #[test]
@@ -1360,7 +1384,7 @@ fn earlyv1_v2_packs_add_scan_slice_filters() {
         ] {
             assert!(c.contains(need), "{name} 缺子句 {need}: {c}");
         }
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     }
 }
 
@@ -1392,7 +1416,7 @@ fn earlyv3_packs_add_famous_participation_gate() {
         assert_eq!(legs.len(), 1);
         let c = legs[0]["condition"].as_str().unwrap();
         assert_eq!(c, format!("{}{}", v2_cond, add), "{name} 须等于 earlyv2 条件 + famous 门槛");
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     }
 }
 
@@ -1426,7 +1450,7 @@ fn earlyv4_packs_add_block_turnover_gate() {
         let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
         assert_eq!(legs.len(), 1);
         assert_eq!(legs[0]["condition"].as_str().unwrap(), format!("{}{}", v2c, add));
-        assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+        assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     }
 }
 
@@ -1441,7 +1465,7 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
         .expect("read opt55 pack");
     let opt_v: serde_json::Value = serde_json::from_str(&opt_text).expect("parse opt55");
     assert_eq!(opt_v["name"], "trading-standard-rsi-v1-opt55");
-    assert_eq!(opt_v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&opt_v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     let opt_buy = opt_v["definition"]["buyLegs"].as_array().expect("opt buyLegs");
     let main_buy = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
     // v58 起主包追加 P49（priority 49）；opt55 为 v55 快照 12 买腿，与去掉 P49 后的主包买腿对比
@@ -1495,12 +1519,13 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
         .as_array_mut()
         .unwrap()
         .retain(|l| l["priority"].as_i64() != Some(49));
-    let main_def_stripped_p20 = strip_p20_c_gate_from_legs(&serde_json::json!({
+    let mut main_def_stripped_p20 = strip_p20_c_gate_from_legs(&serde_json::json!({
         "definition": main_def_without_p49.clone()
     }))["definition"]
         .clone();
+    main_def_stripped_p20["sellLegs"] = strip_reversal_noise_guard_from_sell_legs(&main_def_stripped_p20["sellLegs"]);
     assert_eq!(v56["definition"], main_def_stripped_p20);
-    assert_eq!(v56p30["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v56p30["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     let leg_of = |v: &serde_json::Value, priority: i64| -> String {
         v["definition"]["buyLegs"]
             .as_array()
@@ -1565,7 +1590,7 @@ fn newlegs_candidate_pack_validates_and_matches_main_sell_legs() {
     assert!(conds[2].contains("zigzagCycleCount >= 1") && conds[2].contains("zigzagCycleNewHighCount >= 1"));
     assert!(conds[3].contains("minVsFirstPricePct < 0"));
     assert!(conds[4].contains("shakeoutReclaim == 1"));
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
 }
 
 
@@ -1613,7 +1638,7 @@ fn p49_candidate_pack_adds_low_rsi_absorption_leg() {
     assert!(!c.contains("tradedBlkChg"), "P49 不应含 tradedBlkChg 条件: {c}");
     // 六类可交易 tokenType 前置（tradableAgeSec 生命周期时钟所需）
     assert!(c.starts_with("(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\""));
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿与主包逐字一致");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿与主包逐字一致");
 }
 
 #[test]
@@ -1655,7 +1680,7 @@ fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
     }
     assert!(!c.contains("blockVolShrinkPct"), "不应含缩量条件: {c}");
     assert!(!c.contains("tradedBlkChg"), "不应含 tradedBlkChg 条件: {c}");
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
 }
 
 
@@ -1707,7 +1732,7 @@ fn p49_r2_only_pack_keeps_single_p49_leg_and_main_sell_legs() {
     let legs = only["definition"]["buyLegs"].as_array().expect("buyLegs");
     assert_eq!(legs.len(), 1, "独立臂只保留 P49 1 条买腿");
     assert_eq!(legs[0], r2["definition"]["buyLegs"].as_array().unwrap()[12], "买腿须与 r2 的 P49 逐字一致");
-    assert_eq!(only["definition"]["sellLegs"], main["definition"]["sellLegs"], "卖腿与主包 9 条逐字一致");
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&only["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]), "卖腿与主包 9 条逐字一致");
 }
 
 
@@ -1740,7 +1765,13 @@ fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
     assert_eq!(r4_legs.len(), 13);
     assert_eq!(&r4_legs[..12], &main_legs[..12]);
     assert_eq!(r4_legs[12], main_legs[12], "主包 P49 须与 r4 P49 逐字一致（含 tradesNetBuyShortWinBnb > 0.16 与 C 口径门控）");
-    assert_eq!(r4["definition"]["sellLegs"], main["definition"]["sellLegs"]);
+    assert_eq!(strip_reversal_noise_guard_from_sell_legs(&r4["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]));
+    for id in ["rsiExhaustReversal", "rsiExhaustLateReversal"] {
+        let mc = main["definition"]["sellLegs"].as_array().unwrap().iter().find(|l| l["id"] == id).unwrap()["condition"].as_str().unwrap();
+        assert!(mc.ends_with(REVERSAL_NOISE_GUARD_CLAUSE), "主包 {id} 须带 v61 护栏");
+        let rc = r4["definition"]["sellLegs"].as_array().unwrap().iter().find(|l| l["id"] == id).unwrap()["condition"].as_str().unwrap();
+        assert_eq!(rc, mc, "r4 与主包 {id} 条件须逐字一致（含 v61 护栏）");
+    }
     let c4 = r4_legs[12]["condition"].as_str().unwrap();
     let c3b = r3b["definition"]["buyLegs"].as_array().unwrap()[12]["condition"].as_str().unwrap();
     assert_eq!(c4.matches(pat_cond).count(), 1, "P49 条件须内嵌一次 pattern 表达式");

@@ -263,6 +263,8 @@ impl FactorAggregator {
                 snap.pure_sell_bundle_block_count_30s = Some(psb_count30);
                 snap.sec_since_pure_sell_bundle_block = psb_sec_since.map(|a| (a * 100.0).round() / 100.0);
             }
+            snap.entry_rsi_life = s._entry_rsi_life;
+            snap.entry_drawdown_from_highest = s._entry_drawdown_from_highest;
             snap
         })
     }

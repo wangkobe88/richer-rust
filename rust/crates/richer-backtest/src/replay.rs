@@ -183,6 +183,13 @@ pub trait LoopFa {
     fn clear_buy_state(&mut self, _token: &str, _position_key: &str) {}
     fn mark_bought_by_point_type(&mut self, _token: &str, _point_type: Option<&str>) {}
     fn mark_entry_activity(&mut self, _token: &str, _as_of_ms: f64) {}
+    fn mark_entry_position_context(
+        &mut self,
+        _token: &str,
+        _rsi_life: Option<f64>,
+        _drawdown_from_highest: Option<f64>,
+    ) {
+    }
     fn mark_entry_weak_zhuang(&mut self, _token: &str, _is_weak: bool) {}
     fn mark_rebought(&mut self, _token: &str) {}
     fn mark_last_exit_kind(&mut self, _token: &str, _kind: &str, _at_ms: Option<f64>) {}
@@ -499,6 +506,15 @@ impl LoopFa for RichFa {
     }
     fn mark_entry_activity(&mut self, token: &str, as_of_ms: f64) {
         self.inner.mark_entry_activity(token, as_of_ms);
+    }
+    fn mark_entry_position_context(
+        &mut self,
+        token: &str,
+        rsi_life: Option<f64>,
+        drawdown_from_highest: Option<f64>,
+    ) {
+        self.inner
+            .mark_entry_position_context(token, rsi_life, drawdown_from_highest);
     }
     fn mark_entry_weak_zhuang(&mut self, token: &str, is_weak: bool) {
         self.inner.mark_entry_weak_zhuang(token, is_weak);

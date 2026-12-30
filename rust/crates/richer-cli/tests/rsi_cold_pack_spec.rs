@@ -24,6 +24,26 @@ fn validate(v: &serde_json::Value) {
     assert!(res.valid, "validate_pack errors: {:?}", res.errors);
 }
 
+const REVERSAL_NOISE_GUARD_CLAUSE: &str = " AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))";
+
+/// v61 起主包 RSI 反转 B/C 卖腿带低位买入噪声触发护栏；与历史 cold 候选包卖腿对比前剥离。
+fn strip_reversal_noise_guard_from_sell_legs(v: &serde_json::Value) -> serde_json::Value {
+    let mut out = v.clone();
+    if let Some(arr) = out.as_array_mut() {
+        for leg in arr.iter_mut() {
+            let id = leg["id"].as_str().unwrap_or("").to_string();
+            if id == "rsiExhaustReversal" || id == "rsiExhaustLateReversal" {
+                if let Some(c) = leg["condition"].as_str() {
+                    if let Some(stripped) = c.strip_suffix(REVERSAL_NOISE_GUARD_CLAUSE) {
+                        leg["condition"] = serde_json::Value::String(format!("{stripped})"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn cold_pack_uses_only_cold_type_buy_legs_and_v49_sell_legs() {
     let v = load_pack("trading-standard-rsi-v1-cold");
@@ -59,8 +79,9 @@ fn cold_pack_uses_only_cold_type_buy_legs_and_v49_sell_legs() {
     }
     let main = load_pack("trading-standard-rsi-v1");
     assert_eq!(
-        v["definition"]["sellLegs"], main["definition"]["sellLegs"],
-        "卖腿须与主包 9 腿逐字相同"
+        strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]),
+        strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]),
+        "卖腿须与主包 9 腿逐字相同（剥离 v61 护栏后）"
     );
 }
 
@@ -89,7 +110,7 @@ fn cold_rlx_pack_relaxes_only_activity_scale_clauses() {
 #[test]
 fn cold_probe_and_candidate_packs_validate_with_v49_sell_legs() {
     let main = load_pack("trading-standard-rsi-v1");
-    let sell_legs = main["definition"]["sellLegs"].clone();
+    let sell_legs = strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]);
     for name in [
         "trading-standard-rsi-v1-cold-a",
         "trading-standard-rsi-v1-cold-b",
@@ -107,7 +128,11 @@ fn cold_probe_and_candidate_packs_validate_with_v49_sell_legs() {
         assert_eq!(legs.len(), 1, "{name} 应仅 1 条冷门币买腿（当前主包买腿全关）");
         let c = legs[0]["condition"].as_str().expect("condition");
         assert!(c.starts_with("tokenType == \"cold\" AND "), "{name} 须仅针对 cold: {c}");
-        assert_eq!(v["definition"]["sellLegs"], sell_legs, "{name} 卖腿须与主包 9 腿逐字相同");
+        assert_eq!(
+            strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]),
+            sell_legs,
+            "{name} 卖腿须与主包 9 腿逐字相同（剥离 v61 护栏后）"
+        );
     }
     let d1 = load_pack("trading-standard-rsi-v1-cold-d1");
     let c = d1["definition"]["buyLegs"][0]["condition"].as_str().unwrap();
@@ -126,7 +151,7 @@ fn cold_probe_and_candidate_packs_validate_with_v49_sell_legs() {
 #[test]
 fn cold_optimized_candidates_validate_and_carry_expected_filters() {
     let main = load_pack("trading-standard-rsi-v1");
-    let sell_legs = main["definition"]["sellLegs"].clone();
+    let sell_legs = strip_reversal_noise_guard_from_sell_legs(&main["definition"]["sellLegs"]);
     for name in [
         "trading-standard-rsi-v1-cold-e1",
         "trading-standard-rsi-v1-cold-e2",
@@ -144,7 +169,11 @@ fn cold_optimized_candidates_validate_and_carry_expected_filters() {
         validate(&v);
         let legs = v["definition"]["buyLegs"].as_array().expect("buyLegs");
         assert_eq!(legs.len(), 1, "{name} 应仅 1 条冷门币买腿");
-        assert_eq!(v["definition"]["sellLegs"], sell_legs, "{name} 卖腿须与主包 9 腿逐字相同");
+        assert_eq!(
+            strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]),
+            sell_legs,
+            "{name} 卖腿须与主包 9 腿逐字相同（剥离 v61 护栏后）"
+        );
     }
     let cond = |name: &str| load_pack(name)["definition"]["buyLegs"][0]["condition"]
         .as_str()

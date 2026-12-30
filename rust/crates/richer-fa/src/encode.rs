@@ -278,6 +278,8 @@ pub const EXTRA_STATE_FIELDS: &[&str] = &[
     "_slamRing",
     "_pendingBuyFire",
     "_boughtByPointType",
+    "_entryRsiLife",
+    "_entryDrawdownFromHighest",
     "_entryActTotalBnb30s",
     "_entryWeakZhuangShape",
     "_entryPremise",
@@ -2085,6 +2087,8 @@ pub fn encode_state_field(state: &TokenState, field: &str) -> Option<Value> {
             Some(p) => p.to_json(),
         },
         "_boughtByPointType" => opt_str_json(&state._bought_by_point_type),
+        "_entryRsiLife" => opt_f64_json(state._entry_rsi_life),
+        "_entryDrawdownFromHighest" => opt_f64_json(state._entry_drawdown_from_highest),
         "_entryActTotalBnb30s" => opt_f64_json(state._entry_act_total_bnb30s),
         "_entryWeakZhuangShape" => opt_i64_json(state._entry_weak_zhuang_shape),
         "_entryPremise" => match &state._entry_premise {
@@ -4194,6 +4198,8 @@ pub fn patch_state_field(
             };
         }
         "_boughtByPointType" => state._bought_by_point_type = decode_opt_string(value),
+        "_entryRsiLife" => state._entry_rsi_life = decode_opt_f64(value),
+        "_entryDrawdownFromHighest" => state._entry_drawdown_from_highest = decode_opt_f64(value),
         "_entryActTotalBnb30s" => state._entry_act_total_bnb30s = decode_opt_f64(value),
         "_entryWeakZhuangShape" => state._entry_weak_zhuang_shape = decode_opt_i64(value),
         "_entryPremise" => {

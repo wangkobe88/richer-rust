@@ -1403,6 +1403,13 @@ impl BacktestRuntime {
                 ctx.fa
                     .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
                 ctx.fa.mark_bought_by_point_type(token_address, None);
+                let entry_rsi_life = rsi_snapshot.as_ref().and_then(|s| s.rsi_life);
+                let entry_drawdown = factor_field_number(factors, "drawdownFromHighest");
+                ctx.fa.mark_entry_position_context(
+                    token_address,
+                    entry_rsi_life,
+                    entry_drawdown,
+                );
                 ctx.fa.mark_entry_activity(token_address, now_ts);
                 ctx.fa.mark_entry_weak_zhuang(token_address, false);
             }

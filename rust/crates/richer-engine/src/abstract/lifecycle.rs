@@ -197,6 +197,14 @@ pub trait EngineFa: PremiseState + HardExitView {
     fn clear_buy_state(&mut self, token: &str, position_key: &str);
     fn mark_bought_by_point_type(&mut self, token: &str, point_type: Option<&str>);
     fn mark_entry_activity(&mut self, token: &str, as_of_ms: f64);
+    /// 锁存买入时刻低位上下文（默认 no-op：脚本桩；真实实现写 FA state）。
+    fn mark_entry_position_context(
+        &mut self,
+        _token: &str,
+        _rsi_life: Option<f64>,
+        _drawdown_from_highest: Option<f64>,
+    ) {
+    }
     fn mark_entry_weak_zhuang(&mut self, token: &str, is_weak: bool);
     fn mark_rebought(&mut self, token: &str);
     fn mark_last_exit_kind(&mut self, token: &str, kind: &str, at_ms: Option<f64>);
@@ -335,6 +343,19 @@ impl EngineFa for FactorAggregator {
     }
     fn mark_entry_activity(&mut self, token: &str, as_of_ms: f64) {
         FactorAggregator::mark_entry_activity(self, token, as_of_ms)
+    }
+    fn mark_entry_position_context(
+        &mut self,
+        token: &str,
+        rsi_life: Option<f64>,
+        drawdown_from_highest: Option<f64>,
+    ) {
+        FactorAggregator::mark_entry_position_context(
+            self,
+            token,
+            rsi_life,
+            drawdown_from_highest,
+        )
     }
     fn mark_entry_weak_zhuang(&mut self, token: &str, is_weak: bool) {
         FactorAggregator::mark_entry_weak_zhuang(self, token, is_weak)

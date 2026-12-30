@@ -327,3 +327,44 @@ fn down_leg_small_sell_bundle_block_count_from_state() {
     }
 }
 
+
+#[test]
+fn entry_position_context_latches_once_and_injects_as_rsi_synthetic_keys() {
+    let mut fa = make_fa();
+    let opts = ProcessOptions {
+        emit_factors: false,
+        defer_wallet: false,
+    };
+    let t = tick(100, 1, 1000.0, 10.0, 0.01, "buy");
+    fa.process_tick(&t, opts).unwrap();
+    // 首次买入锁存
+    fa.mark_entry_position_context("0xtoken", Some(29.6), Some(-60.26));
+    let snap = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap.entry_rsi_life, Some(29.6));
+    assert_eq!(snap.entry_drawdown_from_highest, Some(-60.26));
+    // 写一次：后续加仓/重复调用不覆盖首个锚
+    fa.mark_entry_position_context("0xtoken", Some(55.0), Some(-5.0));
+    let snap2 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap2.entry_rsi_life, Some(29.6));
+    assert_eq!(snap2.entry_drawdown_from_highest, Some(-60.26));
+    // 合成因子注入通道：key 在 SYNTHETIC_RSI_FACTOR_KEYS + snapshot.pairs()
+    for k in ["entryRsiLife", "entryDrawdownFromHighest"] {
+        assert!(
+            richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS.contains(&k),
+            "missing key {k}"
+        );
+        assert!(
+            snap2.pairs().iter().any(|(pk, _)| *pk == k),
+            "pairs missing {k}"
+        );
+    }
+    // 前提离场回滚时同步清空（下次买入重新锁存）
+    assert!(fa.revert_entry_anchors("0xtoken"));
+    let snap3 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap3.entry_rsi_life, None);
+    assert_eq!(snap3.entry_drawdown_from_highest, None);
+    fa.mark_entry_position_context("0xtoken", Some(31.0), Some(-42.0));
+    let snap4 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap4.entry_rsi_life, Some(31.0));
+    assert_eq!(snap4.entry_drawdown_from_highest, Some(-42.0));
+}

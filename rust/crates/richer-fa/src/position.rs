@@ -1159,6 +1159,30 @@ impl FactorAggregator {
         state._bought_by_point_type = Some(pt.to_string());
     }
 
+    /// 锁存买入时刻的「低位上下文」：买入时 `rsiLife` 与距最高价回撤（%，负数）。
+    /// 写一次（各自字段首次非空即锁定），供卖腿按「低位买入」区分触发灵敏度。
+    pub fn mark_entry_position_context(
+        &mut self,
+        token: &str,
+        rsi_life: Option<f64>,
+        drawdown_from_highest: Option<f64>,
+    ) {
+        let state = match self.states.get_mut(token) {
+            Some(s) => s,
+            None => return,
+        };
+        if state._entry_rsi_life.is_none() {
+            if let Some(v) = rsi_life.filter(|v| v.is_finite()) {
+                state._entry_rsi_life = Some(v);
+            }
+        }
+        if state._entry_drawdown_from_highest.is_none() {
+            if let Some(v) = drawdown_from_highest.filter(|v| v.is_finite()) {
+                state._entry_drawdown_from_highest = Some(v);
+            }
+        }
+    }
+
     pub fn mark_entry_activity(&mut self, token: &str, as_of_ms: TimeMs) {
         let state = match self.states.get_mut(token) {
             Some(s) => s,
@@ -1285,6 +1309,8 @@ impl FactorAggregator {
         state._entry_bundle_pair_min_gap_sec = None;
         state._bundle_cluster_ts = None;
         state._bought_by_point_type = None;
+        state._entry_rsi_life = None;
+        state._entry_drawdown_from_highest = None;
         state._entry_act_total_bnb30s = None;
         state._entry_weak_zhuang_shape = None;
         true

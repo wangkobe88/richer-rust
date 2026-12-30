@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-30 落定 v60：在 v59 基础上给 P20 也追加 C 口径门控 (downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)（下跌腿内 ≥4 钱包小额捆绑卖出块 ≥3 次拦）；v59 说明：在 v58 基础上给 P49 追加 C 口径门控；原 v58 说明：v57 基础上追加 P49「低位买盘承接」买腿 → 买 13 / 卖 9；P49 点位要求抽为 patternType low_rsi_absorption（rsiLife<=45 ∧ drawdownFromHighest<=-40 ∧ chg30Pct<=0 ∧ tailBuyBnb4s>=0.05 ∧ tailBuyShare4s>=0.10 ∧ curBlockSellSharePct<=55 ∧ curBlockSellBundleDump==0），其它要求=六类 tokenType ∧ tradableAgeSec>=12 ∧ firstBlockBuySupplyPct<8.5 ∧ (notoriousWalletSupplyPct IS NULL OR <2.4) ∧ tradesNetBuyShortWinBnb>0.16；cards=4/maxExecutions=1/signalGate 3·3s；依据 r4/r3b 13 窗 A/B：331 票/271 胜/81.87%/+0.320842/1.765/ROI 18.18% vs v56 288/239/82.99%/+0.297255/1.588/18.72%；用户 2026-12-30 裁定 tradesNetBuyShortWinBnb>0.16 直接落、不再回测。其余 12 买腿与 9 卖腿逐字不变。）",
+  "description": "RSI 策略主包（2026-12-30 落定 v61：在 v60 基础上给 RSI 反转 B/C 卖腿加低位买入噪声触发护栏：买入时锁存 entryRsiLife<=35 且 entryDrawdownFromHighest<=-30 的低位单，需 priceVsPrevBlockClosePct<=-0.5 AND curBlockTotalBnb>=0.02 才允许反转全清；原说明：RSI 策略主包（2026-12-30 落定 v60：在 v59 基础上给 P20 也追加 C 口径门控 (downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)（下跌腿内 ≥4 钱包小额捆绑卖出块 ≥3 次拦）；v59 说明：在 v58 基础上给 P49 追加 C 口径门控；原 v58 说明：v57 基础上追加 P49「低位买盘承接」买腿 → 买 13 / 卖 9；P49 点位要求抽为 patternType low_rsi_absorption（rsiLife<=45 ∧ drawdownFromHighest<=-40 ∧ chg30Pct<=0 ∧ tailBuyBnb4s>=0.05 ∧ tailBuyShare4s>=0.10 ∧ curBlockSellSharePct<=55 ∧ curBlockSellBundleDump==0），其它要求=六类 tokenType ∧ tradableAgeSec>=12 ∧ firstBlockBuySupplyPct<8.5 ∧ (notoriousWalletSupplyPct IS NULL OR <2.4) ∧ tradesNetBuyShortWinBnb>0.16；cards=4/maxExecutions=1/signalGate 3·3s；依据 r4/r3b 13 窗 A/B：331 票/271 胜/81.87%/+0.320842/1.765/ROI 18.18% vs v56 288/239/82.99%/+0.297255/1.588/18.72%；用户 2026-12-30 裁定 tradesNetBuyShortWinBnb>0.16 直接落、不再回测。其余 12 买腿与 9 卖腿逐字不变。）",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -262,7 +262,7 @@
         "name": "上涨后缩量反转全清（分支B：利润≥6%）",
         "action": "sell",
         "priority": 11,
-        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,
@@ -274,7 +274,7 @@
         "name": "上涨后缩量反转全清（分支C：利润≥15%）",
         "action": "sell",
         "priority": 12,
-        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,

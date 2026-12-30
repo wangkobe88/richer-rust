@@ -34,7 +34,7 @@ pub const LIFECYCLE_RSI_MAX_PERIOD: usize = 50;
 const RSI_HISTORY_CAP: usize = 64;
 
 /// 合成因子键（不属 FA 490 键集；条件校验/触发键过滤共用单一真相）。
-pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 26] = [
+pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 28] = [
     "rsiBlock2",
     "rsiBlock6",
     "rsiBlock20",
@@ -61,6 +61,8 @@ pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 26] = [
     "pureSellBundleBlockCount30s",
     "secSincePureSellBundleBlock",
     "downLegSmallSellBundleBlockCount",
+    "entryRsiLife",
+    "entryDrawdownFromHighest",
 ];
 
 pub fn is_synthetic_rsi_key(key: &str) -> bool {
@@ -211,11 +213,15 @@ pub struct RsiFactorSnapshot {
     /// 最近 60s 最大跌幅下跌腿（峰→谷区间）内「≥4 钱包小额捆绑卖出块」数量（0=无；
     /// 无下跌腿 → 0；缺证据 → None；as-of；P49 C 口径门控用）。
     pub down_leg_small_sell_bundle_block_count: Option<f64>,
+    /// 买入成交时刻锁存的 `rsiLife`（低位买入上下文；未持仓/未锁存 → None）。
+    pub entry_rsi_life: Option<f64>,
+    /// 买入成交时刻锁存的 `drawdownFromHighest`（%，负数；未持仓/未锁存 → None）。
+    pub entry_drawdown_from_highest: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
     /// RSI/量能/背离合成键 + ZigZag 结构合成键（与注入顺序一致）。
-    pub fn pairs(&self) -> [(&'static str, Option<f64>); 30] {
+    pub fn pairs(&self) -> [(&'static str, Option<f64>); 32] {
         [
             ("rsiBlock2", self.rsi_block2),
             ("rsiBlock6", self.rsi_block6),
@@ -265,6 +271,8 @@ impl RsiFactorSnapshot {
                 "downLegSmallSellBundleBlockCount",
                 self.down_leg_small_sell_bundle_block_count,
             ),
+            ("entryRsiLife", self.entry_rsi_life),
+            ("entryDrawdownFromHighest", self.entry_drawdown_from_highest),
         ]
     }
 }
@@ -720,6 +728,8 @@ impl RsiTracker {
             pure_sell_bundle_block_count_30s: None,
             sec_since_pure_sell_bundle_block: None,
             down_leg_small_sell_bundle_block_count: None,
+            entry_rsi_life: None,
+            entry_drawdown_from_highest: None,
         }
     }
 }

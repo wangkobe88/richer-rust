@@ -270,6 +270,19 @@ impl EngineFa for SharedEngineFa {
             as_of_ms,
         )
     }
+    fn mark_entry_position_context(
+        &mut self,
+        token: &str,
+        rsi_life: Option<f64>,
+        drawdown_from_highest: Option<f64>,
+    ) {
+        richer_fa::FactorAggregator::mark_entry_position_context(
+            &mut self.inner.borrow_mut(),
+            token,
+            rsi_life,
+            drawdown_from_highest,
+        )
+    }
     fn mark_entry_weak_zhuang(&mut self, token: &str, is_weak: bool) {
         richer_fa::FactorAggregator::mark_entry_weak_zhuang(
             &mut self.inner.borrow_mut(),

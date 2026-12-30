@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-p49-r4",
-  "description": "RSI 策略候选包第 4 轮（patternType 抽象 + 短窗净买确认 + C 口径下跌腿小额捆绑门控）：主包 trading-standard-rsi-v1（v60，13 买腿；P20/P49 均含 C 口径门控）+ P49「低位买盘承接」——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌），其它要求含 tokenType/连续可交易 ≥12s/首块买供/notorious/tradesNetBuyShortWinBnb > 0.16/downLegSmallSellBundleBlockCount < 3（或 NULL）；其余 12 买腿 + 9 卖腿与主包逐字一致。",
+  "description": "RSI 策略候选包第 4 轮（2026-12-30 同步主包 v61：RSI 反转 B/C 卖腿加低位买入噪声触发护栏 entryRsiLife<=35 ∧ entryDrawdownFromHighest<=-30 → 需 priceVsPrevBlockClosePct<=-0.5 ∧ curBlockTotalBnb>=0.02；原说明：RSI 策略候选包第 4 轮（patternType 抽象 + 短窗净买确认 + C 口径下跌腿小额捆绑门控）：主包 trading-standard-rsi-v1（v60，13 买腿；P20/P49 均含 C 口径门控）+ P49「低位买盘承接」——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌），其它要求含 tokenType/连续可交易 ≥12s/首块买供/notorious/tradesNetBuyShortWinBnb > 0.16/downLegSmallSellBundleBlockCount < 3（或 NULL）；其余 12 买腿 + 9 卖腿与主包逐字一致。）",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -262,7 +262,7 @@
         "name": "上涨后缩量反转全清（分支B：利润≥6%）",
         "action": "sell",
         "priority": 11,
-        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 6 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 65 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,
@@ -274,7 +274,7 @@
         "name": "上涨后缩量反转全清（分支C：利润≥15%）",
         "action": "sell",
         "priority": 12,
-        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev)",
+        "condition": "(profitPercent >= 15 AND tradedBlkChg10Pct >= 4 AND blockVolShrinkPct <= 70 AND priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev AND ((entryRsiLife IS NULL OR entryRsiLife > 35 OR entryDrawdownFromHighest IS NULL OR entryDrawdownFromHighest > -30) OR (priceVsPrevBlockClosePct <= -0.5 AND curBlockTotalBnb >= 0.02)))",
         "cards": "all",
         "maxExecutions": null,
         "cooldownSec": 10,

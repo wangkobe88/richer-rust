@@ -1099,6 +1099,19 @@ impl AbstractEngine {
                 self.ports
                     .fa
                     .mark_bought_by_point_type(&token.token, None);
+                let entry_rsi_life = match factors.prop("rsiLife") {
+                    JsVal::Number(n) if n.is_finite() => Some(n),
+                    _ => None,
+                };
+                let entry_drawdown = match factors.prop("drawdownFromHighest") {
+                    JsVal::Number(n) if n.is_finite() => Some(n),
+                    _ => None,
+                };
+                self.ports.fa.mark_entry_position_context(
+                    &token.token,
+                    entry_rsi_life,
+                    entry_drawdown,
+                );
                 let activity_as_of = signal.timestamp_ms;
                 self.ports
                     .fa

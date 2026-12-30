@@ -262,6 +262,8 @@ define_token_state! {
     _slam_ring: Option<Vec<SlamEvent>> = None,
     _pending_buy_fire: Option<PendingBuyFire> = None,
     _bought_by_point_type: Option<String> = None,
+    _entry_rsi_life: Option<f64> = None,
+    _entry_drawdown_from_highest: Option<f64> = None,
     _entry_act_total_bnb30s: Option<f64> = None,
     _entry_weak_zhuang_shape: Option<i64> = None,
     _entry_premise: Option<EntryPremise> = None,
