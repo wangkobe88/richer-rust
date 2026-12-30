@@ -1882,6 +1882,7 @@ pub fn encode_state_field(state: &TokenState, field: &str) -> Option<Value> {
         "_relPriceTrendLastPruned" => raw_option_json(&state._rel_price_trend_last_pruned),
         "_max5sRisePct" => encode_number(state._max5s_rise_pct),
         "_max10sDropPct" => encode_number(state._max10s_drop_pct),
+        "_max5sDropPct" => encode_number(state._max5s_drop_pct),
         "_curBlock" => opt_i64_json(state._cur_block),
         "_curBlockClose" => opt_f64_json(state._cur_block_close),
         "_curBlockHigh" => opt_f64_json(state._cur_block_high),
@@ -3802,6 +3803,7 @@ pub fn patch_state_field(
         }
         "_max5sRisePct" => state._max5s_rise_pct = decode_f64(value),
         "_max10sDropPct" => state._max10s_drop_pct = decode_f64(value),
+        "_max5sDropPct" => state._max5s_drop_pct = decode_f64(value),
         "_curBlock" => state._cur_block = decode_opt_i64(value),
         "_curBlockClose" => state._cur_block_close = decode_opt_f64(value),
         "_curBlockHigh" => state._cur_block_high = decode_opt_f64(value),

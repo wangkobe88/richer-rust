@@ -16,13 +16,19 @@ const P20_C_GATE_DESC_SUFFIX: &str =
     "；另加 C 口径门控：下跌腿内 ≥4 钱包小额捆绑卖出块 <3 次（downLegSmallSellBundleBlockCount，T547/T548）。";
 
 const HIGH_MC_AGE_SUFFIX: &str = " AND (marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150)";
+/// v63 起主包/r4 P47 追加的回撤/急跌过滤尾子句（T554）。
+const P47_V63_CLAUSE: &str = " AND mcapFromPeakPct >= 30 AND max5sDropPct >= 20 AND max5sDropPct <= 50";
+const P47_V63_DESC_SUFFIX: &str = "；另加回撤/急跌过滤（T554）：距峰回撤 mcapFromPeakPct ≥ 30%（回撤太小不买）、5 秒最大跌幅 max5sDropPct ∈ [20, 50]%（<20% 跌幅太小不行，>50% 跌幅过大属庄家作恶）。";
 
 /// v60 起主包 P20 追加 C 口径门控（条件末子句 + 描述尾句）；
 /// 与历史候选包（v55 基线快照）逐字对比前先剥掉这两处。
 fn strip_p20_c_gate_from_leg(mut leg: serde_json::Value) -> serde_json::Value {
     if let Some(c) = leg["condition"].as_str() {
+        let c = c.strip_suffix(P47_V63_CLAUSE).unwrap_or(c);
         if let Some(stripped) = c.strip_suffix(HIGH_MC_AGE_SUFFIX) {
             leg["condition"] = serde_json::Value::String(stripped.to_string());
+        } else if c != leg["condition"].as_str().unwrap() {
+            leg["condition"] = serde_json::Value::String(c.to_string());
         }
     }
     if leg["priority"].as_i64() == Some(20) {
@@ -34,6 +40,13 @@ fn strip_p20_c_gate_from_leg(mut leg: serde_json::Value) -> serde_json::Value {
         if let Some(d) = leg["description"].as_str() {
             if let Some(stripped) = d.strip_suffix(P20_C_GATE_DESC_SUFFIX) {
                 // v60 把原描述末尾的「。」替换为「；另加 C 口径门控…。」，剥回时补回「。」
+                leg["description"] = serde_json::Value::String(format!("{stripped}。"));
+            }
+        }
+    }
+    if leg["priority"].as_i64() == Some(47) {
+        if let Some(d) = leg["description"].as_str() {
+            if let Some(stripped) = d.strip_suffix(P47_V63_DESC_SUFFIX) {
                 leg["description"] = serde_json::Value::String(format!("{stripped}。"));
             }
         }
@@ -115,11 +128,19 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         legs[0]["condition"]
     );
     for l in legs {
-        assert!(
-            l["condition"].as_str().unwrap().ends_with(HIGH_MC_AGE_SUFFIX),
-            "v62 全部买腿须以高市值 tokenAgeSec > 150 子句结尾: {}",
-            l["condition"]
-        );
+        let cond = l["condition"].as_str().unwrap();
+        if l["priority"].as_i64() == Some(47) {
+            assert!(
+                cond.ends_with(&format!("{HIGH_MC_AGE_SUFFIX}{P47_V63_CLAUSE}")),
+                "v63 P47 须以高市值年龄门槛 + 回撤/急跌过滤尾子句结尾: {cond}"
+            );
+        } else {
+            assert!(
+                cond.ends_with(HIGH_MC_AGE_SUFFIX),
+                "v62 全部买腿须以高市值 tokenAgeSec > 150 子句结尾: {}",
+                l["condition"]
+            );
+        }
     }
     let shapes = [(8, true, true), (8, true, false), (3, false, true), (3, false, false)];
     for (i, (cards, is_rise, is_stab)) in shapes.into_iter().enumerate() {
@@ -334,8 +355,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         .unwrap();
     assert_eq!(
         ep_c.to_string(),
-        format!("{earlyv4_c} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6){HIGH_MC_AGE_SUFFIX}"),
-        "v56 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句 + v62 年龄尾子句"
+        format!("{earlyv4_c} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6){HIGH_MC_AGE_SUFFIX}{P47_V63_CLAUSE}"),
+        "v63 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句 + v62 年龄尾子句 + v63 回撤/急跌过滤子句"
     );
     // ── v54 新增买腿（2026-12-29 冷门币 P48，H3 落主包）──
     let cold = &new_legs[7];
@@ -1562,6 +1583,7 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
             .find(|l| l["priority"].as_i64() == Some(priority))
             .and_then(|l| l["condition"].as_str())
             .expect("leg condition");
+        let cond = cond.strip_suffix(P47_V63_CLAUSE).unwrap_or(cond);
         cond.strip_suffix(HIGH_MC_AGE_SUFFIX).unwrap_or(cond).to_string()
     };
     let main_p47 = leg_of(&main_v, 47);

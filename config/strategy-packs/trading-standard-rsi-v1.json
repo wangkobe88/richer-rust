@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-30 落定 v62：在 v61 基础上，高市值买点（marketCap>=25）增加 tokenAgeSec > 150 限制；仅高市值（entryMarketCap>=25）RSI 三支卖腿改看 reboundFromBuyLowPct（A>=8/B>=6/C>=15），低市值保持 profitPercent 门槛）",
+  "description": "RSI 策略主包（2026-12-30 落定 v63：在 v62 基础上，P47 前期点位追加回撤/急跌过滤 mcapFromPeakPct >= 30 且 max5sDropPct ∈ [20,50]）",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -124,14 +124,14 @@
       {
         "action": "buy",
         "priority": 47,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 60 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND chg3Pct > -38 AND launchFirstWaveWallets > 5 AND currentVsLaunchPct > 42 AND curBlockTotalBnb > 0.0424 AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6) AND (marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150)",
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 2 AND tradableAgeSec < 12 AND tokenAgeSec <= 60 AND marketCap < 15 AND rsiLife <= 30 AND rsiLife > rsiLifePrev AND priceVsPrevBlockClosePct > 0 AND chg3Pct > -38 AND launchFirstWaveWallets > 5 AND currentVsLaunchPct > 42 AND curBlockTotalBnb > 0.0424 AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6) AND (marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150) AND mcapFromPeakPct >= 30 AND max5sDropPct >= 20 AND max5sDropPct <= 50",
         "maxExecutions": 1,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "代币刚进入可交易类别 2~12 秒、币龄 ≤60 秒，第一波有 >5 个钱包参与且价格已较发行价 >+42%，随后出现一次短线 RSI 回调（rsiLife ≤30 且开始回升），当前价回到上一块收盘价上方，3 秒跌幅不超过 −38%，当前块成交额 >0.0424 BNB，且单卖方块累计卖出额 >0.6 BNB（排除卖压主要由多钱包同块派发、尚未经历干净单卖方测试的票）—— 做第一波拉升后的首次早期回调反弹。"
+        "description": "代币刚进入可交易类别 2~12 秒、币龄 ≤60 秒，第一波有 >5 个钱包参与且价格已较发行价 >+42%，随后出现一次短线 RSI 回调（rsiLife ≤30 且开始回升），当前价回到上一块收盘价上方，3 秒跌幅不超过 −38%，当前块成交额 >0.0424 BNB，且单卖方块累计卖出额 >0.6 BNB（排除卖压主要由多钱包同块派发、尚未经历干净单卖方测试的票）—— 做第一波拉升后的首次早期回调反弹；另加回撤/急跌过滤（T554）：距峰回撤 mcapFromPeakPct ≥ 30%（回撤太小不买）、5 秒最大跌幅 max5sDropPct ∈ [20, 50]%（<20% 跌幅太小不行，>50% 跌幅过大属庄家作恶）。"
       },
       {
         "action": "buy",

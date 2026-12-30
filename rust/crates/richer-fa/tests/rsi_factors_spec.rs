@@ -81,6 +81,7 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     ref_snap.sec_since_pure_sell_bundle_block = snap.sec_since_pure_sell_bundle_block;
     ref_snap.down_leg_small_sell_bundle_block_count =
         snap.down_leg_small_sell_bundle_block_count;
+    ref_snap.max5s_drop_pct = snap.max5s_drop_pct;
     assert_eq!(snap.token_age_at_highest_price_sec, Some(0.45));
     assert_eq!(snap, ref_snap);
 }
@@ -367,4 +368,32 @@ fn entry_position_context_latches_once_and_injects_as_rsi_synthetic_keys() {
     let snap4 = fa.rsi_factors("0xtoken").expect("snapshot");
     assert_eq!(snap4.entry_rsi_life, Some(31.0));
     assert_eq!(snap4.entry_drawdown_from_highest, Some(-42.0));
+}
+
+/// max5sDropPct 合成因子：与 FA `max10sDropPct` 同算法、窗口 5s；无可靠价 → None。
+#[test]
+fn max5s_drop_pct_from_state_uses_5s_window() {
+    let mut fa = make_fa();
+    let opts = ProcessOptions {
+        emit_factors: false,
+        defer_wallet: false,
+    };
+    let t0 = 1_700_000_000_000.0;
+    assert!(fa.rsi_factors("0xtoken").is_none(), "无 token 状态 → None");
+    // 100@0s → 80@6s：5s 窗回看不到 100（6s > 5s）→ 5s 跌幅 0（10s 跌幅 20%）
+    fa.process_tick(&tick(100, 1, t0, 100.0, 0.1, "buy"), opts).unwrap();
+    fa.process_tick(&tick(101, 1, t0 + 6000.0, 80.0, 0.1, "sell"), opts).unwrap();
+    let s1 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(s1.max5s_drop_pct, Some(0.0));
+    // 60@7s：5s 窗内 hi=80 → 25%（10s 窗 hi=100 → 40%）
+    fa.process_tick(&tick(102, 1, t0 + 7000.0, 60.0, 0.1, "sell"), opts).unwrap();
+    let s2 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(s2.max5s_drop_pct, Some(25.0));
+    // 单调不减：价格回升后保留历史最大 25%
+    fa.process_tick(&tick(103, 1, t0 + 8000.0, 70.0, 0.1, "buy"), opts).unwrap();
+    let s3 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(s3.max5s_drop_pct, Some(25.0));
+    // 合成因子注入通道：key 在 SYNTHETIC_RSI_FACTOR_KEYS + snapshot.pairs()
+    assert!(richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS.contains(&"max5sDropPct"));
+    assert!(s3.pairs().iter().any(|(pk, _)| *pk == "max5sDropPct"));
 }

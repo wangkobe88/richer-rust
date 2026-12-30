@@ -11,6 +11,8 @@ use crate::types::TimeMs;
 use crate::util::{js_max2, js_or_zero, round_fixed, value_to_number};
 
 pub const MAX_DROP_WINDOW_MS: f64 = 10000.0;
+/// 5 秒窗最大跌幅窗口（`max5sDropPct` 合成因子；与 `max10sDropPct` 同算法仅窗口更短）。
+pub const MAX5S_DROP_WINDOW_MS: f64 = 5000.0;
 pub const CHG_LONG_TREND_WINDOW_MS: f64 = 300000.0;
 pub const RATE_WINDOW_MS: f64 = 300000.0;
 pub const REL_PRICE_TREND_PRUNE_THRESHOLD: usize = 64;
@@ -101,6 +103,41 @@ pub fn max10s_drop_of(arr: &[Value], cur_max: f64) -> f64 {
         for i in (0..arr.len() - 1).rev() {
             let p = &arr[i];
             if last_ts - prop_ts(p) > MAX_DROP_WINDOW_MS {
+                break;
+            }
+            let pp = prop_price(p);
+            if pp > hi {
+                hi = pp;
+            }
+        }
+    }
+    let drop = (1.0 - last_price / hi) * 100.0;
+    if drop > best {
+        drop
+    } else {
+        best
+    }
+}
+
+/// `max5sDropPct` 状态更新（与 `max10s_drop_of` 同算法、窗口 5s）：
+/// 取 `_rel_price_trend` 中距当前 tick ≤5s 的最高可靠价 → 当前价跌幅（%），
+/// 全历史取最大（`cur_max` 单调不减）。
+pub fn max5s_drop_of(arr: &[Value], cur_max: f64) -> f64 {
+    let best = js_or_zero(cur_max);
+    let last = match arr.last() {
+        Some(p) => p,
+        None => return best,
+    };
+    let last_price = prop_price(last);
+    if !(last_price > 0.0) {
+        return best;
+    }
+    let last_ts = prop_ts(last);
+    let mut hi = last_price;
+    if arr.len() >= 2 {
+        for i in (0..arr.len() - 1).rev() {
+            let p = &arr[i];
+            if last_ts - prop_ts(p) > MAX5S_DROP_WINDOW_MS {
                 break;
             }
             let pp = prop_price(p);

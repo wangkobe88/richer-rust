@@ -133,6 +133,7 @@ define_token_state! {
     rsi: RsiTracker = RsiTracker::default(),
     _max5s_rise_pct: f64 = 0.0,
     _max10s_drop_pct: f64 = 0.0,
+    _max5s_drop_pct: f64 = 0.0,
     _early_buy_bnb: f64 = 0.0,
     _early_famous_buy_bnb: f64 = 0.0,
     _holder_series: Vec<HolderSeriesPoint> = Vec::new(),

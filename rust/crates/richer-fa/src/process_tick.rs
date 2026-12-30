@@ -617,6 +617,8 @@ impl FactorAggregator {
                 crate::momentum::max5s_rise_of_last(&state._rel_price_trend, state._max5s_rise_pct);
             state._max10s_drop_pct =
                 crate::momentum::max10s_drop_of(&state._rel_price_trend, state._max10s_drop_pct);
+            state._max5s_drop_pct =
+                crate::momentum::max5s_drop_of(&state._rel_price_trend, state._max5s_drop_pct);
             crate::momentum::prune_rel_price_trend_at(state, ts);
             // Step 34.2e: T4c pullback callback family (JS L2894–2902; after prune).
             crate::trend_cognition::update_trend_pullback_callbacks(state, price_bnb);

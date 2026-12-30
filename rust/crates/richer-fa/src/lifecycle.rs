@@ -181,6 +181,12 @@ impl FactorAggregator {
                     Some(&s._sec_vol),
                     Some(&s._sec_buy_vol),
                 );
+            // max5sDropPct：有可靠价 tick 才输出（无 → None 裸比较 fail-closed）。
+            snap.max5s_drop_pct = if s._rel_price_trend.is_empty() {
+                None
+            } else {
+                Some(crate::util::round_fixed(s._max5s_drop_pct, 2))
+            };
             // 最近下行腿（as-of）：60s 窗内可靠价序列最大跌幅峰→谷腿（小反弹不计入）。
             let now_ms = s.last_tick_at.or_else(|| {
                 s._rel_price_trend
@@ -261,7 +267,7 @@ impl FactorAggregator {
                     }
                 }
                 snap.pure_sell_bundle_block_count_30s = Some(psb_count30);
-                snap.sec_since_pure_sell_bundle_block = psb_sec_since.map(|a| (a * 100.0).round() / 100.0);
+                snap.sec_since_pure_sell_bundle_block = psb_sec_since.map(|a| crate::util::round_fixed(a, 2));
             }
             snap.entry_rsi_life = s._entry_rsi_life;
             snap.entry_drawdown_from_highest = s._entry_drawdown_from_highest;
