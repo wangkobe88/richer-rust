@@ -15,9 +15,16 @@ const P20_C_GATE_CLAUSE: &str =
 const P20_C_GATE_DESC_SUFFIX: &str =
     "；另加 C 口径门控：下跌腿内 ≥4 钱包小额捆绑卖出块 <3 次（downLegSmallSellBundleBlockCount，T547/T548）。";
 
+const HIGH_MC_AGE_SUFFIX: &str = " AND (marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150)";
+
 /// v60 起主包 P20 追加 C 口径门控（条件末子句 + 描述尾句）；
 /// 与历史候选包（v55 基线快照）逐字对比前先剥掉这两处。
 fn strip_p20_c_gate_from_leg(mut leg: serde_json::Value) -> serde_json::Value {
+    if let Some(c) = leg["condition"].as_str() {
+        if let Some(stripped) = c.strip_suffix(HIGH_MC_AGE_SUFFIX) {
+            leg["condition"] = serde_json::Value::String(stripped.to_string());
+        }
+    }
     if leg["priority"].as_i64() == Some(20) {
         if let Some(c) = leg["condition"].as_str() {
             if let Some(stripped) = c.strip_suffix(P20_C_GATE_CLAUSE) {
@@ -57,8 +64,20 @@ fn strip_reversal_noise_guard_from_sell_legs(v: &serde_json::Value) -> serde_jso
             if id == "rsiExhaustReversal" || id == "rsiExhaustLateReversal" {
                 if let Some(c) = leg["condition"].as_str() {
                     if let Some(stripped) = c.strip_suffix(REVERSAL_NOISE_GUARD_CLAUSE) {
-                        // 护栏替换掉了原条件末尾的「)」；剥离后补回
                         leg["condition"] = serde_json::Value::String(format!("{stripped})"));
+                    }
+                }
+            }
+            let id2 = leg["id"].as_str().unwrap_or("").to_string();
+            if id2 == "rsiExhaustStall" || id2 == "rsiExhaustReversal" || id2 == "rsiExhaustLateReversal" {
+                if let Some(c) = leg["condition"].as_str().map(|s| s.to_string()) {
+                    for x in [8usize, 6, 15] {
+                        let prefix = format!(
+                            "(((entryMarketCap >= 25 AND reboundFromBuyLowPct >= {x}) OR ((entryMarketCap IS NULL OR entryMarketCap < 25) AND profitPercent >= {x})) AND "
+                        );
+                        if let Some(rest) = c.strip_prefix(&prefix) {
+                            leg["condition"] = serde_json::Value::String(format!("(profitPercent >= {x} AND {rest}"));
+                        }
                     }
                 }
             }
@@ -91,10 +110,17 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         legs[0]["condition"]
             .as_str()
             .unwrap()
-            .ends_with(P20_C_GATE_CLAUSE),
-        "v60 P20 条件须以 C 口径门控子句结尾: {}",
+            .ends_with(&format!("{P20_C_GATE_CLAUSE}{HIGH_MC_AGE_SUFFIX}")),
+        "v62 P20 条件须以 C 口径门控子句 + 高市值年龄门槛子句结尾: {}",
         legs[0]["condition"]
     );
+    for l in legs {
+        assert!(
+            l["condition"].as_str().unwrap().ends_with(HIGH_MC_AGE_SUFFIX),
+            "v62 全部买腿须以高市值 tokenAgeSec > 150 子句结尾: {}",
+            l["condition"]
+        );
+    }
     let shapes = [(8, true, true), (8, true, false), (3, false, true), (3, false, false)];
     for (i, (cards, is_rise, is_stab)) in shapes.into_iter().enumerate() {
         let l = &legs[i];
@@ -147,8 +173,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     // ── v55（2026-12-29 T529 全量 13 窗 opt55 落主包）：P30 尾加块均量绝对门槛 ──
     let p30_c = legs[2]["condition"].as_str().expect("P30 condition");
     assert!(
-        p30_c.ends_with(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)"),
-        "v55 P30 尾部须带 blockVolMa3Bnb 坏点位过滤: {p30_c}"
+        p30_c.ends_with(&format!(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14){HIGH_MC_AGE_SUFFIX}")),
+        "v55 P30 尾部须带 blockVolMa3Bnb 坏点位过滤（v62 后接年龄门槛）: {p30_c}"
     );
     // ── v38 新增买腿契约（2026-12-27 用户裁定落定两个买入臂）──
     let new_legs = &legs[4..];
@@ -183,7 +209,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     ] {
         assert!(em_c.contains(need), "early-mm 缺子句 {need}: {em_c}");
     }
-    assert!(!em_c.contains("tokenAgeSec") && !em_c.contains(" age "), "early-mm 不得带 tokenAgeSec/age 子句（preFilter 旧坑）: {em_c}");
+    assert!(em_c.ends_with(HIGH_MC_AGE_SUFFIX), "v62 early-mm 须带高市值年龄门槛尾子句: {em_c}");
+    assert!(!em_c.contains(" age ") && !em_c.contains("age >= ") && !em_c.contains("age <= "), "early-mm 不得带分钟 age 子句（preFilter 旧坑）: {em_c}");
     // P42/43/44 hl2v2：深回撤二波 higher-low（secSinceLastExit IS NULL / maxExecutions 1 / cards 6）
     let hl_prefixes = [
         "tokenType == \"market_maker_late\" AND secSinceLastExit IS NULL AND marketCap < 25 AND ",
@@ -307,8 +334,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         .unwrap();
     assert_eq!(
         ep_c.to_string(),
-        format!("{earlyv4_c} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6)"),
-        "v56 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句"
+        format!("{earlyv4_c} AND (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6){HIGH_MC_AGE_SUFFIX}"),
+        "v56 P47 条件须为 earlyv4 条件 + v56 单卖方块过滤子句 + v62 年龄尾子句"
     );
     // ── v54 新增买腿（2026-12-29 冷门币 P48，H3 落主包）──
     let cold = &new_legs[7];
@@ -339,8 +366,8 @@ fn rsi_pack_v8_validates_and_carries_filters() {
         .unwrap();
     assert_eq!(
         cold_c.to_string(),
-        format!("{cold_h3_c} AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"),
-        "v56 P48 条件须为 cold-h3 条件 + v56 famous 近卖过滤子句"
+        format!("{cold_h3_c} AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15){HIGH_MC_AGE_SUFFIX}"),
+        "v56 P48 条件须为 cold-h3 条件 + v56 famous 近卖过滤子句 + v62 年龄尾子句"
     );
     let sell_legs = v["definition"]["sellLegs"].as_array().expect("sellLegs array");
     // 2026-12-28 v41：6 窗 A/B 通过后删除全部 14 条含 fallLegSec* 的下跌止损 A/B/F/地板卖腿
@@ -382,16 +409,17 @@ fn rsi_pack_v8_validates_and_carries_filters() {
     let stall_c = stall["condition"].as_str().expect("stall condition");
     assert!(stall_c.contains("curBlockSellSharePct >= 50"), "分支A 须用相对口径 curBlockSellSharePct >= 50: {stall_c}");
     assert!(!stall_c.contains("curBlockBuyBnb"), "分支A 不再用绝对口径 curBlockBuyBnb: {stall_c}");
+    assert!(stall_c.starts_with("(((entryMarketCap >= 25 AND reboundFromBuyLowPct >= 8) OR ((entryMarketCap IS NULL OR entryMarketCap < 25) AND profitPercent >= 8)) AND tradedBlkChg10Pct >= 6"), "v62 分支A 高市值 rebound/低市值 profit 条件: {stall_c}");
     assert!(stall_c.contains("rsiLife >= 60"), "分支A 须带 rsiLife >= 60: {stall_c}");
     let rev = sell_legs.iter().find(|l| l["id"] == "rsiExhaustReversal").expect("rsiExhaustReversal");
     assert_eq!(rev["priority"], serde_json::json!(11));
     let rev_c = rev["condition"].as_str().expect("rev condition");
-    assert!(rev_c.contains("profitPercent >= 6 AND tradedBlkChg10Pct >= 4"), "分支B 条件: {rev_c}");
+    assert!(rev_c.starts_with("(((entryMarketCap >= 25 AND reboundFromBuyLowPct >= 6) OR ((entryMarketCap IS NULL OR entryMarketCap < 25) AND profitPercent >= 6)) AND tradedBlkChg10Pct >= 4"), "v62 分支B 高市值 rebound/低市值 profit 条件: {rev_c}");
     assert!(rev_c.contains("priceVsPrevBlockClosePct < 0 AND rsiLife < rsiLifePrev"), "分支B 条件: {rev_c}");
     let late = sell_legs.iter().find(|l| l["id"] == "rsiExhaustLateReversal").expect("rsiExhaustLateReversal");
     assert_eq!(late["priority"], serde_json::json!(12));
     let late_c = late["condition"].as_str().expect("late condition");
-    assert!(late_c.contains("profitPercent >= 15 AND tradedBlkChg10Pct >= 4"), "分支C 须补上涨前提 tradedBlkChg10Pct >= 4: {late_c}");
+    assert!(late_c.starts_with("(((entryMarketCap >= 25 AND reboundFromBuyLowPct >= 15) OR ((entryMarketCap IS NULL OR entryMarketCap < 25) AND profitPercent >= 15)) AND tradedBlkChg10Pct >= 4"), "v62 分支C 高市值 rebound/低市值 profit + 上涨前提: {late_c}");
     assert!(late_c.contains("blockVolShrinkPct <= 70"), "分支C 条件: {late_c}");
     assert!(rev_c.ends_with(REVERSAL_NOISE_GUARD_CLAUSE), "v61 分支B 须以低位买入噪声触发护栏结尾: {rev_c}");
     assert!(late_c.ends_with(REVERSAL_NOISE_GUARD_CLAUSE), "v61 分支C 须以低位买入噪声触发护栏结尾: {late_c}");
@@ -1216,7 +1244,11 @@ fn bmerge_candidate_pack_adds_bpull3_leg_to_v49_main() {
     let legs = v["definition"]["buyLegs"].as_array().unwrap();
     assert_eq!(legs.len(), 26, "25 主腿 + 1 bpull3 腿（v50 快照）");
     assert_eq!(legs[25], b3_v["definition"]["buyLegs"][0], "P46 须与 bpull3 腿一致");
-    assert_eq!(&legs[20..25], &main_v["definition"]["buyLegs"].as_array().unwrap()[4..9], "v50 的 P40..P45 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct）");
+    let main_40_45: Vec<serde_json::Value> = main_v["definition"]["buyLegs"].as_array().unwrap()[4..9]
+        .iter()
+        .map(|l| strip_p20_c_gate_from_leg(l.clone()))
+        .collect();
+    assert_eq!(&legs[20..25], main_40_45.as_slice(), "v50 的 P40..P45 须与主包逐字相同（剥掉 v62 年龄尾子句后；P46 后续 v52 收紧 postPeakLiqPct）");
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]), "卖腿须与主包 v49 逐字相同");
 }
 
@@ -1246,17 +1278,18 @@ fn legmerge_candidate_pack_consolidates_20_generic_legs_into_4_branches() {
     let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
     let main_buy = main_v["definition"]["buyLegs"].as_array().unwrap();
     for i in 0..9 {
+        let main_clean = strip_p20_c_gate_from_leg(main_buy[i].clone());
         if i == 2 {
             let expected = format!("{} AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)", legs[i]["condition"].as_str().unwrap());
-            assert_eq!(main_buy[i]["condition"].as_str().unwrap(), expected, "主包 P30 = legmerge P30 + v55 blockVolMa3Bnb 过滤");
+            assert_eq!(main_clean["condition"].as_str().unwrap(), expected, "主包 P30 = legmerge P30 + v55 blockVolMa3Bnb 过滤（剥掉 v62 年龄尾子句后）");
         } else if i == 0 {
             assert_eq!(
                 legs[i],
-                strip_p20_c_gate_from_leg(main_buy[i].clone()),
-                "legmerge P20 须与主包 P20 剥掉 v60 C 口径门控后逐字相同"
+                main_clean,
+                "legmerge P20 须与主包 P20 剥掉 v60 C 口径门控与 v62 年龄尾子句后逐字相同"
             );
         } else {
-            assert_eq!(legs[i], main_buy[i], "legmerge 腿[{i}] 须与主包逐字相同（P46 后续 v52 收紧 postPeakLiqPct；P30 后续 v55 加 blockVolMa3Bnb）");
+            assert_eq!(legs[i], main_clean, "legmerge 腿[{i}] 须与主包逐字相同（剥掉 v62 年龄尾子句后；P46 后续 v52 收紧 postPeakLiqPct；P30 后续 v55 加 blockVolMa3Bnb）");
         }
     }
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
@@ -1298,6 +1331,7 @@ fn early_point_pack_relaxes_tradable_age_clause_only() {
             let c = leg["condition"].as_str().unwrap();
             assert!(c.contains(age_clause), "{name} P{} 缺 age 子句 {age_clause}", leg["priority"]);
             let base_c = base["condition"].as_str().unwrap();
+            let base_c = base_c.strip_suffix(HIGH_MC_AGE_SUFFIX).unwrap_or(base_c);
             let base_c = if base["priority"].as_i64() == Some(30) {
                 base_c
                     .strip_suffix(" AND (blockVolMa3Bnb IS NULL OR blockVolMa3Bnb < 0.14)")
@@ -1473,7 +1507,7 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
     let main_buy12: Vec<&serde_json::Value> = main_buy.iter().filter(|l| l["priority"].as_i64() != Some(49)).collect();
     assert_eq!(opt_buy.len(), main_buy12.len());
     for (o, m) in opt_buy.iter().zip(main_buy12.iter()) {
-        let m = *m;
+        let m = strip_p20_c_gate_from_leg((*m).clone());
         let p = o["priority"].as_i64();
         if p == Some(47) || p == Some(48) {
             let main_c = m["condition"].as_str().expect("main cond");
@@ -1483,14 +1517,8 @@ fn opt55_candidate_pack_keeps_v55_baseline_before_v56_filters() {
                 " AND (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)"
             };
             assert_eq!(o["condition"].as_str().unwrap(), main_c.strip_suffix(strip).unwrap_or(main_c));
-        } else if p == Some(20) {
-            assert_eq!(
-                o,
-                &strip_p20_c_gate_from_leg(m.clone()),
-                "opt55 P20 与主包 P20 剥掉 v60 C 口径门控后逐字一致"
-            );
         } else {
-            assert_eq!(o, m, "opt55 与主包其余买腿应逐字一致（priority {p:?}）");
+            assert_eq!(o, &m, "opt55 与主包买腿应逐字一致（剥掉 v60 C 口径门控与 v62 年龄尾子句后；priority {p:?}）");
         }
     }
 }
@@ -1527,14 +1555,14 @@ fn v56_candidate_packs_apply_p47_p48_and_optional_p30_filters() {
     assert_eq!(v56["definition"], main_def_stripped_p20);
     assert_eq!(strip_reversal_noise_guard_from_sell_legs(&v56p30["definition"]["sellLegs"]), strip_reversal_noise_guard_from_sell_legs(&main_v["definition"]["sellLegs"]));
     let leg_of = |v: &serde_json::Value, priority: i64| -> String {
-        v["definition"]["buyLegs"]
+        let cond = v["definition"]["buyLegs"]
             .as_array()
             .expect("buyLegs")
             .iter()
             .find(|l| l["priority"].as_i64() == Some(priority))
             .and_then(|l| l["condition"].as_str())
-            .expect("leg condition")
-            .to_string()
+            .expect("leg condition");
+        cond.strip_suffix(HIGH_MC_AGE_SUFFIX).unwrap_or(cond).to_string()
     };
     let main_p47 = leg_of(&main_v, 47);
     let main_p48 = leg_of(&main_v, 48);
@@ -1783,6 +1811,7 @@ fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
     let mut expected = norm(c3b);
     expected.push("tradesNetBuyShortWinBnb > 0.16".to_string());
     expected.push("(downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)".to_string());
+    expected.push("(marketCap IS NULL OR marketCap < 25 OR tokenAgeSec > 150)".to_string());
     expected.sort();
     assert_eq!(norm(c4), expected, "r4 = r3b 子句集合 + tradesNetBuyShortWinBnb > 0.16 + downLegSmallSellBundleBlockCount C 口径门控（仅重排）");
     assert!(c4.contains("tradesNetBuyShortWinBnb > 0.16"), "r4 P49 须含短窗净买确认子句");

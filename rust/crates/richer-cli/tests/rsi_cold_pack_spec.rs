@@ -39,6 +39,19 @@ fn strip_reversal_noise_guard_from_sell_legs(v: &serde_json::Value) -> serde_jso
                     }
                 }
             }
+            let id2 = leg["id"].as_str().unwrap_or("").to_string();
+            if id2 == "rsiExhaustStall" || id2 == "rsiExhaustReversal" || id2 == "rsiExhaustLateReversal" {
+                if let Some(c) = leg["condition"].as_str().map(|s| s.to_string()) {
+                    for x in [8usize, 6, 15] {
+                        let prefix = format!(
+                            "(((entryMarketCap >= 25 AND reboundFromBuyLowPct >= {x}) OR ((entryMarketCap IS NULL OR entryMarketCap < 25) AND profitPercent >= {x})) AND "
+                        );
+                        if let Some(rest) = c.strip_prefix(&prefix) {
+                            leg["condition"] = serde_json::Value::String(format!("(profitPercent >= {x} AND {rest}"));
+                        }
+                    }
+                }
+            }
         }
     }
     out
