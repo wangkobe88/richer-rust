@@ -584,7 +584,8 @@
             "cheatExactEqualBlockBuyPct": null,
             "cheatRouterEntryBuyPct": null,
             "currentPriceBnb": 0.5,
-            "tradeCount": 1
+            "tradeCount": 1,
+            "tailBuyShare4s": null
           },
           "tokenCreateTime": 1700000000,
           "narrativeCall": null,
@@ -1078,7 +1079,8 @@
             "cheatExactEqualBlockBuyPct": null,
             "cheatRouterEntryBuyPct": null,
             "currentPriceBnb": 0.5,
-            "tradeCount": 1
+            "tradeCount": 1,
+            "tailBuyShare4s": null
           },
           "execution_status": "executed"
         },
@@ -1463,7 +1465,8 @@
               "cheatExactEqualBlockBuyPct": null,
               "cheatRouterEntryBuyPct": null,
               "currentPriceBnb": 0.5,
-              "tradeCount": 1
+              "tradeCount": 1,
+              "tailBuyShare4s": null
             },
             "tokenCreateTime": 1700000000,
             "narrativeCall": null,
@@ -1949,7 +1952,8 @@
               "cheatExactEqualBlockBuyPct": null,
               "cheatRouterEntryBuyPct": null,
               "currentPriceBnb": 0.5,
-              "tradeCount": 1
+              "tradeCount": 1,
+              "tailBuyShare4s": null
             },
             "execution_status": "executed"
           }
@@ -2348,7 +2352,8 @@
               "cheatExactEqualBlockBuyPct": null,
               "cheatRouterEntryBuyPct": null,
               "currentPriceBnb": 0.5,
-              "tradeCount": 1
+              "tradeCount": 1,
+              "tailBuyShare4s": null
             }
           }
         }
