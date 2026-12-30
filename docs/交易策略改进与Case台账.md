@@ -15145,3 +15145,18 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - `p49-r3b`：**331 票 / 271 胜 / 81.87% / +0.320842 / 1.765 / ROI 18.18%**（Δ净 +0.023587、ΔROI −0.54pt、Δ胜率 −1.12pt）；P49 腿 48 回合 / 77.1% / +0.025139 / ROI 13.09%；其它腿 +0.295703（−0.00155）。逐窗 Δpnl：g01 +0.001783 / g02 +0.001053 / g04 −0.001749 / g05 −0.002330 / g06 −0.000768 / g07 +0.004055 / g08 +0.000675 / g09 +0.001830 / g11 +0.006497 / g12 +0.002143 / g13 +0.010397（g03/g10 0）。实验 rsi-p49r3b-g01..g13-20261230（补 g01 ea63dbaa / g02 0da085f8 / g03 10f97ea9 / g04 7eab9b32 / g05 6912c2fe / g06 c75dc48a / g07 9422a24e）。
   - **结论/状态**：两候选 13 窗净额 +7.6~7.9%（+0.023）但 ROI −0.24~−0.54pt、胜率 −0.4~−1.1pt；增量来自 P49 腿（ROI 13~15.7%，断流后 6 窗正、断流前 g04~g06 负，r3b 6 窗 +0.0215/ROI +0.57pt、r2 6 窗 +0.0178/+0.59pt）。r3a 未进 13 窗（13 窗 r3b P49 回合上静态加 `evenCluster<=41.9` 反伤 ROI 15.7%→9.3%）。**未落主包/未动实盘**（主包 DB v57、实盘 de863b1c 不变）；候选包与回测行留档不删，待用户裁定（接受净额换 ROI 小幅下降 / 继续调参 / 放弃）。
 - **快照**：/home/ubuntu/analysis-p49r1-6、analysis-p49r2-6、analysis-p49r3b-6、analysis-p49r2-13、analysis-p49r3b-13。
+
+### T540 续二 2026-12-30 改落形式：逐买腿条件 → 强制因子门（gateLayerEnforcedGates）+ g03/g06 两窗功能验证
+
+- **用户裁定**：复杂逻辑更倾向改为「因子门」（不逐条塞进 12 条买腿 condition）。
+- **落形式**：撤销 `config/strategy-packs/trading-standard-rsi-v1-psb30.json` 及其单测（commit `d7aba5e`；已部署到 strategy_library 的 v1 包 `ad3a47d3` 留档不删）；因子实现不变（`pureSellBundleBlockCount30s` / `secSincePureSellBundleBlock`）。改为实验 config `fourmemeWs.gateLayerEnforcedGates` 追加一条规则（与既有 4 条强制因子门同表，买信号 fire 后过门，命中即拒买 + signal failed + metadata `enforcedGates` 留痕；命中/放行 `/门层` 均落日志「🧮 强制因子门 | <symbol> 拒/放行」）：
+  ```json
+  {"code":"pure_sell_bundle_block_dump","line":"secSincePureSellBundleBlock <= 30（近 30s 内出现块级纯卖小额捆绑砸盘块：块内卖方钱包≥10 ∧ 逐钱包卖额中位≤0.25 BNB ∧ 块内买入≤0.05 BNB ∧ 块卖合计≥0.8 BNB；强制因子门）","label":"庄家跑路·块级纯卖小额捆绑砸盘","category":"anti_cheat","valueKey":"secSincePureSellBundleBlock","condition":"secSincePureSellBundleBlock <= 30","valueUnit":"s"}
+  ```
+  `parse_enforced_gates` 因子键集已含全部 `SYNTHETIC_RSI_FACTOR_KEYS`（新合成键可直接引用）；`evaluate_enforced_gates` 输入 fire 因子含 `inject_synthetic_into_jsval` 注入的 RSI 合成键（回测 line 1088 / 实盘 buy_path 双路径已确认）。新增单测 `gate_orchestrator::tests::enforced_gate_accepts_pure_sell_bundle_block_synthetic_key`（解析通过、命中 12.5s 拒 buy/reason=`pure_sell_bundle_block_dump`/metadata 行 `value=secSincePureSellBundleBlock=12.5s`、31s 放行、null 放行 fail-open；`richer-cli rsi_pack_spec` 39/39 仍全绿）。
+- **两窗功能验证（用户指示：逻辑未变，跑 1-2 窗确认即可；HEAD `d7aba5e`，wt-psb 独立工作树，frozen 缓存，完整性三条 0/0/0）**：从 v56 基线 g03/g06 克隆（沿用 v56 主包 `e9c38baf`，**不改策略包**）并各追加上述 1 条强制因子门规则：
+  - `rsi-psbgate2-g03-20261230`（`dc79063e-e778-4d87-9717-4293e8034f63`）：门命中 3 次（GIVE 1s/4s/8s）→ **11 票 / 100% / +0.0113158 BNB**（12 回合 / +0.011316 / 成本 0.054，与 psb30 逐腿条件臂逐回合逐位相同；v56 g03 13 回合 +0.010091）。
+  - `rsi-psbgate2-g06-20261230`（`7c657dc3-9c15-4abf-a5bb-e782792f44f0`）：门命中 5 次（BI 4s、Modu-i 3s/8s、K线人生 26s；另 DCID 同时命中 notorious_wallet_supply_high 首因）→ **26 票 / 84.6% / +0.02841 BNB**（26 回合 / +0.028410 / 成本 0.189，与 psb30 逐腿条件臂逐回合逐位相同；v56 g06 30 回合 +0.031352）。
+  - 两窗合计 gate 38 回合 / +0.039725 / 成本 0.196 / ROI 20.27% / 回合胜 89.47% == psb30 逐腿条件臂 38 回合 / +0.039725 / 0.196 / 20.27% / 89.47% == 完全一致；信号 `metadata.enforcedGates.rows` 中 `pure_sell_bundle_block_dump` 行的 value 与 `reason` 留痕正确。→ 强制因子门形式与逐腿条件形式行为等价，13 窗 A/B 结论（285 回合 / ROI 19.18%（+0.46pt）/ 胜 83.86%（+0.42pt）/ 净额 −0.0108）对因子门形式同样成立（未重跑全 13 窗）。
+- **过程遗留（均 stopped 留行不删）**：`rsi-psbgate-g03-20261230`（`dbab9602`，重复启动导致 signals/trades 重复污染，description 已标【作废勿用】）；`rsi-psbgate-g06-20261230`（`d1ba63a7`，该行按 id 等值查询在 Supabase 返回 0 行、按名/模糊可查到，未写入任何回测数据，不可用）。干净验证两窗=`rsi-psbgate2-*`；数据导出 `/home/ubuntu/psbgate-out*`。
+- **状态**：因子门形式已就绪（仅实验 config 一条规则，无需动策略包/12 条买腿；实盘落法=在实盘实验 `fourmemeWs.gateLayerEnforcedGates` 追加该条），仍未改主包、未动实盘，待用户决定是否落。
