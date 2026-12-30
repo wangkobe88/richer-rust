@@ -177,6 +177,24 @@ fn derived_tail_buy_share4s_injected_into_fr_and_jsval() {
 }
 
 #[test]
+fn trend_factors_snapshot_keeps_tail_buy_share4s_drops_other_derived() {
+    use richer_engine::r#abstract::lifecycle::build_factor_values_for_time_series;
+    use richer_strategy::strategy::value::JsVal;
+    // 买腿条件引用 tailBuyShare4s → 必须进 trendFactors 快照（页面因子 chip 展示用）；
+    // 其余派生合成键仍不进快照（保持既有 metadata 键集）。
+    let j = JsVal::from_json_value(&serde_json::json!({"tailBuyBnb4s": 0.25, "actTotalBnb": 5.0}));
+    let out = inject_synthetic_into_jsval(&j, Some("popular"), None);
+    let out = inject_token_cards(&out, Some(2.0));
+    let trend = build_factor_values_for_time_series(&out);
+    let obj = trend.as_object().expect("trendFactors object");
+    assert!(
+        matches!(obj.get("tailBuyShare4s"), Some(serde_json::Value::Number(n)) if (n.as_f64().unwrap() - 0.05).abs() < 1e-12),
+        "tailBuyShare4s should be in trendFactors"
+    );
+    assert!(!obj.contains_key("tokenCards"), "other derived keys stay excluded");
+}
+
+#[test]
 fn tradable_age_sec_injected_into_jsval() {
     use richer_strategy::strategy::value::JsVal;
     let j = JsVal::from_json_value(&serde_json::json!({"tokenType": "popular"}));

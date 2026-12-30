@@ -2591,9 +2591,12 @@ pub fn build_factor_values_for_time_series(factors: &JsVal) -> Value {
         if explicit.contains(k.as_str()) {
             continue;
         }
-        // 派生合成键（如 tailBuyShare4s）只用于条件/门层评估，不进 trendFactors 快照
+        // 派生合成键只用于条件/门层评估，不进 trendFactors 快照
         // （保持既有信号 metadata 键集/row 夹具不变）。
-        if richer_core::synthetic::is_synthetic_derived_key(k) {
+        // 例外：tailBuyShare4s 已被买腿条件引用，写入快照供页面芯片展示触发时刻值。
+        if richer_core::synthetic::is_synthetic_derived_key(k)
+            && k.as_str() != richer_core::synthetic::TAIL_BUY_SHARE4S_KEY
+        {
             continue;
         }
         out.insert(k.clone(), jsval_to_json(v));
