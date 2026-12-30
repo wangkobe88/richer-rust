@@ -1605,3 +1605,24 @@ fn p49_r3_candidates_validate_against_r2() {
     assert!(ca.contains("famousBuySharePct < 6"));
     assert!(!cb.contains("famousBuySharePct < 6"));
 }
+
+
+#[test]
+fn p49_r2_only_pack_keeps_single_p49_leg_and_main_sell_legs() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |n: &str| -> serde_json::Value {
+        let t = std::fs::read_to_string(root.join(format!("config/strategy-packs/{n}.json"))).expect("read");
+        serde_json::from_str(&t).expect("parse")
+    };
+    let r2 = read("trading-standard-rsi-v1-p49-r2");
+    let main = read("trading-standard-rsi-v1");
+    let only = read("trading-standard-rsi-v1-p49-r2-only");
+    let def = JsVal::from_json_value(&only["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "p49 r2 only validate_pack errors: {:?}", res.errors);
+    assert_eq!(only["name"], "trading-standard-rsi-v1-p49-r2-only");
+    let legs = only["definition"]["buyLegs"].as_array().expect("buyLegs");
+    assert_eq!(legs.len(), 1, "独立臂只保留 P49 1 条买腿");
+    assert_eq!(legs[0], r2["definition"]["buyLegs"].as_array().unwrap()[12], "买腿须与 r2 的 P49 逐字一致");
+    assert_eq!(only["definition"]["sellLegs"], main["definition"]["sellLegs"], "卖腿与主包 9 条逐字一致");
+}
