@@ -200,6 +200,41 @@ impl FactorAggregator {
                 snap.recent_down_leg_speed_pct_per_sec = dl.speed_pct_per_sec;
                 snap.sec_since_recent_down_leg_trough = dl.trough_age_sec;
 
+                // 下跌腿内「≥4 钱包小额捆绑卖出块」计数（P49 C 口径门控，T547）：
+                // 只统计块首刻落在下跌腿峰→谷区间内的块；块级逐钱包卖额复用
+                // `_entry_small_sell_blocks` + 块买额 `_block_buy_bnb_all`。
+                let dl_span = richer_core::synthetic::recent_down_leg_span(
+                    &pairs,
+                    now_ms,
+                    richer_core::synthetic::RECENT_DOWN_LEG_WINDOW_MS,
+                );
+                let mut dls_count = 0.0f64;
+                if let Some((peak_ts, trough_ts)) = dl_span {
+                    if let Some(blocks) = s._entry_small_sell_blocks.as_ref() {
+                        for (bn, e) in blocks.iter() {
+                            let ts = s._block_first_ts_all.get(bn).copied().unwrap_or(e.ts);
+                            if !ts.is_finite() || ts < peak_ts || ts > trough_ts {
+                                continue;
+                            }
+                            if e.per_w.len()
+                                < richer_core::synthetic::DOWN_LEG_SMALL_SELL_BUNDLE_MIN_WALLETS
+                            {
+                                continue;
+                            }
+                            let buy = s._block_buy_bnb_all.get(bn).copied().unwrap_or(0.0);
+                            if richer_core::synthetic::small_sell_bundle_block_qualifies_down_leg(
+                                e.per_w.values().copied(),
+                                buy,
+                            ) {
+                                dls_count += 1.0;
+                            }
+                        }
+                    }
+                }
+                if dl.drop_pct.is_some() {
+                    snap.down_leg_small_sell_bundle_block_count = Some(dls_count);
+                }
+
                 // 块级「纯卖小额捆绑砸盘块」事件（as-of，30s 窗）：逐块逐钱包卖额
                 // （`_entry_small_sell_blocks`）+ 块买入额（`_block_buy_bnb_all`）+
                 // 块首刻（`_block_first_ts_all`，缺则用块内首卖 tick 时刻）。

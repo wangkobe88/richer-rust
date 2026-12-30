@@ -96,6 +96,23 @@ pub const PURE_SELL_BUNDLE_BLOCK_COUNT_30S_KEY: &str = "pureSellBundleBlockCount
 /// 最近一个合格「纯卖小额捆绑砸盘块」距 now 秒数（as-of；从未出现/已滑出保留窗 → None）。
 pub const SEC_SINCE_PURE_SELL_BUNDLE_BLOCK_KEY: &str = "secSincePureSellBundleBlock";
 
+// ── 下跌腿内「≥4 钱包小额捆绑卖出块」计数（P49 C 口径门控，T547）──
+/// 合格块条件：卖方钱包数 ≥ 该值（≥4，含 4）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_MIN_WALLETS: usize = 4;
+/// 合格块条件：各卖方钱包该块卖额（BNB）中位 ≤ 该值（小额中位）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_MAX_MEDIAN_BNB: f64 = 0.20;
+/// 合格块条件：各卖方钱包该块卖额最大值 ≤ 该值（每个钱包都小额）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_MAX_WALLET_BNB: f64 = 0.25;
+/// 合格块条件：块内买入总额（BNB）≤ 该值（允许少量买盘混入）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_MAX_BUY_BNB: f64 = 0.25;
+/// 合格块条件：块内卖方合计卖额（BNB）≥ 该值。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_MIN_SELL_BNB: f64 = 0.30;
+/// 下跌腿内合格块达到该次数即视为「多次小额捆绑砸盘」（P49 门控用 `< 3` 拦）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_BLOCK_MIN_COUNT: f64 = 3.0;
+/// 最近 60s 最大跌幅下跌腿（峰→谷区间）内「≥4 钱包小额捆绑卖出块」数量（0=无；
+/// 无下跌腿 → 0；缺证据 → None；as-of）。
+pub const DOWN_LEG_SMALL_SELL_BUNDLE_BLOCK_COUNT_KEY: &str = "downLegSmallSellBundleBlockCount";
+
 /// 单个块是否构成「纯卖小额捆绑砸盘块」：
 /// - 卖方钱包数 ≥ 10（`sell_wallet_bnbs` 只收有限正数，逐钱包该块卖额合计）；
 /// - 逐钱包卖额中位数（排序后上中位 `vals[n/2]`）≤ 0.25 BNB（小额）；
@@ -120,6 +137,37 @@ pub fn pure_sell_bundle_block_qualifies(sell_wallet_bnbs: &[f64], buy_bnb: f64) 
     vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let median = vals[vals.len() / 2];
     median <= PURE_SELL_BUNDLE_BLOCK_MAX_MEDIAN_BNB
+}
+
+/// 单个块是否构成「下跌腿内 ≥4 钱包小额捆绑卖出块」（P49 C 口径，T547）：
+/// - 卖方钱包数 ≥ 4（只收有限正数，逐钱包该块卖额合计）；
+/// - 逐钱包卖额中位数（排序后上中位 `vals[n/2]`）≤ 0.20 BNB；
+/// - 逐钱包卖额最大值 ≤ 0.25 BNB（每个钱包都是小额）；
+/// - 块内买入总额 `buy_bnb` ≤ 0.25 BNB（允许少量买盘混入；非有限 → 不合格）；
+/// - 卖方合计卖额 ≥ 0.30 BNB。
+pub fn small_sell_bundle_block_qualifies_down_leg<I: IntoIterator<Item = f64>>(
+    sell_wallet_bnbs: I,
+    buy_bnb: f64,
+) -> bool {
+    if !buy_bnb.is_finite() || buy_bnb > DOWN_LEG_SMALL_SELL_BUNDLE_MAX_BUY_BNB {
+        return false;
+    }
+    let mut vals: Vec<f64> = sell_wallet_bnbs
+        .into_iter()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .collect();
+    if vals.len() < DOWN_LEG_SMALL_SELL_BUNDLE_MIN_WALLETS {
+        return false;
+    }
+    let total: f64 = vals.iter().sum();
+    if total < DOWN_LEG_SMALL_SELL_BUNDLE_MIN_SELL_BNB {
+        return false;
+    }
+    vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median = vals[vals.len() / 2];
+    let max = vals[vals.len() - 1];
+    median <= DOWN_LEG_SMALL_SELL_BUNDLE_MAX_MEDIAN_BNB
+        && max <= DOWN_LEG_SMALL_SELL_BUNDLE_MAX_WALLET_BNB
 }
 
 /// 「最近下行腿」四元组。`drop_pct == None` = 缺证据（窗内可靠价点 < 2 或
@@ -149,14 +197,48 @@ pub fn recent_down_leg_factors(
     now_ms: f64,
     window_ms: f64,
 ) -> RecentDownLegFactors {
-    let missing = RecentDownLegFactors {
-        drop_pct: None,
-        sec: None,
-        speed_pct_per_sec: None,
-        trough_age_sec: None,
-    };
+    match scan_recent_down_leg(pairs, now_ms, window_ms) {
+        DownLegScan::Missing => RecentDownLegFactors {
+            drop_pct: None,
+            sec: None,
+            speed_pct_per_sec: None,
+            trough_age_sec: None,
+        },
+        DownLegScan::NoDownLeg => RecentDownLegFactors {
+            drop_pct: Some(0.0),
+            sec: Some(0.0),
+            speed_pct_per_sec: Some(0.0),
+            trough_age_sec: None,
+        },
+        DownLegScan::Found(d) => RecentDownLegFactors {
+            drop_pct: Some(round2(d.drop_pct)),
+            sec: Some(round2(d.sec)),
+            speed_pct_per_sec: Some(round2(d.drop_pct / d.sec)),
+            trough_age_sec: Some(round2((now_ms - d.trough_ts) / 1000.0)),
+        },
+    }
+}
+
+struct DownLegPair {
+    drop_pct: f64,
+    sec: f64,
+    peak_ts: f64,
+    trough_ts: f64,
+}
+
+enum DownLegScan {
+    Missing,
+    NoDownLeg,
+    Found(DownLegPair),
+}
+
+fn scan_recent_down_leg(
+    pairs: &[(f64, f64)],
+    now_ms: f64,
+    window_ms: f64,
+) -> DownLegScan {
     if !now_ms.is_finite() || !window_ms.is_finite() || window_ms <= 0.0 {
-        return missing;
+        return DownLegScan::Missing;
     }
     let start = now_ms - window_ms;
     let pts: Vec<(f64, f64)> = pairs
@@ -167,12 +249,12 @@ pub fn recent_down_leg_factors(
         })
         .collect();
     if pts.len() < 2 {
-        return missing;
+        return DownLegScan::Missing;
     }
     let mut peak_p = pts[0].1;
     let mut peak_ts = pts[0].0;
-    // (drop_pct, sec, trough_ts)
-    let mut best: Option<(f64, f64, f64)> = None;
+    // (drop_pct, sec, peak_ts, trough_ts)
+    let mut best: Option<(f64, f64, f64, f64)> = None;
     for &(ts, p) in &pts[1..] {
         if p >= peak_p {
             peak_p = p;
@@ -185,22 +267,30 @@ pub fn recent_down_leg_factors(
         }
         let drop = (p / peak_p - 1.0) * 100.0;
         if best.map_or(true, |b| drop < b.0) {
-            best = Some((drop, dt_ms / 1000.0, ts));
+            best = Some((drop, dt_ms / 1000.0, peak_ts, ts));
         }
     }
     match best {
-        Some((drop, sec, trough_ts)) => RecentDownLegFactors {
-            drop_pct: Some(round2(drop)),
-            sec: Some(round2(sec)),
-            speed_pct_per_sec: Some(round2(drop / sec)),
-            trough_age_sec: Some(round2((now_ms - trough_ts) / 1000.0)),
-        },
-        None => RecentDownLegFactors {
-            drop_pct: Some(0.0),
-            sec: Some(0.0),
-            speed_pct_per_sec: Some(0.0),
-            trough_age_sec: None,
-        },
+        Some((drop_pct, sec, peak_ts, trough_ts)) => DownLegScan::Found(DownLegPair {
+            drop_pct,
+            sec,
+            peak_ts,
+            trough_ts,
+        }),
+        None => DownLegScan::NoDownLeg,
+    }
+}
+
+/// 最近 60s 最大跌幅下跌腿的峰/谷时刻 `(peak_ts, trough_ts)`（ms，as-of）；
+/// 缺证据 / 窗内无下跌腿 → None（与 `recent_down_leg_factors` 同一扫描口径）。
+pub fn recent_down_leg_span(
+    pairs: &[(f64, f64)],
+    now_ms: f64,
+    window_ms: f64,
+) -> Option<(f64, f64)> {
+    match scan_recent_down_leg(pairs, now_ms, window_ms) {
+        DownLegScan::Found(d) => Some((d.peak_ts, d.trough_ts)),
+        _ => None,
     }
 }
 
@@ -592,5 +682,50 @@ mod tests {
         let fb = recent_down_leg_factors(&bad, 3_000.0, 60_000.0);
         assert_eq!(fb.drop_pct, Some(-50.0));
         assert_eq!(fb.sec, Some(2.0));
+    }
+
+    #[test]
+    fn small_sell_bundle_block_qualifies_down_leg_thresholds() {
+        // ≥4 钱包、各小额、块卖 ≥0.30、块买 ≤0.25 → 合格
+        let v = vec![0.10, 0.12, 0.15, 0.18]; // 合计 0.55，中位 0.15，最大 0.18
+        assert!(small_sell_bundle_block_qualifies_down_leg(v.clone().into_iter(), 0.0));
+        assert!(small_sell_bundle_block_qualifies_down_leg(v.clone().into_iter(), 0.25));
+        // 块买 >0.25 → 不合格；非有限 → 不合格
+        assert!(!small_sell_bundle_block_qualifies_down_leg(v.clone().into_iter(), 0.251));
+        assert!(!small_sell_bundle_block_qualifies_down_leg(v.clone().into_iter(), f64::NAN));
+        // 钱包数 <4 → 不合格
+        assert!(!small_sell_bundle_block_qualifies_down_leg(vec![0.2; 3].into_iter(), 0.0));
+        // 最大单钱包 >0.25 → 不合格（中位仍小）
+        assert!(!small_sell_bundle_block_qualifies_down_leg(
+            vec![0.1, 0.1, 0.1, 0.30].into_iter(),
+            0.0
+        ));
+        // 中位 >0.20 → 不合格
+        assert!(!small_sell_bundle_block_qualifies_down_leg(
+            vec![0.21, 0.22, 0.23, 0.24].into_iter(),
+            0.0
+        ));
+        // 合计 <0.30 → 不合格
+        assert!(!small_sell_bundle_block_qualifies_down_leg(
+            vec![0.05, 0.05, 0.05, 0.05].into_iter(),
+            0.0
+        ));
+        // 0/负/非有限项被过滤；恰好 4 个有效钱包仍合格
+        let mut mixed = vec![0.08, 0.09, 0.10, 0.11];
+        mixed.extend([0.0, -1.0, f64::NAN]);
+        assert!(small_sell_bundle_block_qualifies_down_leg(mixed.into_iter(), 0.2));
+    }
+
+    #[test]
+    fn recent_down_leg_span_matches_factors() {
+        // 100@0s → 50@10s（峰 0s → 谷 10s）→ 反弹 60@12s
+        let pairs = [(0.0, 100.0), (10_000.0, 50.0), (12_000.0, 60.0)];
+        assert_eq!(recent_down_leg_span(&pairs, 20_000.0, 60_000.0), Some((0.0, 10_000.0)));
+        // 无下跌腿 / 缺证据 → None
+        let up = [(0.0, 10.0), (5_000.0, 12.0)];
+        assert_eq!(recent_down_leg_span(&up, 10_000.0, 60_000.0), None);
+        let one = [(9_000.0, 10.0)];
+        assert_eq!(recent_down_leg_span(&one, 10_000.0, 60_000.0), None);
+        assert_eq!(recent_down_leg_span(&up, f64::NAN, 60_000.0), None);
     }
 }

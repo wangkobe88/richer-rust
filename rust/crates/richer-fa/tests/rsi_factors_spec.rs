@@ -79,6 +79,8 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     ref_snap.sec_since_recent_down_leg_trough = snap.sec_since_recent_down_leg_trough;
     ref_snap.pure_sell_bundle_block_count_30s = snap.pure_sell_bundle_block_count_30s;
     ref_snap.sec_since_pure_sell_bundle_block = snap.sec_since_pure_sell_bundle_block;
+    ref_snap.down_leg_small_sell_bundle_block_count =
+        snap.down_leg_small_sell_bundle_block_count;
     assert_eq!(snap.token_age_at_highest_price_sec, Some(0.45));
     assert_eq!(snap, ref_snap);
 }
@@ -246,3 +248,82 @@ fn outlier_or_late_price_does_not_advance_rsi_blocks() {
         .unwrap();
     assert_eq!(fa.rsi_tracker("0xtoken").unwrap().traded_block_count(), 1);
 }
+
+/// 下跌腿内「≥4 钱包小额捆绑卖出块」计数（P49 C 口径）：同一段下跌腿中构造 3 个
+/// 合格块（≥4 卖方钱包、逐钱包卖额中位 ≤0.2、最大 ≤0.25、块卖 ≥0.3、块买 ≤0.25）
+/// → count=3；再加 1 个不合格块（混入大买 / 块买卖额不足 / 单钱包超 0.25）不计；
+/// 块首刻在下跌腿外的合格块不计。
+#[test]
+fn down_leg_small_sell_bundle_block_count_from_state() {
+    let mut fa = make_fa();
+    let opts = ProcessOptions {
+        emit_factors: false,
+        defer_wallet: false,
+    };
+    let t0 = 1_700_000_000_000.0;
+    fn sell_tick(
+        fa: &mut FactorAggregator,
+        bn: i64,
+        li: i64,
+        ts: f64,
+        w: &str,
+        bnb: f64,
+        price: f64,
+        opts: ProcessOptions,
+    ) {
+        let mut t = tick(bn, li, ts, price, bnb, "sell");
+        t.trader_address = Some(w.to_string());
+        t.sender_address = Some(w.to_string());
+        fa.process_tick(&t, opts).unwrap();
+    }
+    // 峰 @0s 价 10；下跌腿 10→5（谷 @6s 价 5，−50%/6s）；谷后 now 仍 5。
+    fa.process_tick(&tick(100, 1, t0, 10.0, 0.01, "buy"), opts).unwrap();
+    // 块 101（峰后 1s）：4 钱包各 0.08–0.11（合计 0.38，中位 0.095，最大 0.11），无买 → 合格
+    for (i, v) in [0.08f64, 0.09, 0.10, 0.11].iter().enumerate() {
+        sell_tick(&mut fa, 101, i as i64 + 1, t0 + 1000.0 + i as f64, &format!("0xa{i}"), *v, 9.0, opts);
+    }
+    // 块 102（+2s）：5 钱包各 0.1 + 块买 0.2 → 合格（块买 ≤0.25）
+    let mut b2 = tick(102, 1, t0 + 2000.0, 8.5, 0.2, "buy");
+    b2.trader_address = Some("0xbuyer2".to_string());
+    b2.sender_address = Some("0xbuyer2".to_string());
+    fa.process_tick(&b2, opts).unwrap();
+    for i in 0..5 {
+        sell_tick(&mut fa, 102, i as i64 + 2, t0 + 2100.0 + i as f64, &format!("0xb{i}"), 0.10, 8.5, opts);
+    }
+    // 块 103（+3s）：4 钱包卖 [0.05,0.05,0.05,0.05]=0.20 <0.30 → 不合格（块卖不足）
+    for i in 0..4 {
+        sell_tick(&mut fa, 103, i as i64 + 1, t0 + 3000.0 + i as f64, &format!("0xc{i}"), 0.05, 8.0, opts);
+    }
+    // 块 104（+4s）：4 钱包中 1 个卖 0.30（max>0.25）→ 不合格
+    for (i, v) in [0.05f64, 0.05, 0.05, 0.30].iter().enumerate() {
+        sell_tick(&mut fa, 104, i as i64 + 1, t0 + 4000.0 + i as f64, &format!("0xd{i}"), *v, 7.0, opts);
+    }
+    // 块 105（+4.5s）：4 钱包各 0.1 + 块买 0.40 >0.25 → 不合格
+    let mut b5 = tick(105, 1, t0 + 4500.0, 6.0, 0.40, "buy");
+    b5.trader_address = Some("0xbuyer5".to_string());
+    b5.sender_address = Some("0xbuyer5".to_string());
+    fa.process_tick(&b5, opts).unwrap();
+    for i in 0..4 {
+        sell_tick(&mut fa, 105, i as i64 + 2, t0 + 4550.0 + i as f64, &format!("0xe{i}"), 0.10, 6.0, opts);
+    }
+    // 块 106（+5s）：6 钱包各 0.1 → 合格（合计 0.6，中位 0.1，最大 0.1）
+    for i in 0..6 {
+        sell_tick(&mut fa, 106, i as i64 + 1, t0 + 5000.0 + i as f64, &format!("0xf{i}"), 0.10, 5.5, opts);
+    }
+    // 谷 @6s（价 5）作为当前 now；块 107 在谷后（+6.5s）合格但不应计入下跌腿
+    fa.process_tick(&tick(107, 1, t0 + 6000.0, 5.0, 0.01, "sell"), opts).unwrap();
+    for i in 0..4 {
+        sell_tick(&mut fa, 108, i as i64 + 1, t0 + 6500.0 + i as f64, &format!("0xg{i}"), 0.10, 5.0, opts);
+    }
+    fa.process_tick(&tick(109, 1, t0 + 7000.0, 5.0, 0.01, "buy"), opts).unwrap();
+    let snap = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap.recent_down_leg_drop_pct, Some(-50.0));
+    // 不合格块 103/104/105 被过滤；块 101/102/106 合格 = 3；块 108 在谷后不计
+    assert_eq!(snap.down_leg_small_sell_bundle_block_count, Some(3.0));
+    // 合成因子注入通道：key 在 SYNTHETIC_RSI_FACTOR_KEYS + snapshot.pairs()
+    for k in ["downLegSmallSellBundleBlockCount"] {
+        assert!(richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS.contains(&k), "missing key {k}");
+        assert!(snap.pairs().iter().any(|(pk, _)| *pk == k), "pairs missing {k}");
+    }
+}
+

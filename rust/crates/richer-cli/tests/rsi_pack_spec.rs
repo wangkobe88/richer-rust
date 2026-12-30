@@ -1668,7 +1668,7 @@ fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
     assert_eq!(main_legs.len(), 13, "v58 主包 13 买腿");
     assert_eq!(r4_legs.len(), 13);
     assert_eq!(&r4_legs[..12], &main_legs[..12]);
-    assert_eq!(r4_legs[12], main_legs[12], "主包 P49 须与 r4 P49 逐字一致（含 tradesNetBuyShortWinBnb > 0.16）");
+    assert_eq!(r4_legs[12], main_legs[12], "主包 P49 须与 r4 P49 逐字一致（含 tradesNetBuyShortWinBnb > 0.16 与 C 口径门控）");
     assert_eq!(r4["definition"]["sellLegs"], main["definition"]["sellLegs"]);
     let c4 = r4_legs[12]["condition"].as_str().unwrap();
     let c3b = r3b["definition"]["buyLegs"].as_array().unwrap()[12]["condition"].as_str().unwrap();
@@ -1680,9 +1680,11 @@ fn p49_r4_patternized_pack_is_clause_equivalent_to_r3b() {
     };
     let mut expected = norm(c3b);
     expected.push("tradesNetBuyShortWinBnb > 0.16".to_string());
+    expected.push("(downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)".to_string());
     expected.sort();
-    assert_eq!(norm(c4), expected, "r4 = r3b 子句集合 + tradesNetBuyShortWinBnb > 0.16（仅重排）");
+    assert_eq!(norm(c4), expected, "r4 = r3b 子句集合 + tradesNetBuyShortWinBnb > 0.16 + downLegSmallSellBundleBlockCount C 口径门控（仅重排）");
     assert!(c4.contains("tradesNetBuyShortWinBnb > 0.16"), "r4 P49 须含短窗净买确认子句");
+    assert!(c4.contains("(downLegSmallSellBundleBlockCount IS NULL OR downLegSmallSellBundleBlockCount < 3)"), "r4 P49 须含 C 口径下跌腿小额捆绑门控");
     // 点位要求全部在 pattern 表达式内；tokenType/可交易时长/质量护栏在另外的其它要求
     assert!(pat_cond.contains("rsiLife <= 45"));
     assert!(pat_cond.contains("drawdownFromHighest <= -40"));

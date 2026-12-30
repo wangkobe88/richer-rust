@@ -753,6 +753,7 @@ mod tests {
             sec_since_recent_down_leg_trough: Some(1.91),
             pure_sell_bundle_block_count_30s: Some(1.0),
             sec_since_pure_sell_bundle_block: Some(25.2),
+            down_leg_small_sell_bundle_block_count: Some(3.0),
             ..Default::default()
         };
         let keys = [
@@ -762,6 +763,7 @@ mod tests {
             (richer_core::synthetic::SEC_SINCE_RECENT_DOWN_LEG_TROUGH_KEY, 1.91),
             (richer_core::synthetic::PURE_SELL_BUNDLE_BLOCK_COUNT_30S_KEY, 1.0),
             (richer_core::synthetic::SEC_SINCE_PURE_SELL_BUNDLE_BLOCK_KEY, 25.2),
+            (richer_core::synthetic::DOWN_LEG_SMALL_SELL_BUNDLE_BLOCK_COUNT_KEY, 3.0),
         ];
         let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(56.1))]);
         let fr = with_rsi_factors(base, Some(&snap));
