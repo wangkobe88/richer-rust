@@ -1539,32 +1539,6 @@ fn p49_candidate_pack_adds_low_rsi_absorption_leg() {
 }
 
 #[test]
-fn psb30_candidate_pack_adds_pure_sell_bundle_block_gate_to_all_buys() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
-        .expect("read main pack");
-    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
-    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-psb30.json"))
-        .expect("read psb30 pack");
-    let v: serde_json::Value = serde_json::from_str(&text).expect("parse psb30");
-    let def = JsVal::from_json_value(&v["definition"]);
-    let res = validate_pack(&def, &FactorKeySets::baseline());
-    assert!(res.valid, "psb30 validate_pack errors: {:?}", res.errors);
-    assert_eq!(v["name"], "trading-standard-rsi-v1-psb30");
-    let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
-    let legs = v["definition"]["buyLegs"].as_array().expect("psb30 buyLegs");
-    assert_eq!(legs.len(), main_legs.len(), "买腿数与主包一致（仅追加子句）");
-    let suffix = " AND (secSincePureSellBundleBlock IS NULL OR secSincePureSellBundleBlock > 30)";
-    for (l, m) in legs.iter().zip(main_legs.iter()) {
-        let c = l["condition"].as_str().expect("condition");
-        let mc = m["condition"].as_str().expect("main condition");
-        assert_eq!(c, format!("{mc}{suffix}"), "psb30 仅比主包多尾追加子句: prio {}", l["priority"]);
-    }
-    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿与主包逐字一致");
-}
-
-
-#[test]
 fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))

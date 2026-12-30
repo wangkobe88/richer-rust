@@ -289,3 +289,56 @@ pub fn signal_gate_per_tick_excluded_ids(strategies: &[JsVal]) -> Option<Vec<Str
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn enforced_gate_accepts_pure_sell_bundle_block_synthetic_key() {
+        let ws_cfg = json!({
+            "gateLayerEnforcedGates": [{
+                "code": "pure_sell_bundle_block_dump",
+                "label": "庄家跑路·块级纯卖小额捆绑砸盘",
+                "category": "anti_cheat",
+                "valueKey": "secSincePureSellBundleBlock",
+                "valueUnit": "s",
+                "condition": "secSincePureSellBundleBlock <= 30"
+            }]
+        });
+        let rules = parse_enforced_gates(&ws_cfg).expect("psb gate rule should parse");
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].code, "pure_sell_bundle_block_dump");
+        assert_eq!(rules[0].value_key.as_deref(), Some("secSincePureSellBundleBlock"));
+
+        // 命中（近 30s 内在纯卖小额捆绑砸盘块之后）→ 拒买，且 status_update reason 带规则 code
+        let hit_factors = JsVal::object_pairs([("secSincePureSellBundleBlock", JsVal::Number(12.5))]);
+        let out = evaluate_enforced_gates(&rules, &hit_factors, Some("sig-1")).expect("eval hit");
+        assert!(!out.pass);
+        assert_eq!(out.hit_code.as_deref(), Some("pure_sell_bundle_block_dump"));
+        assert_eq!(out.reason.as_deref(), Some("因子门拒买（pure_sell_bundle_block_dump）"));
+        let su = out.status_update.expect("status update on hit");
+        assert_eq!(su.prop("reason"), JsVal::str("factor_gate_pure_sell_bundle_block_dump"));
+        let meta = out.meta_update.expect("meta update");
+        let eg = meta.prop("enforcedGates");
+        assert_eq!(eg.prop("pass"), JsVal::Bool(false));
+        assert_eq!(eg.prop("reason"), JsVal::str("pure_sell_bundle_block_dump"));
+        let rows = eg.prop("rows");
+        let row = rows.as_array().expect("rows array")[0].clone();
+        assert_eq!(row.prop("hit"), JsVal::Bool(true));
+        assert_eq!(row.prop("value"), JsVal::str("secSincePureSellBundleBlock=12.5s"));
+
+        // 未命中（距最近合格块 > 30s）→ 放行
+        let pass_factors = JsVal::object_pairs([("secSincePureSellBundleBlock", JsVal::Number(31.0))]);
+        let out = evaluate_enforced_gates(&rules, &pass_factors, Some("sig-2")).expect("eval pass");
+        assert!(out.pass);
+        assert!(out.hit_code.is_none());
+
+        // 无证据（null）→ 比较为假 → 放行 fail-open
+        let null_factors = JsVal::object_pairs([("secSincePureSellBundleBlock", JsVal::Null)]);
+        let out = evaluate_enforced_gates(&rules, &null_factors, Some("sig-3")).expect("eval null");
+        assert!(out.pass);
+        assert!(out.hit_code.is_none());
+    }
+}
