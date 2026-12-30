@@ -1600,3 +1600,34 @@ fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
     assert!(!c.contains("tradedBlkChg"), "不应含 tradedBlkChg 条件: {c}");
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
+
+
+#[test]
+fn p49_r3_candidates_validate_against_r2() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |n: &str| -> serde_json::Value {
+        let t = std::fs::read_to_string(root.join(format!("config/strategy-packs/{n}.json"))).expect("read");
+        serde_json::from_str(&t).expect("parse")
+    };
+    let r2 = read("trading-standard-rsi-v1-p49-r2");
+    let r3a = read("trading-standard-rsi-v1-p49-r3a");
+    let r3b = read("trading-standard-rsi-v1-p49-r3b");
+    for (n, v) in [("r3a", &r3a), ("r3b", &r3b)] {
+        let def = JsVal::from_json_value(&v["definition"]);
+        let res = validate_pack(&def, &FactorKeySets::baseline());
+        assert!(res.valid, "{n} validate_pack errors: {:?}", res.errors);
+        assert_eq!(v["definition"]["sellLegs"], r2["definition"]["sellLegs"]);
+        assert_eq!(v["definition"]["buyLegs"].as_array().unwrap().len(), 13);
+        assert_eq!(
+            &v["definition"]["buyLegs"].as_array().unwrap()[..12],
+            &r2["definition"]["buyLegs"].as_array().unwrap()[..12]
+        );
+    }
+    let c2 = r2["definition"]["buyLegs"][12]["condition"].as_str().unwrap();
+    let ca = r3a["definition"]["buyLegs"][12]["condition"].as_str().unwrap();
+    let cb = r3b["definition"]["buyLegs"][12]["condition"].as_str().unwrap();
+    assert_eq!(ca, format!("{c2} AND evenClusterHoldCircPct <= 41.9"));
+    assert_eq!(cb, c2.replace(" AND famousBuySharePct < 6", ""));
+    assert!(ca.contains("famousBuySharePct < 6"));
+    assert!(!cb.contains("famousBuySharePct < 6"));
+}
