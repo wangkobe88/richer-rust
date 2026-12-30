@@ -181,6 +181,25 @@ impl FactorAggregator {
                     Some(&s._sec_vol),
                     Some(&s._sec_buy_vol),
                 );
+            // 最近下行腿（as-of）：60s 窗内可靠价序列最大跌幅峰→谷腿（小反弹不计入）。
+            let now_ms = s.last_tick_at.or_else(|| {
+                s._rel_price_trend
+                    .last()
+                    .and_then(|v| v.get("ts"))
+                    .and_then(|v| v.as_f64())
+            });
+            if let Some(now_ms) = now_ms {
+                let pairs = crate::momentum::extract_rel_pairs(&s._rel_price_trend);
+                let dl = richer_core::synthetic::recent_down_leg_factors(
+                    &pairs,
+                    now_ms,
+                    richer_core::synthetic::RECENT_DOWN_LEG_WINDOW_MS,
+                );
+                snap.recent_down_leg_drop_pct = dl.drop_pct;
+                snap.recent_down_leg_sec = dl.sec;
+                snap.recent_down_leg_speed_pct_per_sec = dl.speed_pct_per_sec;
+                snap.sec_since_recent_down_leg_trough = dl.trough_age_sec;
+            }
             snap
         })
     }

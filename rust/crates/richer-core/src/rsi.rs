@@ -34,7 +34,7 @@ pub const LIFECYCLE_RSI_MAX_PERIOD: usize = 50;
 const RSI_HISTORY_CAP: usize = 64;
 
 /// 合成因子键（不属 FA 490 键集；条件校验/触发键过滤共用单一真相）。
-pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 19] = [
+pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 23] = [
     "rsiBlock2",
     "rsiBlock6",
     "rsiBlock20",
@@ -54,6 +54,10 @@ pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 19] = [
     "curBlkRecoveryRatio",
     "reboundFromBuyLowPct",
     "nearestFallLegMaxDrop3sPct",
+    "recentDownLegDropPct",
+    "recentDownLegSec",
+    "recentDownLegSpeedPctPerSec",
+    "secSinceRecentDownLegTrough",
 ];
 
 pub fn is_synthetic_rsi_key(key: &str) -> bool {
@@ -187,11 +191,20 @@ pub struct RsiFactorSnapshot {
     /// 峰后买入强度（%）= 峰后逐秒买入额（有买入秒）中位数 ÷ 峰值秒总成交额 × 100；
     /// 同 postPeakLiqPct 买入侧口径；由 FA `rsi_factors` 填充，缺证据 → None。
     pub post_peak_buy_intensity_pct: Option<f64>,
+    /// 最近 60s 可靠价序列「最大跌幅下行腿」的峰→谷跌幅（%，负数；0=无下行腿；
+    /// 缺证据 → None）；由 FA `rsi_factors` 从 `_rel_price_trend` 填充（小反弹不计入）。
+    pub recent_down_leg_drop_pct: Option<f64>,
+    /// 最近下行腿峰→谷耗时（秒；0=无下行腿；缺证据 → None）。
+    pub recent_down_leg_sec: Option<f64>,
+    /// 最近下行腿平均跌速（%/秒 = 跌幅% ÷ 耗时秒，负数；小反弹不计入）。
+    pub recent_down_leg_speed_pct_per_sec: Option<f64>,
+    /// 最近下行腿谷底距 now 秒数（as-of；无下行腿/缺证据 → None；小反弹不清零）。
+    pub sec_since_recent_down_leg_trough: Option<f64>,
 }
 
 impl RsiFactorSnapshot {
     /// RSI/量能/背离合成键 + ZigZag 结构合成键（与注入顺序一致）。
-    pub fn pairs(&self) -> [(&'static str, Option<f64>); 23] {
+    pub fn pairs(&self) -> [(&'static str, Option<f64>); 27] {
         [
             ("rsiBlock2", self.rsi_block2),
             ("rsiBlock6", self.rsi_block6),
@@ -218,6 +231,16 @@ impl RsiFactorSnapshot {
             (
                 "nearestFallLegMaxDrop3sPct",
                 self.nearest_fall_leg_max_drop3s_pct,
+            ),
+            ("recentDownLegDropPct", self.recent_down_leg_drop_pct),
+            ("recentDownLegSec", self.recent_down_leg_sec),
+            (
+                "recentDownLegSpeedPctPerSec",
+                self.recent_down_leg_speed_pct_per_sec,
+            ),
+            (
+                "secSinceRecentDownLegTrough",
+                self.sec_since_recent_down_leg_trough,
             ),
         ]
     }
@@ -667,6 +690,10 @@ impl RsiTracker {
             token_age_at_highest_price_sec: None,
             post_peak_buy_share_pct: None,
             post_peak_buy_intensity_pct: None,
+            recent_down_leg_drop_pct: None,
+            recent_down_leg_sec: None,
+            recent_down_leg_speed_pct_per_sec: None,
+            sec_since_recent_down_leg_trough: None,
         }
     }
 }

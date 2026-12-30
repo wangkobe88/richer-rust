@@ -25,6 +25,13 @@
 //! - `postPeakBuyIntensityPct` = 峰后逐秒买入额（有买入的秒）中位数 ÷ 峰值秒总
 //!   成交额 × 100（%），即 `postPeakLiqPct` 的买入侧同构口径；无峰后买入秒 /
 //!   无峰值秒 → None（条件用 `IS NULL OR` 臂 fail-open）。
+//! - `recentDownLegDropPct` / `recentDownLegSec` / `recentDownLegSpeedPctPerSec` /
+//!   `secSinceRecentDownLegTrough`：最近 60s 可靠价序列里「最大跌幅下行腿」的
+//!   峰→谷跌幅（%）、耗时（秒）、平均速度（%/秒，负数）与谷底距 now 秒数
+//!   （as-of；由 FA `rsi_factors` 从 `_rel_price_trend` 计算填充）。**小反弹不
+//!   计入**：谷底即腿终点，谷后反弹既不改写已发生的跌幅/速度、也不清零该腿，
+//!   直到峰/谷滑出 60s 窗口。窗内可靠价点 < 2 / now 非法 → 四项均 None（缺证据
+//!   fail-closed）；窗内有点但无下跌 → 前三项 0.0、谷龄 None（有证据零值）。
 
 /// 派生合成因子键。
 pub const TAIL_BUY_SHARE4S_KEY: &str = "tailBuyShare4s";
@@ -59,6 +66,100 @@ pub const POST_PEAK_BUY_SHARE_PCT_KEY: &str = "postPeakBuySharePct";
 /// 峰后买入强度（%）= 峰后逐秒买入额（有买入的秒）中位数 ÷ 峰值秒总成交额 × 100。
 /// 同 postPeakLiqPct 的买入侧口径；无峰后买入秒/无峰值秒 → None。
 pub const POST_PEAK_BUY_INTENSITY_PCT_KEY: &str = "postPeakBuyIntensityPct";
+/// 最近 `RECENT_DOWN_LEG_WINDOW_MS` 内「最大跌幅下行腿」的峰→谷跌幅（%，负数；
+/// 0 = 有证据但窗内无下行腿；缺证据 → None）。
+pub const RECENT_DOWN_LEG_DROP_PCT_KEY: &str = "recentDownLegDropPct";
+/// 最近下行腿的峰→谷耗时（秒；0 = 无下行腿；缺证据 → None）。
+pub const RECENT_DOWN_LEG_SEC_KEY: &str = "recentDownLegSec";
+/// 最近下行腿的平均下跌速度（%/秒，= 跌幅% ÷ 耗时秒，负数；小反弹不计入）。
+pub const RECENT_DOWN_LEG_SPEED_PCT_PER_SEC_KEY: &str = "recentDownLegSpeedPctPerSec";
+/// 最近下行腿谷底距 now 的秒数（as-of；无下行腿 → None；谷后小反弹不改变谷底）。
+pub const SEC_SINCE_RECENT_DOWN_LEG_TROUGH_KEY: &str = "secSinceRecentDownLegTrough";
+/// 「最近下行腿」回溯窗口（毫秒，as-of）：该窗口内可靠价序列里选最大跌幅的
+/// 峰→后续谷对；峰/谷其一滑出窗口，该腿即不再计入。
+pub const RECENT_DOWN_LEG_WINDOW_MS: f64 = 60000.0;
+
+/// 「最近下行腿」四元组。`drop_pct == None` = 缺证据（窗内可靠价点 < 2 或
+/// now/window 非法）；`Some(0.0)` = 有证据但窗内无下跌（谷龄 None）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RecentDownLegFactors {
+    pub drop_pct: Option<f64>,
+    pub sec: Option<f64>,
+    pub speed_pct_per_sec: Option<f64>,
+    pub trough_age_sec: Option<f64>,
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+/// 最近下行腿（as-of）：只看 `[now_ms - window_ms, now_ms]` 内可靠价点，按时间序
+/// 扫描。维护「至今最高价」与其最近一次出现时刻作为腿起点（峰）；对每个更低价
+/// 计算峰→谷跌幅 `drop=(p/peak-1)*100` 与耗时 `dt=ts-peak_ts`（同一时刻点
+/// `dt<=0` 不计），取跌幅最大（最负）的一对；速度 = 跌幅% ÷ 耗时秒。
+///
+/// 小反弹不计入：谷底就是腿终点——谷后反弹既不扣减已发生的跌幅、也不增加耗时、
+/// 不清零该腿（只要峰/谷仍在窗口内）；若之后创新低，则更新为更大跌幅的腿。
+/// 缺证据（窗口内有效点 < 2 / now 非有限 / window ≤ 0）→ 四项 None。
+pub fn recent_down_leg_factors(
+    pairs: &[(f64, f64)],
+    now_ms: f64,
+    window_ms: f64,
+) -> RecentDownLegFactors {
+    let missing = RecentDownLegFactors {
+        drop_pct: None,
+        sec: None,
+        speed_pct_per_sec: None,
+        trough_age_sec: None,
+    };
+    if !now_ms.is_finite() || !window_ms.is_finite() || window_ms <= 0.0 {
+        return missing;
+    }
+    let start = now_ms - window_ms;
+    let pts: Vec<(f64, f64)> = pairs
+        .iter()
+        .copied()
+        .filter(|&(ts, p)| {
+            ts.is_finite() && p.is_finite() && p > 0.0 && ts >= start && ts <= now_ms
+        })
+        .collect();
+    if pts.len() < 2 {
+        return missing;
+    }
+    let mut peak_p = pts[0].1;
+    let mut peak_ts = pts[0].0;
+    // (drop_pct, sec, trough_ts)
+    let mut best: Option<(f64, f64, f64)> = None;
+    for &(ts, p) in &pts[1..] {
+        if p >= peak_p {
+            peak_p = p;
+            peak_ts = ts;
+            continue;
+        }
+        let dt_ms = ts - peak_ts;
+        if !(dt_ms > 0.0) {
+            continue;
+        }
+        let drop = (p / peak_p - 1.0) * 100.0;
+        if best.map_or(true, |b| drop < b.0) {
+            best = Some((drop, dt_ms / 1000.0, ts));
+        }
+    }
+    match best {
+        Some((drop, sec, trough_ts)) => RecentDownLegFactors {
+            drop_pct: Some(round2(drop)),
+            sec: Some(round2(sec)),
+            speed_pct_per_sec: Some(round2(drop / sec)),
+            trough_age_sec: Some(round2((now_ms - trough_ts) / 1000.0)),
+        },
+        None => RecentDownLegFactors {
+            drop_pct: Some(0.0),
+            sec: Some(0.0),
+            speed_pct_per_sec: Some(0.0),
+            trough_age_sec: None,
+        },
+    }
+}
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
 pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 12] = [
@@ -349,5 +450,79 @@ mod tests {
         assert_eq!(cur_blk_buy_share_pct(None), None);
         assert_eq!(cur_blk_buy_share_pct(Some(f64::NAN)), None);
         assert_eq!(cur_blk_buy_share_pct(Some(120.0)), None);
+    }
+
+    #[test]
+    fn recent_down_leg_basic_peak_to_trough_and_rebound_ignored() {
+        // 100@0s → 50@10s（−50%/10s = −5%/s）→ 小反弹 60@12s（不算）→ 保持到 now=20s
+        let pairs = [(0.0, 100.0), (10_000.0, 50.0), (12_000.0, 60.0)];
+        let f = recent_down_leg_factors(&pairs, 20_000.0, 60_000.0);
+        assert_eq!(f.drop_pct, Some(-50.0));
+        assert_eq!(f.sec, Some(10.0));
+        assert_eq!(f.speed_pct_per_sec, Some(-5.0));
+        // 谷底在 now−10s；谷后小反弹（+20%）不改写跌幅/速度，也不清零
+        assert_eq!(f.trough_age_sec, Some(10.0));
+    }
+
+    #[test]
+    fn recent_down_leg_new_low_extends_same_leg() {
+        // 100@0s → 60@5s（−40%）→ 小反弹 70@8s → 新低 40@15s（峰→谷 −60%/15s = −4%/s）
+        let pairs = [(0.0, 100.0), (5_000.0, 60.0), (8_000.0, 70.0), (15_000.0, 40.0)];
+        let f = recent_down_leg_factors(&pairs, 15_000.0, 60_000.0);
+        assert_eq!(f.drop_pct, Some(-60.0));
+        assert_eq!(f.sec, Some(15.0));
+        assert_eq!(f.speed_pct_per_sec, Some(-4.0));
+        assert_eq!(f.trough_age_sec, Some(0.0));
+    }
+
+    #[test]
+    fn recent_down_leg_later_faster_leg_wins_when_larger_drop() {
+        // 100@0s → 90@10s（−10%）→ 95@12s（反弹恢复）→ 40@20s（从 95 起 −57.89%/8s，
+        // 但从峰 100 起 −60%/20s 跌幅更大 → 取峰→谷腿 −60%/20s）
+        let pairs = [(0.0, 100.0), (10_000.0, 90.0), (12_000.0, 95.0), (20_000.0, 40.0)];
+        let f = recent_down_leg_factors(&pairs, 20_000.0, 60_000.0);
+        assert_eq!(f.drop_pct, Some(-60.0));
+        assert_eq!(f.sec, Some(20.0));
+        assert_eq!(f.speed_pct_per_sec, Some(-3.0));
+    }
+
+    #[test]
+    fn recent_down_leg_window_cutoff_and_trough_outside_window() {
+        // 峰/谷在窗口之前：now=100s, window=60s → 只取 [40s, 100s] 内点 → 无下跌腿
+        let pairs = [(0.0, 100.0), (10_000.0, 50.0), (50_000.0, 50.0), (80_000.0, 55.0)];
+        let f = recent_down_leg_factors(&pairs, 100_000.0, 60_000.0);
+        assert_eq!(f.drop_pct, Some(0.0));
+        assert_eq!(f.sec, Some(0.0));
+        assert_eq!(f.speed_pct_per_sec, Some(0.0));
+        assert_eq!(f.trough_age_sec, None);
+        // 同样的序列在 now=50s 时峰(0s)已被窗口裁掉，只剩 40s 起的平段 → 无腿；
+        // now=40s 时峰/谷都在 [−20s, 40s] 内 → −50%/10s
+        let f40 = recent_down_leg_factors(&pairs, 40_000.0, 60_000.0);
+        assert_eq!(f40.drop_pct, Some(-50.0));
+        assert_eq!(f40.trough_age_sec, Some(30.0));
+    }
+
+    #[test]
+    fn recent_down_leg_monotonic_rise_and_missing_evidence() {
+        // 单调上涨 → 有证据零值
+        let up = [(0.0, 10.0), (5_000.0, 12.0), (10_000.0, 15.0)];
+        let f = recent_down_leg_factors(&up, 10_000.0, 60_000.0);
+        assert_eq!(f.drop_pct, Some(0.0));
+        assert_eq!(f.trough_age_sec, None);
+        // 窗内点数 < 2 → 缺证据四项 None
+        let one = [(9_000.0, 10.0)];
+        let fe = recent_down_leg_factors(&one, 10_000.0, 60_000.0);
+        assert_eq!(fe.drop_pct, None);
+        assert_eq!(fe.sec, None);
+        assert_eq!(fe.speed_pct_per_sec, None);
+        assert_eq!(fe.trough_age_sec, None);
+        // now 非有限 / window 非法 → None
+        assert_eq!(recent_down_leg_factors(&up, f64::NAN, 60_000.0).drop_pct, None);
+        assert_eq!(recent_down_leg_factors(&up, 10_000.0, 0.0).drop_pct, None);
+        // 坏点（非有限/≤0 价）被忽略
+        let bad = [(0.0, 100.0), (1_000.0, 0.0), (2_000.0, 50.0), (3_000.0, f64::NAN)];
+        let fb = recent_down_leg_factors(&bad, 3_000.0, 60_000.0);
+        assert_eq!(fb.drop_pct, Some(-50.0));
+        assert_eq!(fb.sec, Some(2.0));
     }
 }

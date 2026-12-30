@@ -743,6 +743,56 @@ mod tests {
     }
 
     #[test]
+    fn inject_recent_down_leg_factors_in_both_paths() {
+        use richer_core::rsi::RsiFactorSnapshot;
+        use richer_strategy::strategy::value::JsVal;
+        let snap = RsiFactorSnapshot {
+            recent_down_leg_drop_pct: Some(-64.27),
+            recent_down_leg_sec: Some(30.0),
+            recent_down_leg_speed_pct_per_sec: Some(-2.14),
+            sec_since_recent_down_leg_trough: Some(1.91),
+            ..Default::default()
+        };
+        let keys = [
+            (richer_core::synthetic::RECENT_DOWN_LEG_DROP_PCT_KEY, -64.27),
+            (richer_core::synthetic::RECENT_DOWN_LEG_SEC_KEY, 30.0),
+            (richer_core::synthetic::RECENT_DOWN_LEG_SPEED_PCT_PER_SEC_KEY, -2.14),
+            (richer_core::synthetic::SEC_SINCE_RECENT_DOWN_LEG_TROUGH_KEY, 1.91),
+        ];
+        let base = FactorResults::from_object_pairs([("tokenAgeSec", JsValue::Number(56.1))]);
+        let fr = with_rsi_factors(base, Some(&snap));
+        for (key, want) in keys {
+            assert!(
+                matches!(factor_results_get(&fr, key), Some(JsValue::Number(n)) if (*n - want).abs() < 1e-12),
+                "FactorResults missing/wrong {key}"
+            );
+        }
+        let js = JsVal::Object(std::sync::Arc::new(vec![(
+            "tokenAgeSec".to_string(),
+            JsVal::Number(56.1),
+        )]));
+        let out = inject_rsi_into_jsval(&js, Some(&snap));
+        if let JsVal::Object(arc) = &out {
+            for (key, want) in keys {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(matches!(get, Some(JsVal::Number(n)) if (n - want).abs() < 1e-12));
+            }
+        } else {
+            assert!(false, "expected object");
+        }
+        // 缺快照 → 键缺席或 Null（与其余 RSI 快照键同款：缺快照不注入数字）
+        let out_none = inject_rsi_into_jsval(&js, None);
+        if let JsVal::Object(arc) = &out_none {
+            for (key, _) in keys {
+                let get = arc.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                assert!(get.is_none() || matches!(get, Some(JsVal::Null)));
+            }
+        } else {
+            assert!(false, "expected object");
+        }
+    }
+
+    #[test]
     fn inject_token_age_at_highest_price_in_both_paths() {
         use richer_core::rsi::RsiFactorSnapshot;
         use richer_strategy::strategy::value::JsVal;

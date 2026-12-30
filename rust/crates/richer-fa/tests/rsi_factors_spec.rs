@@ -73,8 +73,50 @@ fn process_tick_updates_rsi_tracker_on_reliable_ticks_only() {
     ref_snap.token_age_at_highest_price_sec = snap.token_age_at_highest_price_sec;
     ref_snap.post_peak_buy_share_pct = snap.post_peak_buy_share_pct;
     ref_snap.post_peak_buy_intensity_pct = snap.post_peak_buy_intensity_pct;
+    ref_snap.recent_down_leg_drop_pct = snap.recent_down_leg_drop_pct;
+    ref_snap.recent_down_leg_sec = snap.recent_down_leg_sec;
+    ref_snap.recent_down_leg_speed_pct_per_sec = snap.recent_down_leg_speed_pct_per_sec;
+    ref_snap.sec_since_recent_down_leg_trough = snap.sec_since_recent_down_leg_trough;
     assert_eq!(snap.token_age_at_highest_price_sec, Some(0.45));
     assert_eq!(snap, ref_snap);
+}
+
+#[test]
+fn recent_down_leg_from_state_ignores_rebound() {
+    let mut fa = make_fa();
+    let opts = ProcessOptions {
+        emit_factors: false,
+        defer_wallet: false,
+    };
+    let t0 = 1_700_000_000_000.0;
+    // 100@0s → 80@1s → 60@2s（峰 100→谷 60：−40%/2s = −20%/s）→ 反弹 66@2.5s
+    // （+10%，小反弹不计入：跌幅/耗时/谷龄都不变）→ 末笔 now=3s
+    fa.process_tick(&tick(100, 1, t0, 100.0, 0.1, "buy"), opts).unwrap();
+    fa.process_tick(&tick(101, 1, t0 + 1000.0, 80.0, 0.1, "sell"), opts).unwrap();
+    fa.process_tick(&tick(102, 1, t0 + 2000.0, 60.0, 0.1, "sell"), opts).unwrap();
+    fa.process_tick(&tick(103, 1, t0 + 2500.0, 66.0, 0.1, "buy"), opts).unwrap();
+    // 小反弹后的快照：腿仍是 100→60（−40%/2s），谷龄 = (2500-2000)/1000 = 0.5s
+    let snap_reb = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap_reb.recent_down_leg_drop_pct, Some(-40.0));
+    assert_eq!(snap_reb.recent_down_leg_sec, Some(2.0));
+    assert_eq!(snap_reb.recent_down_leg_speed_pct_per_sec, Some(-20.0));
+    assert_eq!(snap_reb.sec_since_recent_down_leg_trough, Some(0.5));
+    // now=3s 仍保持同一条腿（谷龄变 1.0s），小反弹不清零
+    fa.process_tick(&tick(104, 1, t0 + 3000.0, 67.0, 0.1, "buy"), opts).unwrap();
+    let snap2 = fa.rsi_factors("0xtoken").expect("snapshot");
+    assert_eq!(snap2.recent_down_leg_drop_pct, Some(-40.0));
+    assert_eq!(snap2.recent_down_leg_speed_pct_per_sec, Some(-20.0));
+    assert_eq!(snap2.sec_since_recent_down_leg_trough, Some(1.0));
+    // 合成因子注入通道：key 在 SYNTHETIC_RSI_FACTOR_KEYS + snapshot.pairs()
+    for k in [
+        "recentDownLegDropPct",
+        "recentDownLegSec",
+        "recentDownLegSpeedPctPerSec",
+        "secSinceRecentDownLegTrough",
+    ] {
+        assert!(richer_core::rsi::SYNTHETIC_RSI_FACTOR_KEYS.contains(&k), "missing key {k}");
+        assert!(snap2.pairs().iter().any(|(pk, _)| *pk == k), "pairs missing {k}");
+    }
 }
 
 #[test]
