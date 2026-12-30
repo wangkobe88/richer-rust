@@ -1494,3 +1494,46 @@ fn newlegs_candidate_pack_validates_and_matches_main_sell_legs() {
     assert!(conds[4].contains("shakeoutReclaim == 1"));
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
 }
+
+
+#[test]
+fn p49_candidate_pack_adds_low_rsi_absorption_leg() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
+        .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-p49.json"))
+        .expect("read p49 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse p49");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "p49 validate_pack errors: {:?}", res.errors);
+    assert_eq!(v["name"], "trading-standard-rsi-v1-p49");
+    let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
+    let legs = v["definition"]["buyLegs"].as_array().expect("p49 buyLegs");
+    assert_eq!(legs.len(), main_legs.len() + 1, "主包 12 腿 + P49 = 13 买腿");
+    assert_eq!(&legs[..main_legs.len()], &main_legs[..], "前 12 条买腿与主包逐字一致");
+    let l = legs.last().expect("last leg");
+    assert_eq!(l["priority"].as_i64(), Some(49));
+    assert_eq!(l["cards"].as_i64(), Some(4));
+    assert_eq!(l["maxExecutions"].as_i64(), Some(1));
+    assert_eq!(l["signalGate"], serde_json::json!({"maxTriggers": 3, "triggerCooldownSec": 3}));
+    let c = l["condition"].as_str().expect("P49 condition");
+    for need in [
+        "tradableAgeSec >= 12",
+        "rsiLife <= 45",
+        "drawdownFromHighest <= -30",
+        "tailBuyBnb4s >= 0.05",
+        "tailBuyShare4s >= 0.10",
+        "curBlockSellSharePct <= 55",
+        "curBlockSellBundleDump == 0",
+    ] {
+        assert!(c.contains(need), "P49 缺子句 {need}: {c}");
+    }
+    // 用户口径：不要求缩量、不含 10 交易块涨跌条件
+    assert!(!c.contains("blockVolShrinkPct"), "P49 不应含缩量条件: {c}");
+    assert!(!c.contains("tradedBlkChg"), "P49 不应含 tradedBlkChg 条件: {c}");
+    // 六类可交易 tokenType 前置（tradableAgeSec 生命周期时钟所需）
+    assert!(c.starts_with("(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\""));
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿与主包逐字一致");
+}
