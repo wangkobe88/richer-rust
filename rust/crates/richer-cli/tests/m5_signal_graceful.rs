@@ -270,6 +270,14 @@ fn run_real_binary_signal_test(signal: &str, expected_log_signal: &str) {
         serde_json::to_string_pretty(&minimal_base_config()).unwrap(),
     )
     .expect("write base config");
+    // 引擎按 --base-config 目录推导 `<base 目录>/pattern-types/default.json`（fail-fast 必填）：
+    // 复制仓库内真相源到临时 base 目录。
+    let pt_dir = dir.join("pattern-types");
+    fs::create_dir_all(&pt_dir).expect("create pattern-types dir");
+    let pt_src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join("config/pattern-types/default.json");
+    fs::copy(&pt_src, pt_dir.join("default.json")).expect("copy pattern-types/default.json");
     let env_file = dir.join("empty.env");
     fs::write(&env_file, "").expect("write empty env");
     let log_path = dir.join("engine.log");

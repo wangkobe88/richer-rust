@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1-p49-r4",
-  "description": "RSI 策略候选包第 4 轮（patternType 抽象）：r3b 条件等价的 P49「低位买盘承接」买腿——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌于买腿条件），tokenType/连续可交易 ≥12s/首块买供/notorious 留在买腿其它要求；其余 12 买腿 + 9 卖腿与主包逐字一致。",
+  "description": "RSI 策略候选包第 4 轮（patternType 抽象 + 短窗净买确认）：主包 trading-standard-rsi-v1（v58，13 买腿）+ P49「低位买盘承接」——点位要求抽为 patternType `low_rsi_absorption`（表达式原样内嵌），其它要求含 tokenType/连续可交易 ≥12s/首块买供/notorious/tradesNetBuyShortWinBnb > 0.16；其余 12 买腿 + 9 卖腿与主包逐字一致。",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -148,14 +148,14 @@
       {
         "action": "buy",
         "priority": 49,
-        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND firstBlockBuySupplyPct < 8.5 AND (notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4) AND rsiLife <= 45 AND drawdownFromHighest <= -40 AND chg30Pct <= 0 AND tailBuyBnb4s >= 0.05 AND tailBuyShare4s >= 0.10 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND firstBlockBuySupplyPct < 8.5 AND (notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4) AND tradesNetBuyShortWinBnb > 0.16 AND rsiLife <= 45 AND drawdownFromHighest <= -40 AND chg30Pct <= 0 AND tailBuyBnb4s >= 0.05 AND tailBuyShare4s >= 0.10 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
         "maxExecutions": 1,
         "signalGate": {
           "maxTriggers": 3,
           "triggerCooldownSec": 3
         },
         "cards": 4,
-        "description": "低位买盘承接买点 P49（点位模式 低位买盘承接）：常规可交易六类代币且可交易 ≥12 秒；点位模式要求 = RSI 低位（rsiLife ≤45）+ 自最高价回撤 ≥40% + 近 30 秒不涨（下跌/持平阶段）+ 近 4 秒买额 ≥0.05 BNB 且占近 10 秒总成交 ≥10%（买盘量充裕把下跌抵平，不要求缩量/不看 10 块跌幅）+ 当块卖盘占比 ≤55%、无捆绑砸盘；其它要求：首块买供 <8.5%、notorious 持筹 <2.4%。"
+        "description": "低位买盘承接买点 P49（点位模式 低位买盘承接 + 其它要求）：常规可交易六类代币且可交易 ≥12 秒；点位模式要求 = RSI 低位（rsiLife ≤45）+ 自最高价回撤 ≥40% + 近 30 秒不涨（下跌/持平阶段）+ 近 4 秒买额 ≥0.05 BNB 且占近 10 秒总成交 ≥10%（买盘量充裕把下跌抵平，不要求缩量/不看 10 块跌幅）+ 当块卖盘占比 ≤55%、无捆绑砸盘；其它要求：首块买供 <8.5%、notorious 持筹 <2.4%、最近短窗净买入额 tradesNetBuyShortWinBnb > 0.16 BNB（2026-12-30 用户裁定追加直落）。"
       }
     ],
     "sellLegs": [

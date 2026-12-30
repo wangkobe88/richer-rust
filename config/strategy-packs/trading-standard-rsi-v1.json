@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "trading-standard-rsi-v1",
-  "description": "RSI 策略主包（2026-12-29 落定 v56 候选条件，DB 落库版本 v57：v55 + P47 尾加 (singleSellerBlockSellBnb IS NULL OR singleSellerBlockSellBnb > 0.6) + P48 尾加 (recentFamousSellBnb IS NULL OR recentFamousSellBnb < 0.15)；其余买腿与 9 条卖腿逐字不变；各腿 description 为白话说明。依据 T534 v56 13 窗 frozen A/B：302 回合 / 288 票 / 82.78% / +0.297255 BNB / ROI 18.72% vs v55 318/304/80.50%/+0.288181/17.28%。DB 版本 v56 已被描述-only 更新占用，故条件落定版本为 v57。)",
+  "description": "RSI 策略主包（2026-12-30 落定 v58：v57 基础上追加 P49「低位买盘承接」买腿 → 买 13 / 卖 9；P49 点位要求抽为 patternType low_rsi_absorption（rsiLife<=45 ∧ drawdownFromHighest<=-40 ∧ chg30Pct<=0 ∧ tailBuyBnb4s>=0.05 ∧ tailBuyShare4s>=0.10 ∧ curBlockSellSharePct<=55 ∧ curBlockSellBundleDump==0），其它要求=六类 tokenType ∧ tradableAgeSec>=12 ∧ firstBlockBuySupplyPct<8.5 ∧ (notoriousWalletSupplyPct IS NULL OR <2.4) ∧ tradesNetBuyShortWinBnb>0.16；cards=4/maxExecutions=1/signalGate 3·3s；依据 r4/r3b 13 窗 A/B：331 票/271 胜/81.87%/+0.320842/1.765/ROI 18.18% vs v56 288/239/82.99%/+0.297255/1.588/18.72%；用户 2026-12-30 裁定 tradesNetBuyShortWinBnb>0.16 直接落、不再回测。其余 12 买腿与 9 卖腿逐字不变。）",
   "version": 1,
   "definition": {
     "buyLegs": [
@@ -144,6 +144,18 @@
         },
         "cards": 8,
         "description": "冷门币承接反弹买点（cold H3）：已进入冷门类别且可交易 ≥12 秒，famous 买入占比 ≥3%，当前块卖盘占比 ≤55%、无捆绑砸盘，近 4 秒尾买 ≥0.05 BNB；回调跌幅不深（dipTriggerDropPct ≥−23.68）、10 秒最大跌幅 <65%、近 1.9 秒内有足额成交；近 30 秒内有 famous 大额买入（sinceLastFamousBigBuySec ≤30）、dev 净持仓为 0、市值 ≤10 BNB、历史交易块 ≥8，且近 60 秒 famous 卖出额 <0.15 BNB（排除 famous 刚买又同时在卖的票）—— 抓冷门币在 famous 承接下的低位反弹。"
+      },
+      {
+        "action": "buy",
+        "priority": 49,
+        "condition": "(tokenType == \"strong_market_maker\" OR tokenType == \"market_maker_late\" OR tokenType == \"market_maker_regular\" OR tokenType == \"market_maker_early\" OR tokenType == \"suspected_market_maker\" OR tokenType == \"popular\") AND tradableAgeSec >= 12 AND firstBlockBuySupplyPct < 8.5 AND (notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4) AND tradesNetBuyShortWinBnb > 0.16 AND rsiLife <= 45 AND drawdownFromHighest <= -40 AND chg30Pct <= 0 AND tailBuyBnb4s >= 0.05 AND tailBuyShare4s >= 0.10 AND curBlockSellSharePct <= 55 AND curBlockSellBundleDump == 0",
+        "maxExecutions": 1,
+        "signalGate": {
+          "maxTriggers": 3,
+          "triggerCooldownSec": 3
+        },
+        "cards": 4,
+        "description": "低位买盘承接买点 P49（点位模式 低位买盘承接 + 其它要求）：常规可交易六类代币且可交易 ≥12 秒；点位模式要求 = RSI 低位（rsiLife ≤45）+ 自最高价回撤 ≥40% + 近 30 秒不涨（下跌/持平阶段）+ 近 4 秒买额 ≥0.05 BNB 且占近 10 秒总成交 ≥10%（买盘量充裕把下跌抵平，不要求缩量/不看 10 块跌幅）+ 当块卖盘占比 ≤55%、无捆绑砸盘；其它要求：首块买供 <8.5%、notorious 持筹 <2.4%、最近短窗净买入额 tradesNetBuyShortWinBnb > 0.16 BNB（2026-12-30 用户裁定追加直落）。"
       }
     ],
     "sellLegs": [

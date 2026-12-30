@@ -15190,3 +15190,13 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **阈值敏感性**：当前 `rsiLife<=45 / dd<=-40 / chg30<=0 / firstBlock<8.5` 在 48 回合内全部落在更紧区间（实际全 ≤35 / ≤-40 / ≤-2 / <8.5）；收紧 `rsiLife>=23`（40回 82.5% +0.02674 ROI16.7%）、`dd<=-50`（35回 80% +0.02420 17.3%）、`tailBuyShare4s>=0.13`（30回 90% +0.02613 21.8%，10/0窗）样本内升，但 tailBuyShare 与 ML/r1 冲突；提高 tailBuyBnb4s / 收紧 firstBlock/curBlockSellShare/notorious 均变差。
 - **跨口径候选**：`tradesNetBuyShortWinBnb > 0.16`（r4 41回 85.4% +0.02933 ROI17.9%；r2 33/37 87.9% +0.02603 19.7%；r1 86/105 65.1% +0.01697 4.9%；ML 8窗近中性 mean 4.09 vs 4.05）、`rsiLife>=23`（r4 40回 82.5% ROI16.7%；r2 31/37 87.1% 19.8%；ML mean 4.16 vs 4.05 微升）、`famousBuySharePct<6`（即 r2，已有 13 窗 A/B）；观察项 famousHolderSinceBuySec<40|null / rsiBlock20>18.58 / dumpingBuyerLastSellSec<=10.6 / freshWalletHoldPct<=22.45 / maxCopyWalletHolderCircPct>=4.75 / bundleClusterSharePct<=6.4 等（n 小，噪声为主）。否决：tailBuyShare>=0.13、evenCluster<=41.9、fallLegSec<=0。
 - **产物**：`docs/RSI-P49-r4全13窗因子过滤分析-20261230.md`（含逐窗表/阈值表/TopDrop/TopKeep/组合静态试算 F1~F9/跨口径对照）。未改主包/候选包/实盘，未重跑回测；所有候选待用户裁定进 6 窗 A/B。
+
+## T544 2026-12-30 P49 加 `tradesNetBuyShortWinBnb > 0.16` 并落主包 v58 + 实盘重启
+
+- **用户裁定**：「tradesNetBuyShortWinBnb > 0.16 落吧，也不用回测了，直接上」→ 澄清「基于 r4」→「就是将 tradesNetBuyShortWinBnb > 0.16 直接放到 r4 上，然后这个买入臂落到主包，重启实盘实验」。
+- **改动**：
+  - `config/strategy-packs/trading-standard-rsi-v1-p49-r4.json`：P49 condition 在 `notoriousWalletSupplyPct < 2.4` 后、pattern 表达式前插入 `AND tradesNetBuyShortWinBnb > 0.16`（pattern 子串 `rsiLife <= 45 ... curBlockSellBundleDump == 0` 保持连续原样，仍恰命中 `low_rsi_absorption`）；description 更新。
+  - `config/strategy-packs/trading-standard-rsi-v1.json`：主包 `definition.buyLegs` 末尾追加与 r4 P49 逐字相同的第 13 条买腿（priority 49、cards 4、maxExecutions 1、signalGate 3/3；前 12 买腿与 9 卖腿逐字不变）；description 更新为 v58。
+  - 测试：`rust/crates/richer-cli/tests/rsi_pack_spec.rs` 适配主包 13 买腿（顶部 prios 加 49、opt55/v56 对比剔除 P49、p49/r2/r4 测试固定前 12 主腿、`p49_r4_patternized_pack_is_clause_equivalent_to_r3b` 改为断言 r4 子句集合 = r3b 子句集合 + `tradesNetBuyShortWinBnb > 0.16` 且主包 P49 与 r4 P49 逐字一致）；`rust/crates/richer-strategy/src/strategy/pattern_type.rs` 默认配置测试补 `map[&49] == "low_rsi_absorption"`；顺带修复既有 `m5_signal_graceful.rs` 两个真实二进制信号测试（临时 base 目录缺 `pattern-types/default.json` 导致 d8a39e4 起红灯，复制仓库配置到临时目录）。
+- **证据**：全 13 窗引擎回测数值仅对 r4 原条件成立（331 票 / 271 胜 / 81.87% / +0.320842 BNB / 1.765 / ROI 18.18%；P49 腿自身 48 回合 37 胜 77.08% / +0.025139 / ROI 13.09%）；`tradesNetBuyShortWinBnb > 0.16` 依 T543 静态切片 41 回合 / 85.4% / +0.02933 / ROI 17.9%（挡 7 回合 5 亏 2 赚 −0.004186），**按用户裁定未重跑引擎回测**（披露：引擎组合效应可能不同于静态切片；familyP=0.442）。`pure_sell_bundle_block_dump` 新强制门对 P49 切片负作用（挡 6/48 回合 6/6 全胜 +0.00695，ROI 13.09→10.83%）已提示，未擅改实盘强制门。
+- **部署与实盘**：（见本次部署后回填）
