@@ -87,6 +87,76 @@ fn default_lifecycle_config_conditions_are_shape_only_and_stay_aligned() {
     }
 }
 
+/// 从表达式里解析首个 `actTotalBnb <op> <num>` 的 (op, 数值)（须为独立键，
+/// 不匹配 `actTotalBnb30s` 等前缀键）。
+fn first_act_total_bnb_threshold(expr: &str) -> Option<(String, f64)> {
+    let needle = "actTotalBnb";
+    let bytes = expr.as_bytes();
+    let mut start = 0usize;
+    while let Some(pos) = expr[start..].find(needle) {
+        let i = start + pos;
+        let end = i + needle.len();
+        let next = bytes.get(end).copied().unwrap_or(0);
+        if !(next.is_ascii_alphanumeric() || next == b'_') {
+            let mut it = expr[end..].split_whitespace();
+            let op = it.next()?.to_string();
+            if !matches!(op.as_str(), ">=" | ">" | "<=" | "<" | "==") {
+                return None;
+            }
+            let val: f64 = it
+                .next()?
+                .trim_start_matches(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+                .trim_end_matches(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .parse()
+                .ok()?;
+            return Some((op, val));
+        }
+        start = end;
+    }
+    None
+}
+
+/// 可交易六类（做市族 5 类 + popular）的 enter/stay 都必须有严于 0.6 的
+/// actTotalBnb 门槛（2026-12-30 用户裁定：actTotalBnb ≤ 0.6 的做市停摆票不得
+/// 留在可交易 tokenType 内；suspected.stay 0.6→>0.6、popular.stay 0.5→>0.6，
+/// 其余四类原本门槛已 ≥1.0）。cold / weak_zhuang 不属于可交易六类，不在此列。
+#[test]
+fn default_lifecycle_tradable_classes_require_act_total_bnb_above_0_6() {
+    let cfg_raw = default_config();
+    let classes = cfg_raw["classes"].as_array().expect("classes");
+    for id in [
+        "strong_market_maker",
+        "market_maker_late",
+        "market_maker_regular",
+        "market_maker_early",
+        "suspected_market_maker",
+        "popular",
+    ] {
+        let c = classes
+            .iter()
+            .find(|c| c["id"].as_str() == Some(id))
+            .unwrap_or_else(|| panic!("缺少类别 {id}"));
+        for field in ["enter", "stay"] {
+            let expr = c[field].as_str().unwrap_or("");
+            let (op, val) = first_act_total_bnb_threshold(expr)
+                .unwrap_or_else(|| panic!("{id}.{field} 缺 actTotalBnb 要求"));
+            let ok = match op.as_str() {
+                ">" => val >= 0.6,
+                ">=" => val > 0.6,
+                other => panic!("{id}.{field} actTotalBnb 比较方向异常: {other}"),
+            };
+            assert!(ok, "{id}.{field} actTotalBnb 门槛须严于 0.6: {op} {val}");
+        }
+    }
+    let pop = classes.iter().find(|c| c["id"] == "popular").unwrap();
+    assert!(pop["stay"].as_str().unwrap().contains("actTotalBnb > 0.6"));
+    let susp = classes
+        .iter()
+        .find(|c| c["id"] == "suspected_market_maker")
+        .unwrap();
+    assert!(susp["stay"].as_str().unwrap().contains("actTotalBnb > 0.6"));
+}
+
 #[test]
 fn tracker_upgrades_to_higher_priority_class_while_stay_holds() {
     let raw = json!({

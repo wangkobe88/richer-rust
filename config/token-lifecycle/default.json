@@ -40,7 +40,7 @@
       "label": "弱形态做市币",
       "family": "mm",
       "enter": "actTotalBnb >= 1.2 AND tradesPerSecSinceLaunch >= 0.8 AND blockGapLe1Pct16 >= 70 AND bundle2WalletBnbSharePct >= 45",
-      "stay": "actTotalBnb >= 0.6 AND tradesPerSecSinceLaunch >= 0.5 AND blockGapLe1Pct16 >= 60 AND bundle2WalletBnbSharePct >= 35",
+      "stay": "actTotalBnb > 0.6 AND tradesPerSecSinceLaunch >= 0.5 AND blockGapLe1Pct16 >= 60 AND bundle2WalletBnbSharePct >= 35",
       "minDwellBlocks": 2
     },
     {
@@ -48,7 +48,7 @@
       "label": "热门币",
       "family": "heat",
       "enter": "actTotalBnb >= 0.8 AND actTradesPerSec >= 0.3 AND buyWallets >= 3 AND actTradesPerSec30s >= 0.3 AND actTotalBnb30s >= 2.4",
-      "stay": "actTotalBnb >= 0.5 AND actTradesPerSec >= 0.2 AND buyWallets >= 2 AND actTradesPerSec30s >= 0.2 AND actTotalBnb30s >= 1.5",
+      "stay": "actTotalBnb > 0.6 AND actTradesPerSec >= 0.2 AND buyWallets >= 2 AND actTradesPerSec30s >= 0.2 AND actTotalBnb30s >= 1.5",
       "minDwellBlocks": 2
     },
     {
