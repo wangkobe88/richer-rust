@@ -1562,3 +1562,41 @@ fn psb30_candidate_pack_adds_pure_sell_bundle_block_gate_to_all_buys() {
     }
     assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"], "卖腿与主包逐字一致");
 }
+
+
+#[test]
+fn p49_r2_candidate_pack_adds_deep_drawdown_and_quality_guards() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let main_text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1.json"))
+        .expect("read main pack");
+    let main_v: serde_json::Value = serde_json::from_str(&main_text).expect("parse main");
+    let text = std::fs::read_to_string(root.join("config/strategy-packs/trading-standard-rsi-v1-p49-r2.json"))
+        .expect("read p49 r2 pack");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("parse p49 r2");
+    let def = JsVal::from_json_value(&v["definition"]);
+    let res = validate_pack(&def, &FactorKeySets::baseline());
+    assert!(res.valid, "p49 r2 validate_pack errors: {:?}", res.errors);
+    assert_eq!(v["name"], "trading-standard-rsi-v1-p49-r2");
+    let main_legs = main_v["definition"]["buyLegs"].as_array().expect("main buyLegs");
+    let legs = v["definition"]["buyLegs"].as_array().expect("r2 buyLegs");
+    assert_eq!(legs.len(), main_legs.len() + 1);
+    assert_eq!(&legs[..main_legs.len()], &main_legs[..]);
+    let c = legs.last().expect("P49").get("condition").and_then(|x| x.as_str()).expect("condition");
+    for need in [
+        "rsiLife <= 45",
+        "drawdownFromHighest <= -40",
+        "chg30Pct <= 0",
+        "firstBlockBuySupplyPct < 8.5",
+        "famousBuySharePct < 6",
+        "notoriousWalletSupplyPct IS NULL OR notoriousWalletSupplyPct < 2.4",
+        "tailBuyBnb4s >= 0.05",
+        "tailBuyShare4s >= 0.10",
+        "curBlockSellSharePct <= 55",
+        "curBlockSellBundleDump == 0",
+    ] {
+        assert!(c.contains(need), "P49 r2 缺子句 {need}: {c}");
+    }
+    assert!(!c.contains("blockVolShrinkPct"), "不应含缩量条件: {c}");
+    assert!(!c.contains("tradedBlkChg"), "不应含 tradedBlkChg 条件: {c}");
+    assert_eq!(v["definition"]["sellLegs"], main_v["definition"]["sellLegs"]);
+}
