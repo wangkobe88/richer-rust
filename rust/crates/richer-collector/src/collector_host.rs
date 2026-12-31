@@ -174,6 +174,19 @@ impl CollectorRuntime {
             let c = Collector::new(platform, &deps.full_config, &deps.env, cdeps)?;
             collectors.push(c);
         }
+        // Multi-collector runtime: chain-level feeds are identical across
+        // collectors (same BSC block stream; the resolver router map is
+        // process-wide). Only the first collector subscribes to them; the
+        // rest share its block timestamp map and skip duplicate newHeads /
+        // router-event subscriptions (dual-platform used to push each
+        // subscription twice, burning ANKR WSS request quota for nothing).
+        if collectors.len() > 1 {
+            let shared_times = collectors[0].block_times_handle();
+            for c in collectors.iter_mut().skip(1) {
+                c.adopt_shared_block_times(shared_times.clone());
+                c.disable_duplicate_chain_subscriptions();
+            }
+        }
         let mut resolver = deps.resolver;
         if let Some(r) = resolver.as_mut() {
             if !r.has_provider_factory() {
@@ -243,6 +256,11 @@ impl CollectorRuntime {
         // 1. WebSocket events (may submit resolver entries / run backfills).
         for c in self.collectors.iter_mut() {
             c.pump_ws(self.resolver.as_mut());
+        }
+        // Shared block_times: a head received by the first collector may have
+        // unblocked pending logs queued on a collector without newHeads.
+        for c in self.collectors.iter_mut() {
+            c.flush_pending_logs_with_shared_times(self.resolver.as_mut());
         }
         self.route_unmatched();
         // 2. Collector timers (tick flush / bnbUsd / heartbeat / ping / reconnect).

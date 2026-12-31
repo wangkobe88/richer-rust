@@ -443,6 +443,13 @@ pub struct Collector {
     head_sub_id: Option<String>,
     log_sub_id: Option<String>,
     router_event_sub_id: Option<String>,
+    /// Chain-level subscriptions are per-runtime, not per-collector: when a
+    /// runtime hosts both platforms only the first collector subscribes to
+    /// newHeads (block_times is shared) and router events (the resolver's
+    /// router map is process-wide) — duplicate subscriptions only burn WSS
+    /// request quota.
+    subscribe_new_heads: bool,
+    subscribe_router_events: bool,
     rpc_id: u64,
     block_time_requests: IndexMap<u64, f64>,
     rpc_pending: IndexMap<u64, RpcPending>,
@@ -458,7 +465,7 @@ pub struct Collector {
     pending_fallback_due: Option<f64>,
     quote_backfill_retry_due: Option<(f64, f64)>,
 
-    block_times: IndexMap<i64, i64>,
+    block_times: Rc<RefCell<IndexMap<i64, i64>>>,
     pending_logs: VecDeque<PendingLog>,
     log_arrivals: IndexMap<String, f64>,
     last_head_at: Option<f64>,
@@ -570,6 +577,8 @@ impl Collector {
             head_sub_id: None,
             log_sub_id: None,
             router_event_sub_id: None,
+            subscribe_new_heads: true,
+            subscribe_router_events: true,
             rpc_id: 100,
             block_time_requests: IndexMap::new(),
             rpc_pending: IndexMap::new(),
@@ -583,7 +592,7 @@ impl Collector {
             bnb_usd_due: None,
             pending_fallback_due: None,
             quote_backfill_retry_due: None,
-            block_times: IndexMap::new(),
+            block_times: Rc::new(RefCell::new(IndexMap::new())),
             pending_logs: VecDeque::new(),
             log_arrivals: IndexMap::new(),
             last_head_at: None,
@@ -1030,7 +1039,9 @@ impl Collector {
     pub fn on_ws_open(&mut self, resolver: Option<&mut crate::sender_resolver::SenderResolver>) {
         self.ws_state = WS_OPEN;
         self.log_info("WSS 已连接，发送订阅请求");
-        self.send(json!({"jsonrpc": "2.0", "id": 1, "method": "eth_subscribe", "params": ["newHeads"]}));
+        if self.subscribe_new_heads {
+            self.send(json!({"jsonrpc": "2.0", "id": 1, "method": "eth_subscribe", "params": ["newHeads"]}));
+        }
         let addresses = self.cfg.log_addresses();
         let whitelist = match self.platform {
             Platform::Fourmeme => fm_whitelist_topics(),
@@ -1047,7 +1058,7 @@ impl Collector {
         }));
         let mut attach_resolver = false;
         if let Some(r) = resolver.as_ref() {
-            if r.router_event_map_enabled() {
+            if self.subscribe_router_events && r.router_event_map_enabled() {
                 self.router_event_sub_id = None;
                 let sub = router_event_subscription();
                 self.send(json!({
@@ -1324,39 +1335,58 @@ impl Collector {
             return Ok(());
         }
         let bn_i = block_number as i64;
-        self.block_times.insert(bn_i, ts as i64);
-        if self.block_times.len() > crate::config::BLOCK_TIME_CACHE_SIZE {
-            let mut keys: Vec<i64> = self.block_times.keys().cloned().collect();
-            keys.sort();
-            let excess = keys.len() - crate::config::BLOCK_TIME_CACHE_SIZE;
-            for k in keys.into_iter().take(excess) {
-                self.block_times.shift_remove(&k);
+        {
+            let mut bt = self.block_times.borrow_mut();
+            bt.insert(bn_i, ts as i64);
+            if bt.len() > crate::config::BLOCK_TIME_CACHE_SIZE {
+                let mut keys: Vec<i64> = bt.keys().cloned().collect();
+                keys.sort();
+                let excess = keys.len() - crate::config::BLOCK_TIME_CACHE_SIZE;
+                for k in keys.into_iter().take(excess) {
+                    bt.shift_remove(&k);
+                }
             }
         }
         if !self.pending_logs.is_empty() {
-            let items: Vec<PendingLog> = self.pending_logs.drain(..).collect();
-            let mut remain: VecDeque<PendingLog> = VecDeque::new();
-            for item in items {
-                let found = if item.block_number.is_finite() {
-                    self.block_times.get(&(item.block_number as i64)).copied()
-                } else {
-                    None
-                };
-                if let Some(bt) = found {
-                    self.stats.pending_logs_resolved += 1;
-                    self.record_pending_wait(&item);
-                    let r = self.process_log(&item.log_entry, bt as f64, resolver.as_deref_mut());
-                    if let Err(err) = r {
-                        self.log_error(&format!("pending log 回放处理异常: {}", err));
-                    }
-                } else {
-                    remain.push_back(item);
-                }
-            }
-            self.pending_logs = remain;
+            self.drain_pending_logs(resolver.as_deref_mut(), "pending log 回放处理异常: ");
             self.maybe_fallback_pending_blocks();
         }
         Ok(())
+    }
+
+    /// Replay pending logs whose block timestamp is known (head or block-time
+    /// response landed in `block_times`); the rest stay queued for fallback.
+    fn drain_pending_logs(
+        &mut self,
+        mut resolver: Option<&mut crate::sender_resolver::SenderResolver>,
+        err_prefix: &str,
+    ) {
+        if self.pending_logs.is_empty() {
+            return;
+        }
+        let items: Vec<PendingLog> = self.pending_logs.drain(..).collect();
+        let mut remain: VecDeque<PendingLog> = VecDeque::new();
+        for item in items {
+            let found = if item.block_number.is_finite() {
+                self.block_times
+                    .borrow()
+                    .get(&(item.block_number as i64))
+                    .copied()
+            } else {
+                None
+            };
+            if let Some(bt) = found {
+                self.stats.pending_logs_resolved += 1;
+                self.record_pending_wait(&item);
+                let r = self.process_log(&item.log_entry, bt as f64, resolver.as_deref_mut());
+                if let Err(err) = r {
+                    self.log_error(&format!("{}{}", err_prefix, err));
+                }
+            } else {
+                remain.push_back(item);
+            }
+        }
+        self.pending_logs = remain;
     }
 
     fn schedule_pending_fallback(&mut self) {
@@ -1431,28 +1461,11 @@ impl Collector {
             return Ok(());
         }
         if block_number.is_finite() {
-            self.block_times.insert(block_number as i64, ts as i64);
+            self.block_times
+                .borrow_mut()
+                .insert(block_number as i64, ts as i64);
         }
-        let items: Vec<PendingLog> = self.pending_logs.drain(..).collect();
-        let mut remain: VecDeque<PendingLog> = VecDeque::new();
-        for item in items {
-            let found = if item.block_number.is_finite() {
-                self.block_times.get(&(item.block_number as i64)).copied()
-            } else {
-                None
-            };
-            if let Some(bt) = found {
-                self.stats.pending_logs_resolved += 1;
-                self.record_pending_wait(&item);
-                let r = self.process_log(&item.log_entry, bt as f64, resolver.as_deref_mut());
-                if let Err(err) = r {
-                    self.log_error(&format!("log 处理异常: {}", err));
-                }
-            } else {
-                remain.push_back(item);
-            }
-        }
-        self.pending_logs = remain;
+        self.drain_pending_logs(resolver.as_deref_mut(), "log 处理异常: ");
         Ok(())
     }
 
@@ -1556,7 +1569,7 @@ impl Collector {
             }
         };
         let block_time_sec = if bn.is_finite() {
-            self.block_times.get(&(bn as i64)).copied()
+            self.block_times.borrow().get(&(bn as i64)).copied()
         } else {
             None
         };
@@ -4472,7 +4485,10 @@ impl Collector {
         m.insert("bnbUsd".into(), f64_json(self.bnb_usd));
         m.insert("tickBufferLength".into(), Value::from(self.tick_buffer.len() as i64));
         m.insert("pendingLogs".into(), Value::from(self.pending_logs.len() as i64));
-        m.insert("blockTimeCacheSize".into(), Value::from(self.block_times.len() as i64));
+        m.insert(
+            "blockTimeCacheSize".into(),
+            Value::from(self.block_times.borrow().len() as i64),
+        );
         m.insert("dedupeSetSize".into(), Value::from(self.processed_tick_keys.len() as i64));
         if self.platform == Platform::Flap {
             m.insert(
@@ -4554,7 +4570,37 @@ impl Collector {
     }
 
     pub fn block_times_len(&self) -> usize {
-        self.block_times.len()
+        self.block_times.borrow().len()
+    }
+
+    /// Shared multi-collector runtime: adopt the first collector's block
+    /// timestamp map (newHeads is subscribed once per runtime).
+    pub fn adopt_shared_block_times(&mut self, shared: Rc<RefCell<IndexMap<i64, i64>>>) {
+        self.block_times = shared;
+    }
+
+    pub fn block_times_handle(&self) -> Rc<RefCell<IndexMap<i64, i64>>> {
+        self.block_times.clone()
+    }
+
+    /// Shared multi-collector runtime: skip the chain-level subscriptions that
+    /// the first collector already serves (newHeads block stream + router
+    /// event map; the resolver router map is process-wide and one subscription
+    /// fills it for every collector).
+    pub fn disable_duplicate_chain_subscriptions(&mut self) {
+        self.subscribe_new_heads = false;
+        self.subscribe_router_events = false;
+    }
+
+    /// Called by the shared runtime after pumping all collectors: a head that
+    /// landed in the shared block_times map (received by the first collector)
+    /// unblocks pending logs queued on another collector that has no newHeads
+    /// subscription of its own.
+    pub fn flush_pending_logs_with_shared_times(
+        &mut self,
+        resolver: Option<&mut crate::sender_resolver::SenderResolver>,
+    ) {
+        self.drain_pending_logs(resolver, "log 处理异常: ");
     }
 
     pub fn set_rpc_id_public(&mut self, id: u64) {
@@ -4962,7 +5008,7 @@ impl Collector {
 
     pub fn block_times_snapshot(&self) -> Value {
         let mut m = Map::new();
-        for (k, v) in self.block_times.iter() {
+        for (k, v) in self.block_times.borrow().iter() {
             m.insert(k.to_string(), Value::from(*v));
         }
         Value::Object(m)
@@ -5004,7 +5050,7 @@ impl Collector {
     }
 
     pub fn block_time_at(&self, block_number: i64) -> Option<i64> {
-        self.block_times.get(&block_number).copied()
+        self.block_times.borrow().get(&block_number).copied()
     }
 
     pub fn processed_tick_keys_len(&self) -> usize {

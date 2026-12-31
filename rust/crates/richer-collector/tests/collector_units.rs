@@ -1979,3 +1979,176 @@ fn supabase_db_client_from_env_requires_service_key() {
     ]);
     assert!(richer_collector::adapters::SupabaseDbClient::from_env(&svc).is_ok());
 }
+
+#[test]
+fn shared_chain_subscriptions_secondary_skips_heads_and_router_events() {
+    // Dual-collector sharing: only the first collector subscribes to the
+    // chain-level feeds (newHeads + router events); the second shares the
+    // block_times map and skips the duplicate subscriptions (the resolver
+    // router map is process-wide, so one subscription fills it for everyone).
+    let mut fm = make_env(Platform::Fourmeme, base_section(Platform::Fourmeme));
+    let mut fl_sec = base_section(Platform::Flap);
+    fl_sec["tickBuffer"]["flushThreshold"] = json!(1000);
+    let mut fl = make_env(Platform::Flap, fl_sec);
+    fl.rpc.borrow_mut().block_number = Ok(0);
+    let shared = fm.c.block_times_handle();
+    fl.c.adopt_shared_block_times(shared);
+    fl.c.disable_duplicate_chain_subscriptions();
+
+    let mut resolver = richer_collector::sender_resolver::SenderResolver::new(
+        SenderResolveConfig::default_config(),
+        EnvConfig::new(),
+        Rc::new(SharedClock::new(1_700_000_000_000.0)),
+        fm.logger.clone(),
+        None,
+    );
+    fm.c.start().unwrap();
+    fl.c.start().unwrap();
+    fm.c.on_ws_open(Some(&mut resolver));
+    fl.c.on_ws_open(Some(&mut resolver));
+    let fm_ids: Vec<Value> = fm.c.sent_frames.iter().map(|f| f["id"].clone()).collect();
+    assert_eq!(fm_ids, vec![json!(1), json!(2), json!(3)], "leader keeps newHeads+logs+router");
+    assert_eq!(fl.c.sent_frames.len(), 1, "secondary must skip newHeads and router events");
+    assert_eq!(fl.c.sent_frames[0]["id"], json!(2));
+    assert_eq!(fl.c.sent_frames[0]["params"][0], "logs");
+
+    ack(&mut fm.c, Some(&mut resolver), 1, "0xhead");
+    ack(&mut fm.c, Some(&mut resolver), 2, "0xlog");
+    ack(&mut fm.c, Some(&mut resolver), 3, "0xrouter");
+    ack(&mut fl.c, Some(&mut resolver), 2, "0xlog");
+
+    // Secondary flap log arrives BEFORE any head -> queued pending.
+    let tok = "0x00000000000000000000000000000000000000e1";
+    let log = log_json(
+        "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+        FL_TOKEN_CREATED_TOPIC0,
+        &fl_create_data(tok, "SHARE", "1700000000", "1"),
+        300,
+        0,
+        "0xshare1",
+    );
+    send_log(&mut fl.c, None, "0xlog", log);
+    assert_eq!(fl.c.stats.logs_received, 1);
+    assert_eq!(fl.c.stats.pending_logs_resolved, 0);
+    assert_eq!(fl.c.get_stats()["pendingLogs"], 1);
+    assert_eq!(fl.c.stats.token_created, 0);
+
+    // Leader receives the head for block 300 -> shared block_times populated.
+    send_head(&mut fm.c, None, 300, 1700000100);
+    assert_eq!(fm.c.block_time_at(300), Some(1700000100));
+    assert_eq!(fl.c.block_time_at(300), Some(1700000100));
+
+    // Runtime flush hook (called after pumping all collectors) resolves the
+    // secondary's pending log using the shared timestamp — no fallback RPC.
+    fl.c.flush_pending_logs_with_shared_times(None);
+    assert_eq!(fl.c.stats.pending_logs_resolved, 1);
+    assert_eq!(fl.c.get_stats()["pendingLogs"], 0);
+    assert_eq!(fl.c.stats.token_created, 1);
+    assert_eq!(fl.c.stats.pending_logs_fallback_rpc, 0);
+
+    // A log whose block has no timestamp yet stays pending across the flush.
+    let log2 = log_json(
+        "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+        FL_TOKEN_CREATED_TOPIC0,
+        &fl_create_data("0x00000000000000000000000000000000000000e2", "SHARE2", "1700000000", "2"),
+        301,
+        0,
+        "0xshare2",
+    );
+    send_log(&mut fl.c, None, "0xlog", log2);
+    fl.c.flush_pending_logs_with_shared_times(None);
+    assert_eq!(fl.c.get_stats()["pendingLogs"], 1);
+    assert_eq!(fl.c.stats.token_created, 1);
+}
+
+#[test]
+fn collector_runtime_dual_platform_dedupes_chain_subscriptions_and_shares_times() {
+    use richer_collector::collector_host::{CollectorRuntime, RuntimeDeps};
+    let mut full = serde_json::Map::new();
+    full.insert("fourmemeWs".into(), base_section(Platform::Fourmeme));
+    full.insert("flapWs".into(), base_section(Platform::Flap));
+    let shared_clock = SharedClock::new(1_700_000_000_000.0);
+    let clock: Rc<dyn Clock> = Rc::new(shared_clock.clone());
+    let rec_logger = Rc::new(RecordingLogger::new());
+    let logger: Rc<dyn Logger> = rec_logger.clone();
+    let rpc = Rc::new(RefCell::new(MockRpc::new()));
+    let db = Rc::new(RefCell::new(MockDb::new()));
+    let factor = Rc::new(RefCell::new(RecordingFactor::new()));
+    let pool = Rc::new(RefCell::new(RecordingPool {
+        add_result: true,
+        ..Default::default()
+    }));
+    let callbacks = Rc::new(RefCell::new(RecordingCallbacks::default()));
+    let latency = Rc::new(RefCell::new(Vec::new()));
+    let rpc_ref = rpc.clone();
+    let db_ref = db.clone();
+    let factor_ref = factor.clone();
+    let pool_ref = pool.clone();
+    let cb_ref = callbacks.clone();
+    let lat_ref = latency.clone();
+    let _ = rec_logger;
+    let _ = (db, factor, pool, callbacks, latency);
+    let mut runtime = CollectorRuntime::build(RuntimeDeps {
+        platforms: vec![Platform::Fourmeme, Platform::Flap],
+        full_config: Value::Object(full),
+        env: env_config(),
+        clock,
+        logger,
+        sleeper: Rc::new(richer_collector::sinks::ClockAdvancingSleeper::new(
+            shared_clock,
+        )),
+        ws_factory: Box::new(|_p| Box::new(MockWs::new().0)),
+        rpc_factory: Box::new(move |_p| Box::new(SharedRpc(rpc_ref.clone()))),
+        db_factory: Box::new(move |_p| Some(Box::new(SharedDb(db_ref.clone())))),
+        factor_factory: Box::new(move |_p| Some(Box::new(SharedFactor(factor_ref.clone())))),
+        token_pool_factory: Box::new(move |_p| Some(Box::new(SharedPool(pool_ref.clone())))),
+        callbacks_factory: Box::new(move |_p| Box::new(SharedCallbacks(cb_ref.clone()))),
+        hooks_factory: Box::new(|_p| Box::new(RecordingHooks::default())),
+        latency_factory: Box::new(move |_p| Box::new(SharedLatency(lat_ref.clone()))),
+        resolver: None,
+        event_writer: None,
+    })
+    .unwrap();
+    assert_eq!(runtime.collectors.len(), 2);
+    runtime.start().unwrap();
+    runtime.collectors[0].on_ws_open(None);
+    runtime.collectors[1].on_ws_open(None);
+    let fm_ids: Vec<Value> = runtime.collectors[0]
+        .sent_frames
+        .iter()
+        .map(|f| f["id"].clone())
+        .collect();
+    assert_eq!(fm_ids, vec![json!(1), json!(2)], "only leader subscribes newHeads+logs");
+    let fl_ids: Vec<Value> = runtime.collectors[1]
+        .sent_frames
+        .iter()
+        .map(|f| f["id"].clone())
+        .collect();
+    assert_eq!(fl_ids, vec![json!(2)], "secondary subscribes logs only");
+
+    ack(&mut runtime.collectors[0], None, 1, "0xhead");
+    ack(&mut runtime.collectors[0], None, 2, "0xlog");
+    ack(&mut runtime.collectors[1], None, 2, "0xlog");
+
+    // Secondary flap log for block 300 arrives before the leader's head.
+    let tok = "0x00000000000000000000000000000000000000e3";
+    let log = log_json(
+        "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+        FL_TOKEN_CREATED_TOPIC0,
+        &fl_create_data(tok, "RTSHARE", "1700000000", "3"),
+        300,
+        0,
+        "0xshare3",
+    );
+    send_log(&mut runtime.collectors[1], None, "0xlog", log);
+    assert_eq!(runtime.collectors[1].get_stats()["pendingLogs"], 1);
+    // Leader receives head -> runtime.pump flushes the secondary's pending log.
+    send_head(&mut runtime.collectors[0], None, 300, 1700000100);
+    runtime.pump();
+    assert_eq!(runtime.collectors[1].stats.pending_logs_resolved, 1);
+    assert_eq!(runtime.collectors[1].stats.token_created, 1);
+    assert_eq!(runtime.collectors[1].get_stats()["pendingLogs"], 0);
+    assert_eq!(runtime.collectors[1].stats.pending_logs_fallback_rpc, 0);
+    assert_eq!(runtime.collectors[1].block_time_at(300), Some(1700000100));
+    runtime.stop();
+}
