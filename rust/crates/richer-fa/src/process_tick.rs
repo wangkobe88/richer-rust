@@ -165,6 +165,7 @@ impl FactorAggregator {
         state._tail_tick_events.push((
             is_buy,
             wallet_addr.unwrap_or("").to_string(),
+            bnb_amount,
         ));
         if state._tail_tick_events.len() > 12 {
             state._tail_tick_events.remove(0);

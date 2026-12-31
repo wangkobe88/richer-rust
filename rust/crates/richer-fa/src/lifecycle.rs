@@ -291,9 +291,17 @@ impl FactorAggregator {
                 };
                 let mut seen12: std::collections::HashSet<&str> =
                     std::collections::HashSet::new();
-                for (is_b, w) in &s._tail_tick_events {
+                let mut tot_buy12 = 0.0f64;
+                let mut new_buy12 = 0.0f64;
+                for (is_b, w, bnb) in &s._tail_tick_events {
                     if *is_b && !w.is_empty() {
                         seen12.insert(w.as_str());
+                        if bnb.is_finite() && *bnb > 0.0 {
+                            tot_buy12 += *bnb;
+                            if is_new(w.as_str()) {
+                                new_buy12 += *bnb;
+                            }
+                        }
                     }
                 }
                 let c12 = seen12.iter().filter(|w| is_new(w)).count() as f64;
@@ -307,9 +315,15 @@ impl FactorAggregator {
                 let c4 = seen4.iter().filter(|w| is_new(w)).count() as f64;
                 snap.tail12_new_wallet_1d = Some(c12);
                 snap.tail4s_new_wallet_1d = Some(c4);
+                snap.tail12_new_wallet_share_bnb_pct = if tot_buy12 > 0.0 {
+                    Some(crate::util::round_fixed(new_buy12 / tot_buy12 * 100.0, 2))
+                } else {
+                    Some(0.0)
+                };
             } else {
                 snap.tail12_new_wallet_1d = Some(0.0);
                 snap.tail4s_new_wallet_1d = Some(0.0);
+                snap.tail12_new_wallet_share_bnb_pct = Some(0.0);
             }
             snap.famous_post_peak_buy_n = Some(s._famous_post_peak_buy_n);
             snap.famous_post_peak_buy_bnb =

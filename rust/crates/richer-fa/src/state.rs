@@ -323,7 +323,7 @@ define_token_state! {
     _famous_grp_buy_bnb: Option<IndexMap<String, f64>> = None,
     _famous_grp_last_buy_at: Option<IndexMap<String, TimeMs>> = None,
     _famous_grp_pos_net: Option<IndexMap<String, f64>> = None,
-    _tail_tick_events: Vec<(bool, String)> = Vec::new(),
+    _tail_tick_events: Vec<(bool, String, f64)> = Vec::new(),
     _tail_buy_events: Vec<(TimeMs, String)> = Vec::new(),
     _famous_post_peak_buy_n: f64 = 0.0,
     _famous_post_peak_buy_bnb: f64 = 0.0,

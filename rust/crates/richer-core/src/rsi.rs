@@ -34,7 +34,7 @@ pub const LIFECYCLE_RSI_MAX_PERIOD: usize = 50;
 const RSI_HISTORY_CAP: usize = 64;
 
 /// 合成因子键（不属 FA 490 键集；条件校验/触发键过滤共用单一真相）。
-pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 35] = [
+pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 36] = [
     "rsiBlock2",
     "rsiBlock6",
     "rsiBlock20",
@@ -70,6 +70,7 @@ pub const SYNTHETIC_RSI_FACTOR_KEYS: [&str; 35] = [
     "famousPostPeakBuyBnb",
     "smartPostPeakBuyN",
     "smartPostPeakBuyBnb",
+    "tail12NewWalletShareBnbPct",
 ];
 
 pub fn is_synthetic_rsi_key(key: &str) -> bool {
@@ -232,6 +233,8 @@ pub struct RsiFactorSnapshot {
     pub tail12_new_wallet_1d: Option<f64>,
     /// 最近 4 秒内买入的去重买方里「系统首次见到 ≤1 天」的钱包数（0=无；as-of）。
     pub tail4s_new_wallet_1d: Option<f64>,
+    /// 最近 12 笔成交中 new-wallet（系统首见 ≤1 天）买入 BNB ÷ 全部买方 BNB × 100（%）；无买入→None。
+    pub tail12_new_wallet_share_bnb_pct: Option<f64>,
     /// 峰后（最高可靠价之后）famous 买入笔数 / 买入额（BNB）；峰后无买入=0。
     pub famous_post_peak_buy_n: Option<f64>,
     pub famous_post_peak_buy_bnb: Option<f64>,
@@ -242,7 +245,7 @@ pub struct RsiFactorSnapshot {
 
 impl RsiFactorSnapshot {
     /// RSI/量能/背离合成键 + ZigZag 结构合成键（与注入顺序一致）。
-    pub fn pairs(&self) -> [(&'static str, Option<f64>); 39] {
+    pub fn pairs(&self) -> [(&'static str, Option<f64>); 40] {
         [
             ("rsiBlock2", self.rsi_block2),
             ("rsiBlock6", self.rsi_block6),
@@ -301,6 +304,7 @@ impl RsiFactorSnapshot {
             ("famousPostPeakBuyBnb", self.famous_post_peak_buy_bnb),
             ("smartPostPeakBuyN", self.smart_post_peak_buy_n),
             ("smartPostPeakBuyBnb", self.smart_post_peak_buy_bnb),
+            ("tail12NewWalletShareBnbPct", self.tail12_new_wallet_share_bnb_pct),
         ]
     }
 }
@@ -765,6 +769,7 @@ impl RsiTracker {
             famous_post_peak_buy_bnb: None,
             smart_post_peak_buy_n: None,
             smart_post_peak_buy_bnb: None,
+            tail12_new_wallet_share_bnb_pct: None,
         }
     }
 }
