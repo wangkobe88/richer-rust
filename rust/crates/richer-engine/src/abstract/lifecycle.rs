@@ -15,6 +15,7 @@ use richer_core::decimal::Decimal;
 use richer_core::fa_shared_constants::{BurstCooldownConfig, BURST_COOLDOWN_DEFAULTS};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use richer_core::sell_confirm_debouncer::{DebounceMode, SellConfirmDebouncer};
 use richer_core::tick_debouncer::TickDebouncer;
@@ -435,6 +436,14 @@ pub trait StatsProvider {
     fn calculate_stats(&self, experiment_id: &str) -> Result<Value, String>;
 }
 
+/// 外部 ML 模型文件加载器（宿主注入；引擎本身不直接读文件）。
+pub trait MlModelLoader {
+    fn load(
+        &self,
+        config: &richer_strategy::ml_score::ModelConfig,
+    ) -> Result<Arc<richer_strategy::ml_score::LoadedModel>, String>;
+}
+
 pub struct EnginePorts {
     pub clock: Box<dyn Clock>,
     pub ids: Box<dyn IdGenerator>,
@@ -452,6 +461,9 @@ pub struct EnginePorts {
     /// 点位模式类型定义（由调用方从 `config/pattern-types/default.json` 读入注入；
     /// 买入信号 metadata.patternType 用；未注入=None 仅不产出 patternType 元数据）。
     pub pattern_type_default: Option<Value>,
+    /// 实验配置 `config.mlModel` 的模型文件加载器（宿主注入；未注入时含 mlModel
+    /// 的实验启动 fail-fast）。
+    pub ml_model_loader: Option<Box<dyn MlModelLoader>>,
     pub trade_repo: Option<Box<dyn TradeRepo>>,
     pub token_repo: Option<Box<dyn TokenRepo>>,
     pub experiment_repo: Option<Box<dyn ExperimentRepo>>,
@@ -501,6 +513,7 @@ impl EnginePorts {
             lifecycle_repo: None,
             token_lifecycle_default: None,
             pattern_type_default: None,
+            ml_model_loader: None,
             trade_repo: None,
             token_repo: None,
             experiment_repo: None,
@@ -595,6 +608,8 @@ pub struct AbstractEngine {
     pub strategy_engine: StrategyEngine,
     pub strategy_definition: Option<JsVal>,
     pub strategy_resolved: Option<JsVal>,
+    /// 实验配置 `config.mlModel` 启用的外部模型（loaded；买路径评估前注入 mlEarlyScore）。
+    pub ml_model: Option<Arc<richer_strategy::ml_score::LoadedModel>>,
     /// 实验配置 `fourmemeWs.gateLayerEnforcedGates` 解析产物（强制因子门规则）。
     pub enforced_gate_rules: Vec<crate::r#abstract::gate_orchestrator::EnforcedGateRule>,
     /// 代币生命周期分类：默认类别定义（config/token-lifecycle/default.json）解析产物
@@ -742,6 +757,7 @@ impl AbstractEngine {
             strategy_engine: StrategyEngine::new(),
             strategy_definition: None,
             strategy_resolved: None,
+            ml_model: None,
             enforced_gate_rules: Vec::new(),
             token_lifecycle_config: None,
             token_lifecycle_tracker: TokenLifecycleTracker::default(),
@@ -1237,6 +1253,28 @@ impl AbstractEngine {
         self.experiment_id = entity.id.clone();
         self.portfolio_id = format!("portfolio_{}", self.experiment_id);
         self.experiment_config = entity.config.clone();
+        let ml_model_cfg = richer_strategy::ml_score::parse_model_config(
+            self.experiment_config.get("mlModel"),
+        )
+        .map_err(EngineError::new)?;
+        let loaded_model = match ml_model_cfg {
+            Some(cfg) => {
+                let loader = self.ports.ml_model_loader.as_deref().ok_or_else(|| {
+                    EngineError::new(
+                        "实验配置 mlModel 需要 MlModelLoader 端口（宿主未注入模型加载器）",
+                    )
+                })?;
+                Some(loader.load(&cfg).map_err(EngineError::new)?)
+            }
+            None => None,
+        };
+        self.ml_model = loaded_model;
+        if let Some(lm) = self.ml_model.as_ref() {
+            self.log_info(
+                "MLModel",
+                &format!("🤖 ML 模型已加载 | {}", lm.describe()),
+            );
+        }
         self.experiment_row = Some(row.clone());
         self.experiment = Some(entity);
         self.blockchain = match self.experiment_config.get("blockchain").and_then(|v| v.as_str()) {
@@ -1637,13 +1675,18 @@ impl AbstractEngine {
                 Some(v) if v.is_finite() => format!("{}", v),
                 _ => "null".to_string(),
             };
+            let ml_label = match self.ml_model.as_ref() {
+                Some(lm) => lm.short_label(),
+                None => "未启用".to_string(),
+            };
             let summary = format!(
-                "🚀 启动摘要 | 策略包={} v{} ({}) | 买腿={} 卖腿={} | 卡牌={} perCardBNB={} | 平台={} | debounce={}ms/{}ms",
+                "🚀 启动摘要 | 策略包={} v{} ({}) | 买腿={} 卖腿={} | 模型={} | 卡牌={} perCardBNB={} | 平台={} | debounce={}ms/{}ms",
                 pack_name,
                 pack_version,
                 pack_id,
                 buy_legs.len(),
                 sell_legs.len(),
+                ml_label,
                 self.cards_enabled,
                 per_card,
                 self.platforms.join("+"),

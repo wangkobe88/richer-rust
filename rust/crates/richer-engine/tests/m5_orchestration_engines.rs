@@ -645,3 +645,49 @@ fn flap_as_fourmeme_hooks_and_process_signal_delegation() {
     assert_eq!(row["action"], "bogus");
     assert_eq!(row["metadata"]["execution_status"], "failed");
 }
+
+struct TestMlModelLoader;
+
+impl richer_engine::r#abstract::lifecycle::MlModelLoader for TestMlModelLoader {
+    fn load(
+        &self,
+        config: &richer_strategy::ml_score::ModelConfig,
+    ) -> Result<std::sync::Arc<richer_strategy::ml_score::LoadedModel>, String> {
+        config.load().map(std::sync::Arc::new)
+    }
+}
+
+#[test]
+fn ml_model_config_load_and_missing_loader_fail_fast() {
+    let path = std::env::temp_dir().join(format!(
+        "richer_engine_ml_model_test_{}.json",
+        std::process::id()
+    ));
+    std::fs::write(
+        &path,
+        r#"{"base_score":0.5,"features":["a"],"trees":[{"nodes":[{"f":-1,"t":0,"l":0,"r":0,"m":0,"v":1.0}]}]}"#,
+    )
+    .unwrap();
+    let cfg = json!({
+        "tradeAmount": 0.1,
+        "mlModel": {"path": path.to_string_lossy().to_string(), "name": "toy", "version": "v1"}
+    });
+
+    let (h, mut ports) = make_parts(false, false);
+    ports.ml_model_loader = Some(Box::new(TestMlModelLoader));
+    seed_exp(&h, cfg.clone(), standard_pack());
+    let mut eng = FourMemeWssTradingEngine::new(EngineMode::Virtual, ports);
+    eng.initialize(ExperimentInit::Id("exp-1")).unwrap();
+    assert!(eng.inner.ml_model.is_some());
+    let label = eng.inner.ml_model.as_ref().unwrap().short_label();
+    assert_eq!(label, "toy v1");
+    assert!(h.logger.contains("ML 模型已加载"));
+    assert!(h.logger.contains("模型=toy v1"));
+
+    let (h2, ports2) = make_parts(false, false);
+    seed_exp(&h2, cfg, standard_pack());
+    let mut eng2 = FourMemeWssTradingEngine::new(EngineMode::Virtual, ports2);
+    let err = eng2.initialize(ExperimentInit::Id("exp-1")).unwrap_err();
+    assert!(err.message().contains("MlModelLoader"), "{}", err.message());
+    let _ = std::fs::remove_file(&path);
+}

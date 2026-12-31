@@ -57,6 +57,7 @@ use richer_engine::traits::{
 };
 use richer_engine::r#abstract::lifecycle::{
     AbstractEngine, EngineError, EngineMode, EnginePorts, EngineStatus, ExperimentInit,
+    MlModelLoader,
 };
 
 use crate::instance_lock::{
@@ -989,6 +990,18 @@ fn resolve_rpc_url(env: &dyn EnvConfig) -> String {
 /// `modules` (never build-time all-false defaults); dry-run construction is
 /// zero-I/O (`ProdGateServicesFactory { dry_run: true }` uses the no-op DB
 /// seam, no collectors built/started).
+/// 生产环境 ML 模型文件加载器（实验配置 `config.mlModel.path` 由引擎初始化时解析）。
+struct FsMlModelLoader;
+
+impl MlModelLoader for FsMlModelLoader {
+    fn load(
+        &self,
+        config: &richer_strategy::ml_score::ModelConfig,
+    ) -> Result<std::sync::Arc<richer_strategy::ml_score::LoadedModel>, String> {
+        config.load().map(std::sync::Arc::new)
+    }
+}
+
 pub struct ProductionPortsFactory {
     pub store: PostgrestStore,
     pub base_root: Value,
@@ -1227,6 +1240,7 @@ impl EnginePortsFactory for ProductionPortsFactory {
         ports.lifecycle_repo = Some(Box::new(self.store.clone()));
         ports.token_lifecycle_default = Some(token_lifecycle_default);
         ports.pattern_type_default = pattern_type_default;
+        ports.ml_model_loader = Some(Box::new(FsMlModelLoader));
         ports.trade_repo = Some(Box::new(self.store.clone()));
         ports.token_repo = Some(Box::new(self.store.clone()));
         ports.experiment_repo = Some(Box::new(self.store.clone()));

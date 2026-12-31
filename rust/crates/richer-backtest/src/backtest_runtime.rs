@@ -144,6 +144,8 @@ pub struct RuntimeInit {
     pub buy_trigger_keys: Option<Vec<String>>,
     pub trigger_cheap_keys: Option<Vec<String>>,
     pub sg_excluded_ids: Option<Vec<String>>,
+    /// 实验配置 `config.mlModel` 加载的外部模型（启用时买路径注入 mlEarlyScore）。
+    pub ml_model: Option<Arc<richer_strategy::ml_score::LoadedModel>>,
 }
 
 impl RuntimeInit {
@@ -182,6 +184,7 @@ impl RuntimeInit {
             buy_trigger_keys: bundle.buy_trigger_keys.clone(),
             trigger_cheap_keys: bundle.trigger_cheap_keys.clone(),
             sg_excluded_ids: bundle.sg_excluded_ids.clone(),
+            ml_model: base.ml_model.clone(),
         })
     }
 }
@@ -986,8 +989,8 @@ impl BacktestRuntime {
             }
             factor_results = factor_results.with_token_type(tt);
         }
-        if let Some(fr) = richer_strategy::ml_score::inject(&factor_results) {
-            factor_results = fr;
+        if let Some(lm) = self.init.ml_model.as_deref() {
+            factor_results = richer_strategy::ml_score::inject(&factor_results, &lm.model);
         }
         let was_bought = token.status == "bought";
         let strategy: Strategy = {
@@ -1055,8 +1058,11 @@ impl BacktestRuntime {
                     Some(tt) => full_fr.with_token_type(tt),
                     None => full_fr,
                 };
-                if let Some(fr) = richer_strategy::ml_score::inject(&factor_results_current) {
-                    factor_results_current = fr;
+                if let Some(lm) = self.init.ml_model.as_deref() {
+                    factor_results_current = richer_strategy::ml_score::inject(
+                        &factor_results_current,
+                        &lm.model,
+                    );
                 }
                 factors_current_owned = Some(full);
             }
@@ -2649,7 +2655,7 @@ impl LoopRuntime for BacktestRuntime {
                 .unwrap_or(false)
                 && !is_bought
                 // 外部 ML 模型条件需要完整因子表（80 特征）才能算分，跳过廉价预筛子集。
-                && richer_strategy::ml_score::model().is_none();
+                && self.init.ml_model.is_none();
             // cheap pre-screen
             if use_trigger_map {
                 if let Some(cheap) = self.init.trigger_cheap_keys.as_ref() {

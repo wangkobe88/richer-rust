@@ -7,10 +7,13 @@
 //! are represented as channel selection + the CLI/loader repository boundary
 //! (`richer-cli::backtest::ExperimentRepository` / `TickQueryClient`).
 
+use std::sync::Arc;
+
 use crate::js_json::JsonValue;
 use crate::pure;
 use crate::time_iso;
 use richer_engine::config::CardStagingConfig;
+use richer_strategy::ml_score::LoadedModel;
 
 /// Parsed `experiment.config.stopLoss` section (backtest §2.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +88,8 @@ pub struct BacktestConfig {
     /// ONLY this, never base merge / flapWs).
     pub ws_cfg_raw: JsonValue,
     pub experiment_config: JsonValue,
+    /// 实验配置 `config.mlModel` 启用的外部模型（启动前加载校验，买路径注入 mlEarlyScore）。
+    pub ml_model: Option<Arc<LoadedModel>>,
     pub source_experiment_id: Option<String>,
     pub case_collection_id: Option<String>,
     pub allow_partial_case_sync: bool,
@@ -536,6 +541,15 @@ pub fn parse_backtest_config(
         Some(v) if v.truthy() => v.clone(),
         _ => JsonValue::Object(Vec::new()),
     };
+    let exp_serde = crate::js_json::to_serde_value(experiment_config);
+    let ml_model_cfg = richer_strategy::ml_score::parse_model_config(
+        exp_serde.get("mlModel"),
+    )
+    .map_err(ConfigError)?;
+    let ml_model = match ml_model_cfg {
+        Some(cfg) => Some(Arc::new(cfg.load().map_err(ConfigError)?)),
+        None => None,
+    };
     Ok(BacktestConfig {
         experiment_id: None,
         platform,
@@ -544,6 +558,7 @@ pub fn parse_backtest_config(
         ws_config,
         ws_cfg_raw,
         experiment_config: experiment_config.clone(),
+        ml_model,
         source_experiment_id,
         case_collection_id,
         allow_partial_case_sync: strict_true(bt.get("allowPartialCaseSync")),

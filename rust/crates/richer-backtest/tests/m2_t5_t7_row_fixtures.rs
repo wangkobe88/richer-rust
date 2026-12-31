@@ -519,6 +519,7 @@ fn run_fixture(fx: &Value) -> Value {
         buy_trigger_keys: None,
         trigger_cheap_keys: None,
         sg_excluded_ids: None,
+        ml_model: None,
     };
 
     let clock = clock_from_script(&fx["clockScript"]);

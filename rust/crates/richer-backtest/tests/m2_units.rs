@@ -148,3 +148,40 @@ fn meta_invalid_branches_and_row_id_and_token_meta() {
     assert_eq!(flap.get("totalSupply").unwrap().as_f64(), Some(1e9));
     assert!(flap.get("createdAtSec").unwrap().is_null());
 }
+
+#[test]
+fn backtest_ml_model_config_load_and_fail_fast() {
+    use richer_backtest::config::parse_backtest_config;
+    let path = std::env::temp_dir().join(format!(
+        "richer_bt_ml_model_test_{}.json",
+        std::process::id()
+    ));
+    std::fs::write(
+        &path,
+        r#"{"base_score":0.5,"features":["a"],"trees":[{"nodes":[{"f":-1,"t":0,"l":0,"r":0,"m":0,"v":1.0}]}]}"#,
+    )
+    .unwrap();
+    let escaped = path.to_string_lossy().replace('\\', "\\\\");
+    let cfg_json = js_json::parse_json(&format!(
+        r#"{{"backtest":{{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"}},"mlModel":{{"path":"{}","name":"toy","version":"v1"}}}}"#,
+        escaped
+    ))
+    .unwrap();
+    let cfg = parse_backtest_config(&cfg_json, None, false).unwrap();
+    let lm = cfg.ml_model.as_ref().expect("mlModel loaded");
+    assert_eq!(lm.config.name.as_deref(), Some("toy"));
+    assert_eq!(lm.model.features, vec!["a".to_string()]);
+
+    let bad = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"mlModel":{"path":"/definitely/not/here/richer_ml_model.json"}}"#,
+    )
+    .unwrap();
+    let err = parse_backtest_config(&bad, None, false).unwrap_err();
+    assert!(err.0.contains("读取失败"), "{}", err.0);
+    let plain = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&plain, None, false).unwrap().ml_model.is_none());
+    let _ = std::fs::remove_file(&path);
+}

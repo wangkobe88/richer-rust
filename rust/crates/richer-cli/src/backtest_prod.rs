@@ -489,6 +489,14 @@ impl BacktestEngineRun for ProdBacktestEngine {
         let init = RuntimeInit::from_backtest(&cfg, &bundle).map_err(|e| {
             EngineStartError::new("BACKTEST_INIT_FAILED", format!("回测运行时构造失败: {}", e))
         })?;
+        if let Some(lm) = init.ml_model.as_ref() {
+            self.logger.log(
+                LogLevel::Info,
+                Some(&ctx.record.id),
+                "BacktestEngine",
+                &format!("🤖 ML 模型已加载 | {}", lm.describe()),
+            );
+        }
         let mut runtime = BacktestRuntime::new(init, self.clock.clone(), self.ids.clone())
             .map_err(|e| {
                 EngineStartError::new("BACKTEST_INIT_FAILED", format!("回测运行时构造失败: {}", e))

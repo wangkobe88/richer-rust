@@ -96,8 +96,9 @@ pub const PURE_SELL_BUNDLE_BLOCK_COUNT_30S_KEY: &str = "pureSellBundleBlockCount
 /// 最近一个合格「纯卖小额捆绑砸盘块」距 now 秒数（as-of；从未出现/已滑出保留窗 → None）。
 pub const SEC_SINCE_PURE_SELL_BUNDLE_BLOCK_KEY: &str = "secSincePureSellBundleBlock";
 
-/// 外部机器学习模型（早期买点 XGBoost）推理得分；回测/引擎在策略评估前
-/// 由 `richer_strategy::ml_score::inject` 注入（未设 ML_EARLY_MODEL_PATH 时为 null）。
+/// 外部机器学习模型（早期买点 XGBoost）推理得分；实验配置 `config.mlModel`
+/// 启用模型时，回测/引擎在策略评估前由 `richer_strategy::ml_score::inject` 注入；
+/// 未配置模型时该键为 null（引用它的条件 fail-closed 不触发）。
 pub const ML_EARLY_SCORE_KEY: &str = "mlEarlyScore";
 
 // ── 下跌腿内「≥4 钱包小额捆绑卖出块」计数（P49 C 口径门控，T547）──
