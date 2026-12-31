@@ -116,6 +116,18 @@ impl FactorAggregator {
 
         stats.ticks_processed += 1;
         let wallet_addr = tick_wallet_addr(tick);
+        // 自有钱包画像：全局钱包首次出现时间（as-of；只记录观测到的最早 ts）。
+        if let Some(w) = wallet_addr {
+            if !w.is_empty() {
+                let e = shared_guard
+                    .wallet_first_seen_ms
+                    .entry(w.to_string())
+                    .or_insert(ts);
+                if ts < *e {
+                    *e = ts;
+                }
+            }
+        }
 
         if !states.contains_key(&token_address) {
             states.insert(
@@ -148,6 +160,26 @@ impl FactorAggregator {
         let price_bnb = tick.price_bnb;
         let token_amount = tick.token_amount;
         let block_number = tick.block_number;
+
+        // 自有画像尾窗跟踪：最近 12 笔 tick 买方 + 最近 4 秒买入钱包（承接力新钱包占比原料）。
+        state._tail_tick_events.push((
+            is_buy,
+            wallet_addr.unwrap_or("").to_string(),
+        ));
+        if state._tail_tick_events.len() > 12 {
+            state._tail_tick_events.remove(0);
+        }
+        if is_buy {
+            if let Some(w) = wallet_addr {
+                if !w.is_empty() {
+                    state._tail_buy_events.push((ts, w.to_string()));
+                }
+            }
+        }
+        {
+            let cut = ts - 4000.0;
+            state._tail_buy_events.retain(|(t, _)| *t >= cut);
+        }
 
         // Step 9 (T4f, JS L2491-2497): `_nbCumBnb` accumulation (before T4e/T4b steps).
         crate::position::nb_cum_bnb_tick(state, is_buy, bnb_amount, ts);
@@ -740,6 +772,17 @@ impl FactorAggregator {
             bnb_amount,
             chain_late,
             post_peak_reset,
+        );
+        // 峰后 famous / 聪明钱买入累计（同 post_peak_reset 口径；峰 tick 自身不计）。
+        crate::post_peak::accumulate_post_peak_famous_smart(
+            state,
+            ts,
+            is_buy,
+            bnb_amount,
+            wallet_addr,
+            post_peak_reset,
+            chain_late,
+            &shared_guard,
         );
 
         // Step 36: recent-ticks sliding window push + prune (JS L3100–3102).

@@ -46,6 +46,9 @@ pub struct SharedFaState {
     pub cheat_crew_wallets: Option<IndexSet<String>>,
     pub cheat_crew_load_promise: Option<Value>,
 
+    // ── 自有钱包画像：钱包首次在系统 tick 中出现的时间（ms） ──
+    pub wallet_first_seen_ms: IndexMap<String, f64>,
+
     // ── injection override projections (T4h) ──
     pub narrative_factor_overrides: Option<IndexMap<String, Value>>,
     pub narrative_factor_config: NarrativeFactorConfig,

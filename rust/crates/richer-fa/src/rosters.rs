@@ -13,6 +13,7 @@ pub const NOTORIOUS_FILE: &str = "notorious-wallets.json";
 pub const SMART_MONEY_FILE: &str = "smartmoney-accum.json";
 pub const MACHINE_FILE: &str = "machine-wallets.json";
 pub const GMGN_PROFILED_FILE: &str = "gmgn-profiled-wallets.json";
+pub const WALLET_FIRST_SEEN_FILE: &str = "wallet-first-seen.json";
 pub const SYBIL_FILE: &str = "sybil-clusters.json";
 pub const SYBIL_MANUAL_FILE: &str = "sybil-clusters-manual.json";
 pub const CHEAT_CREW_FILE: &str = "cheat-crew-wallets.json";
@@ -815,4 +816,43 @@ pub fn paginate_wallet_rows(
 
 pub fn wallet_rows_to_set(rows: &[WalletRosterRow]) -> IndexSet<String> {
     rows.iter().map(|r| r.address.clone()).collect()
+}
+
+pub fn load_wallet_first_seen(
+    shared: &mut SharedFaState,
+) -> Result<usize, RosterError> {
+    if !shared.wallet_first_seen_ms.is_empty() {
+        return Ok(shared.wallet_first_seen_ms.len());
+    }
+    let path = shared.roster_loader.path(WALLET_FIRST_SEEN_FILE);
+    let parsed = match shared.roster_loader.read_json(WALLET_FIRST_SEEN_FILE) {
+        Ok(v) => v,
+        Err(e) => {
+            if is_enoent(&e) {
+                return Ok(0);
+            }
+            return Err(e);
+        }
+    };
+    let mut n = 0usize;
+    let entries = as_object(&parsed);
+    let wallets = entries
+        .and_then(|e| obj_get(e, "wallets"))
+        .and_then(as_object);
+    if let Some(wallets) = wallets {
+        for (k, v) in wallets {
+            if let JsValue::Number(ms) = v {
+                if ms.is_finite() {
+                    shared.wallet_first_seen_ms.insert(k.to_lowercase(), *ms);
+                    n += 1;
+                }
+            }
+        }
+    } else {
+        return Err(RosterError::error(format!(
+            "[FourMemeFA] loadWalletFirstSeen: 名单 schema 不符（{} 无 wallets 对象）",
+            path
+        )));
+    }
+    Ok(n)
 }

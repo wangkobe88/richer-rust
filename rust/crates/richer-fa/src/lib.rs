@@ -377,6 +377,10 @@ impl FactorAggregator {
         crate::rosters::load_machine_wallets(&mut lock_shared(&self.shared))
     }
 
+    pub fn load_wallet_first_seen(&self) -> Result<usize, crate::rosters::RosterError> {
+        crate::rosters::load_wallet_first_seen(&mut lock_shared(&self.shared))
+    }
+
     pub fn load_gmgn_profiled_wallets(
         &self,
     ) -> Result<indexmap::IndexSet<String>, crate::rosters::RosterError> {

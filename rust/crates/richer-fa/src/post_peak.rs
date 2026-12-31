@@ -1,6 +1,7 @@
 //! M1-T4g post-peak liquidity / post-peak buy accumulators + read points
 //! (JS L748–760, L2568–2574, L3090–3098, L10472–10480, L11300–11310).
 
+use crate::shared::SharedFaState;
 use crate::state::TokenState;
 use crate::types::TimeMs;
 use crate::util::{js_or_zero, round_fixed};
@@ -212,5 +213,59 @@ pub fn post_peak_scalars(state: &TokenState) -> PostPeakScalars {
         buy_bnb,
         small_bnb_pct,
         small_cnt_pct,
+    }
+}
+
+/// 峰后 famous / 聪明钱买入累计（同 `_postPeak*` 重置口径：新可靠峰 tick 清空，
+/// 其余可靠/非可靠 tick 上的买入按钱包所属 roster 累加；`chain_late` 跳过）。
+/// 供合成因子 `famousPostPeakBuyN/Bnb`、`smartPostPeakBuyN/Bnb` 使用。
+#[allow(clippy::too_many_arguments)]
+pub fn accumulate_post_peak_famous_smart(
+    state: &mut TokenState,
+    _ts: TimeMs,
+    is_buy: bool,
+    bnb_amount: f64,
+    wallet_addr: Option<&str>,
+    post_peak_reset: bool,
+    chain_late: bool,
+    shared: &SharedFaState,
+) {
+    if post_peak_reset {
+        state._famous_post_peak_buy_n = 0.0;
+        state._famous_post_peak_buy_bnb = 0.0;
+        state._smart_post_peak_buy_n = 0.0;
+        state._smart_post_peak_buy_bnb = 0.0;
+        return;
+    }
+    if chain_late {
+        return;
+    }
+    if !(state._rel_highest_price_bnb > 0.0) {
+        return;
+    }
+    if !is_buy || !(bnb_amount > 0.0) {
+        return;
+    }
+    let Some(w) = wallet_addr else {
+        return;
+    };
+    if w.is_empty() {
+        return;
+    }
+    let is_famous = shared
+        .famous_copy_wallets
+        .as_ref()
+        .map_or(false, |s| !s.is_empty() && s.contains(w));
+    if is_famous {
+        state._famous_post_peak_buy_n += 1.0;
+        state._famous_post_peak_buy_bnb += bnb_amount;
+    }
+    let is_smart = shared
+        .smart_money_wallets
+        .as_ref()
+        .map_or(false, |s| !s.is_empty() && s.contains(w));
+    if is_smart {
+        state._smart_post_peak_buy_n += 1.0;
+        state._smart_post_peak_buy_bnb += bnb_amount;
     }
 }

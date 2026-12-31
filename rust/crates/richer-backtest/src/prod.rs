@@ -788,6 +788,25 @@ pub fn init_fa_rosters(fa: &richer_fa::FactorAggregator, init: &FaRosterInit<'_>
         ),
     }
 
+    let wfs_path = init.roster_dir.join(rosters::WALLET_FIRST_SEEN_FILE);
+    match fa.load_wallet_first_seen() {
+        Ok(n) => roster_log_info(
+            init,
+            &format!(
+                "加载自有钱包首次出现名单: {} 个（{}）",
+                n,
+                wfs_path.to_string_lossy()
+            ),
+        ),
+        Err(e) => roster_log_warn(
+            init,
+            &format!(
+                "自有钱包首次出现名单加载失败(fail-open, 新钱包计数仅按进程内动态首见): {}",
+                e.message
+            ),
+        ),
+    }
+
     let gmgn_path = init.roster_dir.join(rosters::GMGN_PROFILED_FILE);
     match fa.load_gmgn_profiled_wallets() {
         Ok(set) => roster_log_info(

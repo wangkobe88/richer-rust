@@ -146,6 +146,7 @@ impl FactorAggregator {
     /// 并按 `_rel_price_trend` 摆动结构填充 `nearestFallLegMaxDrop3sPct`（买入点位
     /// 最邻近的下跌腿内 3 秒最大跌幅 %）。
     pub fn rsi_factors(&self, token: &str) -> Option<richer_core::rsi::RsiFactorSnapshot> {
+        let shared_guard = crate::lock_shared(&self.shared);
         self.states.get(token).map(|s| {
             let mut snap = s.rsi.snapshot();
             let pos = match s._last_position_key.as_deref() {
@@ -271,6 +272,51 @@ impl FactorAggregator {
             }
             snap.entry_rsi_life = s._entry_rsi_life;
             snap.entry_drawdown_from_highest = s._entry_drawdown_from_highest;
+            // 自有画像新钱包尾窗计数：最近 12 笔 tick 买方 / 最近 4s 买入钱包中
+            // 「钱包首次在系统出现 ≤1 天」的去重钱包数（0=无；as-of）。
+            let now_new = s.last_tick_at.unwrap_or(0.0);
+            if now_new > 0.0 {
+                let fs_map = &shared_guard.wallet_first_seen_ms;
+                let is_new = |w: &str| -> bool {
+                    if w.is_empty() {
+                        return false;
+                    }
+                    match fs_map.get(w) {
+                        Some(fs) => {
+                            let age = now_new - *fs;
+                            age >= 0.0 && age <= 86_400_000.0
+                        }
+                        None => false,
+                    }
+                };
+                let mut seen12: std::collections::HashSet<&str> =
+                    std::collections::HashSet::new();
+                for (is_b, w) in &s._tail_tick_events {
+                    if *is_b && !w.is_empty() {
+                        seen12.insert(w.as_str());
+                    }
+                }
+                let c12 = seen12.iter().filter(|w| is_new(w)).count() as f64;
+                let mut seen4: std::collections::HashSet<&str> =
+                    std::collections::HashSet::new();
+                for (t, w) in &s._tail_buy_events {
+                    if *t >= now_new - 4000.0 && !w.is_empty() {
+                        seen4.insert(w.as_str());
+                    }
+                }
+                let c4 = seen4.iter().filter(|w| is_new(w)).count() as f64;
+                snap.tail12_new_wallet_1d = Some(c12);
+                snap.tail4s_new_wallet_1d = Some(c4);
+            } else {
+                snap.tail12_new_wallet_1d = Some(0.0);
+                snap.tail4s_new_wallet_1d = Some(0.0);
+            }
+            snap.famous_post_peak_buy_n = Some(s._famous_post_peak_buy_n);
+            snap.famous_post_peak_buy_bnb =
+                Some(crate::util::round_fixed(s._famous_post_peak_buy_bnb, 4));
+            snap.smart_post_peak_buy_n = Some(s._smart_post_peak_buy_n);
+            snap.smart_post_peak_buy_bnb =
+                Some(crate::util::round_fixed(s._smart_post_peak_buy_bnb, 4));
             snap
         })
     }
