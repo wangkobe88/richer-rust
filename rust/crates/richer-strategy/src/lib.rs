@@ -12,6 +12,7 @@ pub mod ast;
 pub mod condition_evaluator;
 pub mod error;
 pub mod js_value;
+pub mod ml_score;
 pub mod numeric;
 pub mod strategy;
 

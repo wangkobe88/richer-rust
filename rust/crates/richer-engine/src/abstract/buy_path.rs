@@ -459,6 +459,7 @@ impl AbstractEngine {
                     token_address,
                     factor_results_from_jsval(factors),
                 );
+                let fr = richer_strategy::ml_score::inject(&fr).unwrap_or(fr);
                 let token_js = pool_token_to_jsval(&token);
                 let eopts = EvalOptions {
                     exclude_strategy_ids: Some(
@@ -690,6 +691,7 @@ impl AbstractEngine {
                 token_address,
                 factor_results_from_jsval(factors),
             );
+            let fr = richer_strategy::ml_score::inject(&fr).unwrap_or(fr);
             let token_js = pool_token_to_jsval(&token);
             let eopts = excl.as_ref().map(|ids| EvalOptions {
                 exclude_strategy_ids: Some(

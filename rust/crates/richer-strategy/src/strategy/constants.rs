@@ -28,6 +28,8 @@ pub fn get_available_factor_ids_from(fa_keys: &FactorKeySet) -> FactorKeySet {
     for k in HARDCODED_AVAILABLE_FACTOR_IDS {
         out.insert_str(k);
     }
+    // 外部模型推理合成键（条件串可引用；值由引擎评估前注入，未加载模型时 null）
+    out.insert_str(richer_core::synthetic::ML_EARLY_SCORE_KEY);
     out
 }
 

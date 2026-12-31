@@ -96,6 +96,10 @@ pub const PURE_SELL_BUNDLE_BLOCK_COUNT_30S_KEY: &str = "pureSellBundleBlockCount
 /// 最近一个合格「纯卖小额捆绑砸盘块」距 now 秒数（as-of；从未出现/已滑出保留窗 → None）。
 pub const SEC_SINCE_PURE_SELL_BUNDLE_BLOCK_KEY: &str = "secSincePureSellBundleBlock";
 
+/// 外部机器学习模型（早期买点 XGBoost）推理得分；回测/引擎在策略评估前
+/// 由 `richer_strategy::ml_score::inject` 注入（未设 ML_EARLY_MODEL_PATH 时为 null）。
+pub const ML_EARLY_SCORE_KEY: &str = "mlEarlyScore";
+
 // ── 下跌腿内「≥4 钱包小额捆绑卖出块」计数（P49 C 口径门控，T547）──
 /// 合格块条件：卖方钱包数 ≥ 该值（≥4，含 4）。
 pub const DOWN_LEG_SMALL_SELL_BUNDLE_MIN_WALLETS: usize = 4;
@@ -295,7 +299,7 @@ pub fn recent_down_leg_span(
 }
 
 /// 全部派生合成因子键（条件校验 / 未知因子扫描 / 触发键过滤共用单一真相）。
-pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 12] = [
+pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 13] = [
     TAIL_BUY_SHARE4S_KEY,
     TRADABLE_TOTAL_SEC_KEY,
     TRADABLE_AGE_SEC_KEY,
@@ -308,6 +312,7 @@ pub const SYNTHETIC_DERIVED_FACTOR_KEYS: [&str; 12] = [
     TOKEN_AGE_AT_HIGHEST_PRICE_SEC_KEY,
     POST_PEAK_BUY_SHARE_PCT_KEY,
     POST_PEAK_BUY_INTENSITY_PCT_KEY,
+    ML_EARLY_SCORE_KEY,
 ];
 
 /// 每个派生键依赖的 FA 因子键（回测触发子集因子表必须一并载入）。

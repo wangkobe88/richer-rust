@@ -693,6 +693,19 @@ pub enum FactorResults {
 }
 
 impl FactorResults {
+    /// 按字符串键读取因子值（Object / Map / boxed object 统一入口）。
+    pub fn get_str(&self, key: &str) -> Option<&JsValue> {
+        match self {
+            FactorResults::Object(obj) => obj.get_str(key),
+            FactorResults::Map(items) => items.iter().find_map(|(k, v)| match k {
+                JsValue::String(s) if s == key => Some(v),
+                _ => None,
+            }),
+            FactorResults::Other(JsValue::Object(map)) => map.get(key),
+            _ => None,
+        }
+    }
+
     pub fn from_js_value(value: &JsValue) -> Self {
         match value {
             JsValue::Object(map) => FactorResults::Object(FactorObject::from_map(map.clone())),

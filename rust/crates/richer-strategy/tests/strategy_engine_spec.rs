@@ -1574,7 +1574,9 @@ fn strategy_resolved_writeback() {
 #[test]
 fn factor_key_sets_baseline() {
     let fa = get_available_factor_ids();
-    assert_eq!(fa.len(), 490);
+    // 490 baseline + external model synthetic key (mlEarlyScore; injected at eval time)
+    assert_eq!(fa.len(), 491);
+    assert!(fa.contains_str("mlEarlyScore"));
     assert_eq!(FA_BASELINE_FACTOR_IDS.len(), 490);
     assert_eq!(HARDCODED_AVAILABLE_FACTOR_IDS.len(), 59);
     for k in HARDCODED_AVAILABLE_FACTOR_IDS {

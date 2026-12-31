@@ -986,6 +986,9 @@ impl BacktestRuntime {
             }
             factor_results = factor_results.with_token_type(tt);
         }
+        if let Some(fr) = richer_strategy::ml_score::inject(&factor_results) {
+            factor_results = fr;
+        }
         let was_bought = token.status == "bought";
         let strategy: Strategy = {
             let token_js = self.eligibility_token_jsval(token_address, token);
@@ -1052,6 +1055,9 @@ impl BacktestRuntime {
                     Some(tt) => full_fr.with_token_type(tt),
                     None => full_fr,
                 };
+                if let Some(fr) = richer_strategy::ml_score::inject(&factor_results_current) {
+                    factor_results_current = fr;
+                }
                 factors_current_owned = Some(full);
             }
         }
@@ -2641,7 +2647,9 @@ impl LoopRuntime for BacktestRuntime {
                 .as_ref()
                 .map(|k| !k.is_empty())
                 .unwrap_or(false)
-                && !is_bought;
+                && !is_bought
+                // 外部 ML 模型条件需要完整因子表（80 特征）才能算分，跳过廉价预筛子集。
+                && richer_strategy::ml_score::model().is_none();
             // cheap pre-screen
             if use_trigger_map {
                 if let Some(cheap) = self.init.trigger_cheap_keys.as_ref() {
