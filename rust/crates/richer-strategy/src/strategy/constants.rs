@@ -10,8 +10,22 @@ pub const SELL_DEBOUNCE_KEYS: &[&str] = &["debounceMs", "minTicks", "maxWaitMs"]
 /// `SELL_PASS_GATE_IDS` export (`sell-gate-layer.js`).
 pub const SELL_PASS_GATE_IDS: &[&str] = &["weak_zhuang"];
 
+/// Rust-only 税率因子键（与 `richer_fa::TAX_FACTOR_KEYS` 同步；条件可用，
+/// 不进 JS 490 键 probe/对拍宇宙）。
+pub const TAX_FACTOR_KEYS: [&str; 5] = [
+    "buyTaxBps",
+    "sellTaxBps",
+    "taxRoundTripBps",
+    "isTaxToken",
+    "protocolFeeBps",
+];
+
 pub fn fa_baseline_key_set() -> FactorKeySet {
-    FactorKeySet::from_strings(FA_BASELINE_FACTOR_IDS.iter().copied())
+    let mut set = FactorKeySet::from_strings(FA_BASELINE_FACTOR_IDS.iter().copied());
+    for k in TAX_FACTOR_KEYS {
+        set.insert_str(k);
+    }
+    set
 }
 
 pub fn pre_buy_baseline_key_set() -> FactorKeySet {

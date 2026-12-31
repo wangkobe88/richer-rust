@@ -1574,9 +1574,12 @@ fn strategy_resolved_writeback() {
 #[test]
 fn factor_key_sets_baseline() {
     let fa = get_available_factor_ids();
-    // 490 baseline + external model synthetic key (mlEarlyScore; injected at eval time)
-    assert_eq!(fa.len(), 491);
+    // 490 baseline + 5 tax keys + external model synthetic key (mlEarlyScore; injected at eval time)
+    assert_eq!(fa.len(), 496);
     assert!(fa.contains_str("mlEarlyScore"));
+    for k in ["buyTaxBps", "sellTaxBps", "taxRoundTripBps", "isTaxToken", "protocolFeeBps"] {
+        assert!(fa.contains_str(k), "tax key {k} missing");
+    }
     assert_eq!(FA_BASELINE_FACTOR_IDS.len(), 490);
     assert_eq!(HARDCODED_AVAILABLE_FACTOR_IDS.len(), 59);
     for k in HARDCODED_AVAILABLE_FACTOR_IDS {

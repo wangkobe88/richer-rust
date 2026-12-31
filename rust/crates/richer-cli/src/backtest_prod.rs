@@ -535,6 +535,42 @@ impl BacktestEngineRun for ProdBacktestEngine {
             run_load_pipeline(&mut input).map_err(load_err)?
         };
 
+        // 代币税率因子预载（全局 token_tax_profiles；失败只 warn，因子保持 undefined）
+        // + 虚拟/回测成交实际扣费率（协议费 + 代币交易税）注入 BacktestRuntime。
+        match self.db.load_token_tax_profiles(&addresses) {
+            Ok(rows) => {
+                let mut n = 0usize;
+                let mut fee_map: std::collections::HashMap<String, (f64, f64)> =
+                    std::collections::HashMap::new();
+                for row in &rows {
+                    if let Some(addr) = row.get("token_address").and_then(|v| v.as_str()) {
+                        if let Some(snap) = richer_fa::snapshot_from_tax_row(row) {
+                            if let Some(rates) = richer_fa::fee_rates_from_snapshot(&snap) {
+                                fee_map.insert(addr.to_lowercase(), rates);
+                            }
+                            if fa.inner_mut().set_token_tax_factors(Some(addr), snap) {
+                                n += 1;
+                            }
+                        }
+                    }
+                }
+                let fee_n = fee_map.len();
+                runtime.set_token_tax_fees(fee_map);
+                self.logger.log(
+                    LogLevel::Info,
+                    Some(&ctx.record.id),
+                    "BacktestEngine",
+                    &format!("税率因子预载: {} 个 token（实际扣费率 {}/{}）", n, fee_n, addresses.len()),
+                );
+            }
+            Err(e) => self.logger.log(
+                LogLevel::Warn,
+                Some(&ctx.record.id),
+                "BacktestEngine",
+                &format!("token_tax_profiles 批量查询失败（税率因子不注入）: {e}"),
+            ),
+        }
+
         // Speculative flap P0 fit precompute (pure CPU): fits are keyed by the
         // exact first-35-fit-tick fingerprint; FA only consumes a hit on an
         // exact match, otherwise it falls back to the inline fit.

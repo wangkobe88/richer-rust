@@ -134,6 +134,9 @@ pub fn build_backtest_strategy_bundle(
         for k in richer_core::synthetic::SYNTHETIC_DERIVED_FACTOR_KEYS {
             set.insert_str(k);
         }
+        for k in richer_strategy::strategy::TAX_FACTOR_KEYS {
+            set.insert_str(k);
+        }
         set
     };
     let available = get_available_factor_ids_from(&fa_keys);

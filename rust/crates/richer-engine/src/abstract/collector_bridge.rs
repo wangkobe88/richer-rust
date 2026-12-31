@@ -161,6 +161,16 @@ pub struct SharedEngineFa {
 }
 
 impl EngineFa for SharedEngineFa {
+    fn set_token_tax_factors(&mut self, token: &str, snapshot: &Value) -> bool {
+        richer_fa::FactorAggregator::set_token_tax_factors(
+            &mut self.inner.borrow_mut(),
+            Some(token),
+            snapshot.clone(),
+        )
+    }
+    fn get_token_tax_factors(&self, token: &str) -> Option<Value> {
+        richer_fa::FactorAggregator::get_token_tax_factors(&self.inner.borrow(), Some(token))
+    }
     fn set_market_feed_enabled(&mut self, on: bool) {
         let g = self.inner.borrow();
         richer_fa::FactorAggregator::set_market_feed_enabled(&g.shared_handle(), on);
@@ -542,6 +552,14 @@ impl BridgeFactorSink {
 }
 
 impl FactorSink for BridgeFactorSink {
+    fn set_token_tax_profile(&mut self, token: &str, snapshot: &Value) -> bool {
+        richer_fa::FactorAggregator::set_token_tax_factors(
+            &mut self.inner.borrow_mut(),
+            Some(token),
+            snapshot.clone(),
+        )
+    }
+
     fn register_token(&mut self, token: &str, info: &FaRegisterInfo) {
         let now = if info.created_at_ms.is_finite() && info.created_at_ms != 0.0 {
             info.created_at_ms

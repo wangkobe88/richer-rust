@@ -532,6 +532,11 @@ impl BacktestRuntime {
     /// 装载代币生命周期分类配置（调用方按实验开关 + 默认
     /// `config/token-lifecycle/default.json` 解析后传入）；未知因子或
     /// 点位判据引用未定义类别时启动 fail-fast。
+    /// 注入代币级实际扣费率（lowercase addr → (buyRate, sellRate)），回测成交按此扣费。
+    pub fn set_token_tax_fees(&mut self, fees: std::collections::HashMap<String, (f64, f64)>) {
+        self.exec.set_token_tax_fees(fees);
+    }
+
     pub fn set_token_lifecycle_config(&mut self, raw: &Value) -> Result<(), String> {
         let known_keys: HashSet<String> = richer_strategy::FactorKeySets::baseline()
             .fa
