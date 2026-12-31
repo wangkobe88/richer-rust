@@ -47,7 +47,7 @@ def window_name(d):
     return meta.get("window") or os.path.basename(os.path.normpath(d))
 
 
-def load_early(dirs, ref_keys=None, ta_min=0.0, ta_max=12.0, token_age_max=60.0, label=""):
+def load_early(dirs, ref_keys=None, ta_min=0.0, ta_max=12.0, token_age_max=60.0, label="", ta_filter=True):
     Xs, dfs = [], []
     keys_out = list(ref_keys) if ref_keys is not None else None
     for d in dirs:
@@ -73,8 +73,9 @@ def load_early(dirs, ref_keys=None, ta_min=0.0, ta_max=12.0, token_age_max=60.0,
         del raw
         age_i = keys.index("tokenAgeSec") if "tokenAgeSec" in keys else None
         age_arr = arr[:, age_i] if age_i is not None else np.full(nr, np.nan, dtype=np.float32)
-        mask = (np.isfinite(pn) & np.isfinite(ta) & (ta >= ta_min) & (ta < ta_max)
-                & np.isfinite(age_arr) & (age_arr <= token_age_max))
+        mask = np.isfinite(pn) & np.isfinite(age_arr) & (age_arr <= token_age_max)
+        if ta_filter:
+            mask = mask & np.isfinite(ta) & (ta >= ta_min) & (ta < ta_max)
         sel = np.where(mask)[0]
         if keys_out is None:
             keys_out = list(keys)
@@ -223,6 +224,8 @@ def main():
     ap.add_argument("--ta-min", type=float, default=0.0)
     ap.add_argument("--ta-max", type=float, default=12.0)
     ap.add_argument("--token-age-max", type=float, default=60.0)
+    ap.add_argument("--no-ta-filter", action="store_true",
+                    help="只按 tokenAgeSec<=token_age_max 过滤，不要求 tradable_age_sec 区间")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--rounds", type=int, default=3000)
@@ -241,9 +244,11 @@ def main():
     for d in a.test_dir:
         test_dirs.extend([x for x in d.split(",") if x])
 
+    ta_filter = not a.no_ta_filter
     Xtr_raw, dtr, keys = load_early(train_dirs, ref_keys=None,
                                     ta_min=a.ta_min, ta_max=a.ta_max,
-                                    token_age_max=a.token_age_max, label="train")
+                                    token_age_max=a.token_age_max, label="train",
+                                    ta_filter=ta_filter)
     ytr = dtr.pnl_pct.to_numpy(dtype=np.float64)
     uid_tr = dtr.uid.to_numpy()
     print(f"train early rows={len(dtr)} tokens={len(set(uid_tr))} features={len(keys)}", flush=True)
@@ -252,7 +257,8 @@ def main():
     if test_dirs:
         Xte_raw, dte, _ = load_early(test_dirs, ref_keys=keys,
                                      ta_min=a.ta_min, ta_max=a.ta_max,
-                                     token_age_max=a.token_age_max, label="test")
+                                     token_age_max=a.token_age_max, label="test",
+                                     ta_filter=ta_filter)
         print(f"test early rows={len(dte)} tokens={dte.uid.nunique()} windows={sorted(dte.window.unique().tolist())}", flush=True)
         overlap = set(dtr.token_l.unique()) & set(dte.token_l.unique())
         print(f"train/test token overlap={len(overlap)}", flush=True)
