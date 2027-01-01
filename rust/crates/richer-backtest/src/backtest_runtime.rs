@@ -585,12 +585,18 @@ impl BacktestRuntime {
         if self.init.execution_model.is_none() {
             return;
         }
+        let fp = richer_fa::config::FactorParams::with_overrides(
+            self.init.ws_cfg_raw.get("factorParams"),
+        );
+        let min_price_bnb = fp.min_price_update_bnb;
         let mut map: HashMap<String, Vec<richer_core::execution_model::ExecutionTickPoint>> =
             HashMap::new();
         for t in ticks {
             if !(t.block_number.is_finite()
                 && t.block_number > 0.0
                 && t.price_bnb > 0.0
+                && t.bnb_amount.is_finite()
+                && t.bnb_amount >= min_price_bnb
                 && !crate::engine_load::tick_price_outlier_truthy(&t.price_outlier))
             {
                 continue;

@@ -2184,6 +2184,7 @@ pub fn generate_ml_dataset(
         } else {
             None
         };
+        let min_price_bnb = fa.inner().factor_params().min_price_update_bnb;
         let exec_points: Vec<richer_core::execution_model::ExecutionTickPoint> = tok_ticks
             .iter()
             .filter(|t| {
@@ -2191,6 +2192,8 @@ pub fn generate_ml_dataset(
                     && t.block_number > 0.0
                     && t.price_bnb.is_finite()
                     && t.price_bnb > 0.0
+                    && t.bnb_amount.is_finite()
+                    && t.bnb_amount >= min_price_bnb
                     && !tick_price_outlier_truthy(&t.price_outlier)
             })
             .map(|t| richer_core::execution_model::ExecutionTickPoint {
