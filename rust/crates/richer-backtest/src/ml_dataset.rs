@@ -129,9 +129,10 @@ enum LegShape {
     PeakMin(f64),
     /// secSinceEntrySmallSellBundle <= max_sec AND drawdown <= dd_max_pct
     Esb { max_sec: f64, dd_max_pct: f64 },
-    /// Condition references entry-relative holdDuration: evaluate per open entry
-    /// every tick (no market-only prefilter).
-    HoldDurationGate,
+    /// Condition references entry-relative holdDuration (threshold parsed from
+    /// `holdDuration >=/> N`): gate on market keys once per tick, then only
+    /// consider open entries whose hold duration reaches the threshold.
+    HoldDurationGate(f64),
 }
 
 #[derive(Debug, Clone)]
@@ -273,7 +274,11 @@ impl SellPack {
                 || cond.contains("drawdownFromHighestSinceLastBuy");
             let has_entry_keys = has_profit || has_peak || has_esb;
             let shape = if has_hold {
-                LegShape::HoldDurationGate
+                let (_, thr) = parse_after_key(&cond, "holdDuration", &[">=", ">"])
+                    .ok_or_else(|| {
+                        format!("ml-dataset: 卖腿 {} holdDuration 阈值解析失败", id)
+                    })?;
+                LegShape::HoldDurationGate(thr)
             } else if !has_entry_keys {
                 LegShape::MarketOnly
             } else if has_peak {
@@ -1220,10 +1225,25 @@ impl<'a> TokenSim<'a> {
                 LegShape::Esb { .. } => {
                     need_esb = true;
                 }
-                LegShape::HoldDurationGate => {
-                    for id in self.open_ids.iter().copied() {
-                        if !self.entries[id].closed {
-                            cand.push(id);
+                LegShape::HoldDurationGate(thr) => {
+                    let gate = !matches!(
+                        self.evaluator.evaluate_tri(
+                            richer_strategy::ConditionInput::Str(&leg.condition_text),
+                            &market_fr,
+                            KnownKeys::Set(&self.pack.market_known)
+                        ),
+                        Ok(Some(false))
+                    );
+                    if gate {
+                        for id in self.open_ids.iter().copied() {
+                            let e = &self.entries[id];
+                            if !e.closed
+                                && ts.is_finite()
+                                && e.fire_ts.is_finite()
+                                && (ts - e.fire_ts) / 1000.0 >= thr
+                            {
+                                cand.push(id);
+                            }
                         }
                     }
                 }
@@ -1356,10 +1376,25 @@ impl<'a> TokenSim<'a> {
                         }
                     }
                 }
-                LegShape::HoldDurationGate => {
-                    for id in self.open_ids.iter().copied() {
-                        if !self.entries[id].closed {
-                            cand.push(id);
+                LegShape::HoldDurationGate(thr) => {
+                    let gate = !matches!(
+                        self.evaluator.evaluate_tri(
+                            richer_strategy::ConditionInput::Str(&leg.condition_text),
+                            &market_fr,
+                            KnownKeys::Set(&self.pack.market_known)
+                        ),
+                        Ok(Some(false))
+                    );
+                    if gate {
+                        for id in self.open_ids.iter().copied() {
+                            let e = &self.entries[id];
+                            if !e.closed
+                                && grid_ts.is_finite()
+                                && e.fire_ts.is_finite()
+                                && (grid_ts - e.fire_ts) / 1000.0 >= thr
+                            {
+                                cand.push(id);
+                            }
                         }
                     }
                 }
