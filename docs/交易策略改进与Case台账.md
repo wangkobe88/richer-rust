@@ -15669,3 +15669,5 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **特征重选**：新 top80 `/home/ubuntu/ml-new-split/top80_exec_features.json` 与旧 top80 重合 53/80（top20 共享16/20；旧 top1 rsiLifeDelta / earlyReturn 跌出）；新 top5=`bundledAvgTradeBnb300`/`tradedBlkCountSinceFirstBigBuy08`/`holderTrendStrengthScore`/`buyVolumeBnbSinceFirstBigBuy05`/`top3HolderShare`。
 - **新标签重训（9窗 train; old4 test; gross; tax≤600; 4折）**：新 top80 `c50 q0.97` TEST 105票/+16.89%/胜77.1%/4窗正（OOF 1091/+10.48%）；`c200 q0.98` TEST 111票/+12.92%/胜63.1%/3窗正；旧 top80 对照 `c200 q0.98` TEST 93票/+16.42%/胜61.3%/4窗正。产物 `/home/ubuntu/ml-new-split/models_exec_reselect/`、`models_exec_oldfeat/`、`res_exec_*_train.json`；未上线，待 old4 引擎回测定选。
 - **实验保留**：v1/v2/v3 与 `f51ef2ca` 均保留；r8 `54a9ac0b` 虚拟仍跑旧模型。
+
+- **T573 补丁（`63d040d`、`8af88e4`）**：执行价 tick 索引改为 FA `accept_price` 同款动态离群过滤（最近≤5 中位、1000 倍；保留尘价），修复 T0 异常 fourmeme tick（price 6e-47）造成的 11 行极端标签；Python 标签重算同步并重跑 13 窗（仅 T0 12 行 entry fill 变化，T0 max pnl 1002.8、outlier 0），Rust/Python 5-token 对拍再验 maxrel=0；重训指标不变（train2 产物）。
