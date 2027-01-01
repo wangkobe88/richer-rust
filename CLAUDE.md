@@ -100,6 +100,7 @@ cargo test --manifest-path rust/Cargo.toml --workspace --offline   # 本仓库�
 - Rust workspace：`rust/`（`source "$HOME/.cargo/env"` 后 `cargo test --manifest-path rust/Cargo.toml --workspace --offline`；`cargo run --manifest-path rust/Cargo.toml -p richer-cli -- status`）
 - 对拍（oracle 保留）：`node scripts/rust-parity/compare.cjs --js a.json --rust b.json`（单测 `_test_rust_parity_compare`）；矩阵重提取 `node scripts/rust-parity/extract-matrix.cjs`
 - Agent 团队：`plugins/rust-migration/agents/rm-{lead,pm,js-archaeologist,rust-dev,integration-dev,qa,live-ops}.md`（分阶段人工 Gate 审批；实盘 JS 继续跑 + Rust 影子对拍；停用模块不迁，**pointType/判据/臂全量迁移含 active:false，逐项开启对拍**）
+- Alpha Loop Agent 团队（交易策略算法持续改进）：`plugins/alpha-loop/agents/alpha-{lead,badcase-analyst,factor-architect,factor-dev,ml-trainer,backtest-runner,sell-analyst,skeptic}.md` + skill `/alpha-loop:improve`；流程见 `plugins/alpha-loop/references/workflow.md`（Bad Case→因子缺口/卖出归因→因子规格/实现→标签/重训/测试→五窗 A/B→怀疑者审查→持续迭代；实盘默认禁止、删实验须用户裁定）
 - 旧 JS 冻结 tag/迁移报告见 `richer-js` 仓库（`legacy-js-final-20261225`、`docs/rust-migration/gates/rust-js-runtime-seal-report.md`）
 
 ## 单测

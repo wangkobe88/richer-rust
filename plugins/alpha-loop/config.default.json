@@ -1,0 +1,72 @@
+{
+  "runRoot": "alpha-loop-runs",
+  "remote182": {
+    "note": "重活/大数据一律在 182 服务器执行；SSH 凭据与连接方式见用户全局配置/auto-memory remote-servers（本机已有免密或密钥）",
+    "repoRoot": "/home/ubuntu/richer-rust",
+    "mlWorktree": "/home/ubuntu/richer-ml-engine",
+    "mlDir": "/home/ubuntu/ml-new-split",
+    "binary": "/home/ubuntu/ml-engine-target/release/richer-cli",
+    "tickCache": "/home/ubuntu/richer-ml-engine/data/tick-cache/backtest"
+  },
+  "datasets": {
+    "root": "/home/ubuntu/ml-new-split/sellv2",
+    "trainWindows": ["w3", "w2", "w1", "w0", "wp1", "g05", "g06", "g13-trunc", "T0"],
+    "testWindows": ["g01", "g02", "g03", "g04"],
+    "forwardWindow": "fwd8a13",
+    "featureFileOldTop80": "/home/ubuntu/ml-new-split/top80_exec_features.json",
+    "featureFileSellv2Selected": "/home/ubuntu/ml-new-split/top80_sellv2_features.json",
+    "taxProfiles": "/home/ubuntu/ml-new-split/tax_profiles_datasets.json"
+  },
+  "scripts182": {
+    "labelRecompute": "/home/ubuntu/ml-new-split/scripts_tax/recompute_exec_labels.py",
+    "trainSweep": "/home/ubuntu/ml-new-split/scripts_tax/ml_early_tax_sweep.py",
+    "featureSelect": "/home/ubuntu/ml-new-split/scripts_tax/select_sellv2_features.py",
+    "datasetBuilderSellv2": "/home/ubuntu/ml-new-split/scripts_tax/build_sellv2_datasets.cjs",
+    "abVariantRunner": "/home/ubuntu/ml-new-split/scripts_tax/sell_iter_run_variant.cjs"
+  },
+  "baseline": {
+    "asOf": "2027-01-01",
+    "model": {
+      "name": "c50_base_sellv2_oldtop80",
+      "path": "/home/ubuntu/ml-new-split/models_sellv2_oldfeat/c50_base.json",
+      "sha256": "2e764069e7f49f37b22638e37bb236462841968e15ec68e71bdf04de5280806c",
+      "version": "T575-sellv2-oldtop-c50-q95-rsi1",
+      "threshold": 3.3739761114120483,
+      "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 3.3739761114120483 AND taxRoundTripBps <= 600"
+    },
+    "packId": "4bd55902-96c9-4350-a42e-698c2f08a278",
+    "packName": "trading-ml-sellv2-old-c50-q95-rsi1-20270101",
+    "virtualExperimentId": "31d3b34c-dbbc-49b5-81cb-8100758caae1",
+    "executionModel": {
+      "enabled": true,
+      "delayBlocks": 1,
+      "buyImpactBps": 0,
+      "sellImpactBps": 0,
+      "anchorFillPrice": false
+    },
+    "taxFilter": {"maxRoundTripBps": 600},
+    "positionManagement": {"perCardBNB": 0.001},
+    "metrics": {
+      "old4": {"tokens": 335, "winRatePct": 38.81, "netBnb": 0.131186, "roiPct": 9.54},
+      "fwd8a13": {"tokens": 33, "winRatePct": 30.3, "netBnb": 0.007343, "roiPct": 5.42}
+    }
+  },
+  "acceptance": {
+    "primaryMetrics": ["winRatePct", "roiPct"],
+    "secondaryMetrics": ["netBnb", "tokens", "perWindowDirection"],
+    "requireWindows": ["g01", "g02", "g03", "g04", "fwd8a13"],
+    "minOld4PositiveWindows": 4,
+    "allowFwdSmallRegressionUnlessExplained": true,
+    "requireSkepticReview": true,
+    "requireEngineAB": true,
+    "requireZeroIntegrityErrors": true,
+    "note": "优先胜率+收益率；净额与交易频次同时报告；不得以单票/单窗口/薄样本过拟合结论上线；fwd8a13 窗口短、样本少，小幅波动可解释，但不能忽略明显回归"
+  },
+  "limits": {
+    "maxIterationsPerRun": 8,
+    "maxConcurrentBacktests": 2,
+    "maxConcurrentDatasetJobs": 4,
+    "noLiveWithoutUserApproval": true,
+    "noDeleteExperiments": true
+  }
+}

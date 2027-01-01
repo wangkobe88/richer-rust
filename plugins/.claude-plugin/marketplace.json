@@ -14,6 +14,11 @@
       "name": "rust-migration",
       "source": "./rust-migration",
       "description": "richer-js 后端现役面全量迁移 Rust Agent 团队（Lead/PM/JS语义/Rust研发/集成/QA/运维）"
+    },
+    {
+      "name": "alpha-loop",
+      "source": "./alpha-loop",
+      "description": "交易策略算法持续改进 Agent Team：Bad Case 因子归因→因子设计/实现→标签/特征重训测试→引擎 A/B→卖侧联动→持续迭代"
     }
   ]
 }
