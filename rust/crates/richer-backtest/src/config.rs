@@ -92,6 +92,8 @@ pub struct BacktestConfig {
     pub ml_model: Option<Arc<LoadedModel>>,
     /// 实验级税率过滤 `config.taxFilter.maxRoundTripBps`（缺失/超线 fail-closed 不买）。
     pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
+    /// 实验级执行价模型 `config.executionModel`（next-block 成交 + 冲击 bps）。
+    pub execution_model: Option<richer_core::execution_model::ExecutionModelConfig>,
     pub source_experiment_id: Option<String>,
     pub case_collection_id: Option<String>,
     pub allow_partial_case_sync: bool,
@@ -554,6 +556,9 @@ pub fn parse_backtest_config(
     };
     let tax_filter = richer_core::tax_filter::parse_tax_filter_config(exp_serde.get("taxFilter"))
         .map_err(ConfigError)?;
+    let execution_model =
+        richer_core::execution_model::parse_execution_model_config(exp_serde.get("executionModel"))
+            .map_err(ConfigError)?;
     Ok(BacktestConfig {
         experiment_id: None,
         platform,
@@ -564,6 +569,7 @@ pub fn parse_backtest_config(
         experiment_config: experiment_config.clone(),
         ml_model,
         tax_filter,
+        execution_model,
         source_experiment_id,
         case_collection_id,
         allow_partial_case_sync: strict_true(bt.get("allowPartialCaseSync")),

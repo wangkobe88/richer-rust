@@ -207,3 +207,38 @@ fn backtest_tax_filter_config_parse_and_fail_fast() {
     .unwrap();
     assert!(parse_backtest_config(&bad, None, false).is_err());
 }
+
+#[test]
+fn backtest_execution_model_config_parse_and_fail_fast() {
+    use richer_backtest::config::parse_backtest_config;
+    let ok = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"executionModel":{"enabled":true,"delayBlocks":2,"buyImpactBps":150,"sellImpactBps":200}}"#,
+    )
+    .unwrap();
+    let cfg = parse_backtest_config(&ok, None, false).unwrap();
+    let m = cfg.execution_model.unwrap();
+    assert_eq!(m.delay_blocks, 2);
+    assert_eq!(m.buy_impact_bps, 150.0);
+    assert_eq!(m.sell_impact_bps, 200.0);
+    let plain = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&plain, None, false)
+        .unwrap()
+        .execution_model
+        .is_none());
+    let off = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"executionModel":{"enabled":false}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&off, None, false)
+        .unwrap()
+        .execution_model
+        .is_none());
+    let bad = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"executionModel":{"delayBlocks":0}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&bad, None, false).is_err());
+}

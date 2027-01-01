@@ -1,0 +1,223 @@
+//! Experiment-level execution price model (`config.executionModel`).
+//!
+//! Signal evaluation remains at the trigger tick.  When enabled:
+//! - Backtest / ML-dataset fills use the first tick of the same token in a
+//!   later block (`delayBlocks`, default 1), plus optional explicit adverse
+//!   price impact (`buyImpactBps` / `sellImpactBps`).
+//! - Virtual/live engine fills apply the configured adverse impact bps to the
+//!   virtual signal-tick price (live uses actual on-chain fills unchanged).
+//!
+//! Absent / null / `enabled: false` => None (legacy same-tick behavior).
+
+use serde_json::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExecutionModelConfig {
+    /// Minimum block distance from the trigger tick block (>= 1).
+    pub delay_blocks: u32,
+    /// Adverse price impact for buys in basis points (fill = raw * (1 + bps/10000)).
+    pub buy_impact_bps: f64,
+    /// Adverse price impact for sells in basis points (fill = raw * (1 - bps/10000)).
+    pub sell_impact_bps: f64,
+}
+
+impl ExecutionModelConfig {
+    pub fn buy_fill_price(&self, raw: f64) -> f64 {
+        raw * (1.0 + self.buy_impact_bps / 10_000.0)
+    }
+
+    pub fn sell_fill_price(&self, raw: f64) -> f64 {
+        raw * (1.0 - self.sell_impact_bps / 10_000.0)
+    }
+
+    pub fn fill_price(&self, raw: f64, is_buy: bool) -> f64 {
+        if is_buy {
+            self.buy_fill_price(raw)
+        } else {
+            self.sell_fill_price(raw)
+        }
+    }
+}
+
+
+/// 一笔可用于执行价查表的 tick 价格点（按链上真序排列）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExecutionTickPoint {
+    pub block: f64,
+    pub price_bnb: f64,
+    pub price_usd: Option<f64>,
+}
+
+/// 解析可成交价：触发块之后首个满足 `block >= trigger_block + delayBlocks`
+/// 的价格点作为原始成交价；无后续点（或 trigger_block 缺失）回落信号价。
+/// 最后统一叠加买卖不利冲击 bps。
+pub fn resolve_execution_fill(
+    points: Option<&[ExecutionTickPoint]>,
+    trigger_block: Option<f64>,
+    cfg: Option<ExecutionModelConfig>,
+    is_buy: bool,
+    raw_usd: f64,
+    raw_bnb: f64,
+) -> (f64, f64) {
+    let Some(cfg) = cfg else {
+        return (raw_usd, raw_bnb);
+    };
+    let mut fill_usd = raw_usd;
+    let mut fill_bnb = raw_bnb;
+    if let (Some(tb), Some(pts)) = (trigger_block.filter(|v| v.is_finite() && *v > 0.0), points) {
+        let target = tb + cfg.delay_blocks as f64;
+        let mut lo = 0usize;
+        let mut hi = pts.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let p = &pts[mid];
+            if p.block.is_finite() && p.block >= target && p.block > tb {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        if let Some(p) = pts.get(lo) {
+            if p.price_bnb.is_finite() && p.price_bnb > 0.0 {
+                fill_bnb = p.price_bnb;
+                fill_usd = match p.price_usd {
+                    Some(v) if v.is_finite() && v > 0.0 => v,
+                    _ if raw_bnb > 0.0 && raw_usd > 0.0 => {
+                        raw_usd * (p.price_bnb / raw_bnb)
+                    }
+                    _ => raw_usd,
+                };
+            }
+        }
+    }
+    if fill_usd.is_finite() && fill_usd > 0.0 {
+        fill_usd = cfg.fill_price(fill_usd, is_buy);
+    }
+    if fill_bnb.is_finite() && fill_bnb > 0.0 {
+        fill_bnb = cfg.fill_price(fill_bnb, is_buy);
+    }
+    (fill_usd, fill_bnb)
+}
+
+/// Parse top-level `config.executionModel`.
+/// - absent / null / `enabled:false` => `Ok(None)`
+/// - object with optional `delayBlocks` (default 1), `buyImpactBps` (default 0),
+///   `sellImpactBps` (default 0) => `Ok(Some(..))`
+/// - unknown keys / wrong types / out-of-range values => Err
+pub fn parse_execution_model_config(
+    v: Option<&Value>,
+) -> Result<Option<ExecutionModelConfig>, String> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(m)) => {
+            for k in m.keys() {
+                if k != "enabled" && k != "delayBlocks" && k != "buyImpactBps" && k != "sellImpactBps" {
+                    return Err(format!("executionModel 含未知键: {k}"));
+                }
+            }
+            let enabled = match m.get("enabled") {
+                None | Some(Value::Null) => true,
+                Some(Value::Bool(b)) => *b,
+                Some(_) => return Err("executionModel.enabled 必须是布尔值".to_string()),
+            };
+            if !enabled {
+                return Ok(None);
+            }
+            let delay_blocks = match m.get("delayBlocks") {
+                None | Some(Value::Null) => 1u32,
+                Some(Value::Number(n)) => {
+                    let f = n.as_f64().ok_or_else(|| "executionModel.delayBlocks 必须是整数".to_string())?;
+                    if !f.is_finite() || f.fract() != 0.0 || f < 1.0 || f > 1000.0 {
+                        return Err("executionModel.delayBlocks 必须是 1..=1000 的整数".to_string());
+                    }
+                    f as u32
+                }
+                Some(_) => return Err("executionModel.delayBlocks 必须是整数".to_string()),
+            };
+            let parse_bps = |key: &str| -> Result<f64, String> {
+                match m.get(key) {
+                    None | Some(Value::Null) => Ok(0.0),
+                    Some(Value::Number(n)) => {
+                        let f = n.as_f64().ok_or_else(|| format!("executionModel.{key} 必须是有限数字"))?;
+                        if !f.is_finite() || f < 0.0 || f >= 10_000.0 {
+                            return Err(format!("executionModel.{key} 必须在 [0, 10000) 内"));
+                        }
+                        Ok(f)
+                    }
+                    Some(_) => Err(format!("executionModel.{key} 必须是有限数字")),
+                }
+            };
+            let buy_impact_bps = parse_bps("buyImpactBps")?;
+            let sell_impact_bps = parse_bps("sellImpactBps")?;
+            Ok(Some(ExecutionModelConfig {
+                delay_blocks,
+                buy_impact_bps,
+                sell_impact_bps,
+            }))
+        }
+        Some(_) => Err("executionModel 必须是对象".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parse_and_fill_semantics() {
+        assert!(parse_execution_model_config(None).unwrap().is_none());
+        assert!(parse_execution_model_config(Some(&json!(null))).unwrap().is_none());
+        assert!(parse_execution_model_config(Some(&json!({"enabled": false}))).unwrap().is_none());
+        let cfg = parse_execution_model_config(Some(&json!({}))).unwrap().unwrap();
+        assert_eq!(cfg.delay_blocks, 1);
+        assert_eq!(cfg.buy_impact_bps, 0.0);
+        assert_eq!(cfg.sell_impact_bps, 0.0);
+        let cfg = parse_execution_model_config(Some(&json!({
+            "delayBlocks": 2,
+            "buyImpactBps": 150.0,
+            "sellImpactBps": 200.0
+        })))
+        .unwrap()
+        .unwrap();
+        assert_eq!(cfg.delay_blocks, 2);
+        assert!((cfg.buy_fill_price(100.0) - 101.5).abs() < 1e-12);
+        assert!((cfg.sell_fill_price(100.0) - 98.0).abs() < 1e-12);
+        assert!(parse_execution_model_config(Some(&json!({"delayBlocks": 0}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!({"delayBlocks": 1.5}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!({"buyImpactBps": -1}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!({"sellImpactBps": 10000}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!({"x": 1}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!("yes"))).is_err());
+    }
+
+    #[test]
+    fn resolve_next_block_fill_and_impact() {
+        let cfg = ExecutionModelConfig {
+            delay_blocks: 1,
+            buy_impact_bps: 100.0,
+            sell_impact_bps: 100.0,
+        };
+        let pts = vec![
+            ExecutionTickPoint { block: 100.0, price_bnb: 1.0, price_usd: Some(10.0) },
+            ExecutionTickPoint { block: 100.0, price_bnb: 2.0, price_usd: Some(20.0) },
+            ExecutionTickPoint { block: 101.0, price_bnb: 3.0, price_usd: Some(30.0) },
+            ExecutionTickPoint { block: 102.0, price_bnb: 4.0, price_usd: None },
+        ];
+        // same block ignored; first tick of next block selected; buy impact +1%
+        let (usd, bnb) = resolve_execution_fill(Some(&pts), Some(100.0), Some(cfg), true, 10.0, 1.0);
+        assert!((usd - 30.3).abs() < 1e-9);
+        assert!((bnb - 3.03).abs() < 1e-9);
+        // delayBlocks=2 selects block 102, usd derived from bnb ratio; sell impact -1%
+        let cfg2 = ExecutionModelConfig { delay_blocks: 2, ..cfg };
+        let (usd, bnb) = resolve_execution_fill(Some(&pts), Some(100.0), Some(cfg2), false, 10.0, 1.0);
+        assert!((usd - 39.6).abs() < 1e-9);
+        assert!((bnb - 3.96).abs() < 1e-9);
+        // no later point -> fallback raw + impact
+        let (usd, _) = resolve_execution_fill(Some(&pts), Some(102.0), Some(cfg), true, 10.0, 1.0);
+        assert!((usd - 10.1).abs() < 1e-9);
+        // cfg absent -> unchanged
+        let (usd, bnb) = resolve_execution_fill(Some(&pts), Some(100.0), None, true, 10.0, 1.0);
+        assert_eq!((usd, bnb), (10.0, 1.0));
+    }
+}

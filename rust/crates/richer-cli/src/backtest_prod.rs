@@ -587,6 +587,8 @@ impl BacktestEngineRun for ProdBacktestEngine {
             );
             fa.inner_mut().seed_flap_fit_cache(seed);
         }
+        // 执行价模型：预索引 ticks（next-block 成交查价；未启用 executionModel 时内部 no-op）
+        runtime.set_execution_ticks(&pipeline.ticks);
         let mut replay_cfg = ReplayConfig::from_backtest(&cfg, &bundle);
         replay_cfg.processed_data_points = pipeline.processed_data_points as u64;
         replay_cfg.graduation_trace_token_meta_key_order = Some(addresses.clone());

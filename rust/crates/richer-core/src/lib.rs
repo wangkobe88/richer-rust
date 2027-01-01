@@ -11,6 +11,7 @@ pub mod decimal;
 pub mod dotenv;
 pub mod error;
 pub mod fa_pure_monitors;
+pub mod execution_model;
 pub mod fa_shared_constants;
 pub mod fp_retry_tracker;
 pub mod js;

@@ -121,6 +121,26 @@ fn jsval_to_serde(v: &JsVal) -> Value {
     jsval_to_json(v)
 }
 
+fn parse_block_number_value(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64().filter(|x| x.is_finite() && *x > 0.0),
+        Value::String(s) => s.trim().parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0),
+        _ => None,
+    }
+}
+
+fn tick_block_number_from_value(v: &Value) -> Option<f64> {
+    v.get("block_number").and_then(parse_block_number_value)
+}
+
+fn replay_tick_block_number(t: &ReplayTick) -> Option<f64> {
+    if t.block_number.is_finite() && t.block_number > 0.0 {
+        Some(t.block_number)
+    } else {
+        None
+    }
+}
+
 /// Experiment-level tax filter check for backtest buy evaluation.
 fn tax_filter_allows_factors(
     filter: Option<richer_core::tax_filter::TaxFilterConfig>,
@@ -162,6 +182,8 @@ pub struct RuntimeInit {
     pub ml_model: Option<Arc<richer_strategy::ml_score::LoadedModel>>,
     /// 实验级税率过滤（`config.taxFilter.maxRoundTripBps`；缺失/超线 fail-closed）。
     pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
+    /// 实验级执行价模型（`config.executionModel`）。
+    pub execution_model: Option<richer_core::execution_model::ExecutionModelConfig>,
 }
 
 impl RuntimeInit {
@@ -202,6 +224,7 @@ impl RuntimeInit {
             sg_excluded_ids: bundle.sg_excluded_ids.clone(),
             ml_model: base.ml_model.clone(),
             tax_filter: base.tax_filter,
+            execution_model: base.execution_model,
         })
     }
 }
@@ -472,6 +495,8 @@ pub struct BacktestRuntime {
     strategy_ids: Vec<String>,
     /// 点位模式类型配置（`config/pattern-types/default.json` 解析产物；None=不产出 patternType 元数据）。
     pattern_type_config: Option<PatternTypeConfig>,
+    /// 执行价模型：token → 按链上顺序的 tick 价格点（仅 executionModel 启用时构建）。
+    exec_ticks: HashMap<String, Vec<richer_core::execution_model::ExecutionTickPoint>>,
 }
 
 /// 生命周期段落库批大小（PostgREST 一次 upsert 的段数上限）。
@@ -543,6 +568,7 @@ impl BacktestRuntime {
             lifecycle_needed_keys: Vec::new(),
             strategy_ids,
             pattern_type_config: None,
+            exec_ticks: HashMap::new(),
         })
     }
 
@@ -552,6 +578,54 @@ impl BacktestRuntime {
     /// 注入代币级实际扣费率（lowercase addr → (buyRate, sellRate)），回测成交按此扣费。
     pub fn set_token_tax_fees(&mut self, fees: std::collections::HashMap<String, (f64, f64)>) {
         self.exec.set_token_tax_fees(fees);
+    }
+
+    /// 执行价模型：预索引每笔 token 的 tick 价格（按链上真序），供 next-block 成交查价。
+    pub fn set_execution_ticks(&mut self, ticks: &[crate::engine_load::ReplayTick]) {
+        if self.init.execution_model.is_none() {
+            return;
+        }
+        let mut map: HashMap<String, Vec<richer_core::execution_model::ExecutionTickPoint>> =
+            HashMap::new();
+        for t in ticks {
+            if !(t.block_number.is_finite()
+                && t.block_number > 0.0
+                && t.price_bnb > 0.0
+                && !crate::engine_load::tick_price_outlier_truthy(&t.price_outlier))
+            {
+                continue;
+            }
+            map.entry(t.token_address.clone()).or_default().push(
+                richer_core::execution_model::ExecutionTickPoint {
+                    block: t.block_number,
+                    price_bnb: t.price_bnb,
+                    price_usd: t.price_usd.filter(|v| v.is_finite() && *v > 0.0),
+                },
+            );
+        }
+        self.exec_ticks = map;
+    }
+
+    /// 执行价模型：以触发 tick 所在区块为锚，取同 token 后续区块首笔 tick 价格
+    /// （`delayBlocks` 缺省 1），再叠加买卖不利冲击 bps；无后续可成交 tick 或
+    /// 触发区块缺失时回落信号价 + 冲击 bps（真实挂单仍会对曲线成交）。
+    fn execution_fill_price(
+        &self,
+        token_address: &str,
+        trigger_block: Option<f64>,
+        is_buy: bool,
+        raw_price_usd: f64,
+        raw_price_bnb: f64,
+    ) -> (f64, f64) {
+        let points = self.exec_ticks.get(token_address).map(|v| v.as_slice());
+        richer_core::execution_model::resolve_execution_fill(
+            points,
+            trigger_block,
+            self.init.execution_model,
+            is_buy,
+            raw_price_usd,
+            raw_price_bnb,
+        )
     }
 
     pub fn set_token_lifecycle_config(&mut self, raw: &Value) -> Result<(), String> {
@@ -1119,6 +1193,14 @@ impl BacktestRuntime {
         // 10. mark buy fire
         let fire_price_bnb = factor_field_number(factors_ref, "currentPriceBnb").unwrap_or(0.0);
         ctx.fa.mark_buy_fire(token_address, fire_price_bnb);
+        let trigger_block = tick.and_then(tick_block_number_from_value);
+        let (exec_price_usd, _exec_price_bnb) = self.execution_fill_price(
+            token_address,
+            trigger_block,
+            true,
+            latest_price,
+            fire_price_bnb,
+        );
 
         // 12. signal construction / insert
         // 合成因子（tokenType + RSI 系列）进入信号因子快照/trendFactors，信号卡才能展示实际分类与 RSI 值
@@ -1323,7 +1405,7 @@ impl BacktestRuntime {
         let result = self.exec.execute_buy(
             token_address,
             token.symbol.as_deref().unwrap_or_default(),
-            latest_price,
+            exec_price_usd,
             signal_id.as_deref(),
             signal_cards.as_ref(),
             Value::Object(trade_meta),
@@ -1377,7 +1459,7 @@ impl BacktestRuntime {
                 state.mark_token_bought(
                     token_address,
                     Some("bsc"),
-                    Some(latest_price),
+                    Some(exec_price_usd),
                     Some(now_ts),
                 );
             }
@@ -1438,7 +1520,7 @@ impl BacktestRuntime {
                     .map(|s| s.current_price_bnb)
                     .unwrap_or(0.0);
                 ctx.fa
-                    .set_buy_state_default(token_address, buy_price_bnb, latest_price, now_ts, now_ts, now_ts);
+                    .set_buy_state_default(token_address, buy_price_bnb, exec_price_usd, now_ts, now_ts, now_ts);
                 ctx.fa.mark_bought_by_point_type(token_address, None);
                 let entry_rsi_life = rsi_snapshot.as_ref().and_then(|s| s.rsi_life);
                 let entry_drawdown = factor_field_number(factors, "drawdownFromHighest");
@@ -1489,7 +1571,7 @@ impl BacktestRuntime {
                 &format!(
                     "✅ 买入成功(回放) | {} price={} amount={}",
                     token.symbol.clone().unwrap_or_default(),
-                    latest_price,
+                    exec_price_usd,
                     result.amount_in_bnb.unwrap_or(0.0)
                 ),
             );
@@ -1523,7 +1605,7 @@ impl BacktestRuntime {
                         None,
                         &gfactors,
                         now_ts,
-                        None,
+                        tick.and_then(tick_block_number_from_value),
                         None,
                         None,
                         ctx,
@@ -1813,7 +1895,7 @@ impl BacktestRuntime {
                 Some(&strategy),
                 factors,
                 now_ts,
-                tick,
+                tick.and_then(replay_tick_block_number),
                 gate_layers.as_ref(),
                 Some(trace),
                 ctx,
@@ -1847,6 +1929,7 @@ impl BacktestRuntime {
                     token_address,
                     fire_ts,
                     info.as_ref(),
+                    tick.and_then(replay_tick_block_number),
                     ctx,
                     state,
                 );
@@ -1860,6 +1943,7 @@ impl BacktestRuntime {
         token_address: &str,
         now_ts: f64,
         fire_info: Option<&FireInfo>,
+        trigger_block: Option<f64>,
         ctx: &mut ReplayCtx,
         state: &mut ReplayState,
     ) -> TradeOutcome {
@@ -1954,7 +2038,7 @@ impl BacktestRuntime {
             Some(&strategy),
             &factors,
             now_ts,
-            None,
+            trigger_block,
             gate_layers.as_ref(),
             trace,
             ctx,
@@ -1972,7 +2056,7 @@ impl BacktestRuntime {
         strategy: Option<&Strategy>,
         factors: &FactorMap,
         now_ts: f64,
-        tick: Option<&ReplayTick>,
+        trigger_block: Option<f64>,
         sell_gate_layers: Option<&Value>,
         debounce_trace: Option<Value>,
         ctx: &mut ReplayCtx,
@@ -1989,7 +2073,7 @@ impl BacktestRuntime {
             strategy,
             factors,
             now_ts,
-            tick,
+            trigger_block,
             sell_gate_layers,
             debounce_trace,
             ctx,
@@ -2007,7 +2091,7 @@ impl BacktestRuntime {
         strategy: Option<&Strategy>,
         factors: &FactorMap,
         now_ts: f64,
-        _tick: Option<&ReplayTick>,
+        trigger_block: Option<f64>,
         sell_gate_layers: Option<&Value>,
         debounce_trace: Option<Value>,
         ctx: &mut ReplayCtx,
@@ -2179,10 +2263,18 @@ impl BacktestRuntime {
         if let Some(ct) = card_trade.as_ref() {
             tmeta.insert("cardTrade".into(), ct.to_json());
         }
+        let signal_price_bnb = factor_field_number(factors, "currentPriceBnb").unwrap_or(0.0);
+        let (exec_price_usd, _exec_price_bnb) = self.execution_fill_price(
+            &addr,
+            trigger_block,
+            false,
+            latest_price,
+            signal_price_bnb,
+        );
         let result = self.exec.execute_sell(
             &addr,
             token.symbol.as_deref().unwrap_or_default(),
-            latest_price,
+            exec_price_usd,
             sell_pct,
             Some(&signal_id),
             card_trade,
@@ -3060,7 +3152,18 @@ impl LoopRuntime for BacktestRuntime {
         };
         let sv = strategy.to_jsval();
         let val = jsval_to_serde(&sv);
-        self.emit_sell_signal_inner(token, &val, None, factors, now_ts, tick, None, None, ctx, state)
+        self.emit_sell_signal_inner(
+            token,
+            &val,
+            None,
+            factors,
+            now_ts,
+            tick.and_then(replay_tick_block_number),
+            None,
+            None,
+            ctx,
+            state,
+        )
     }
 
     fn evaluate_sell_path(
@@ -3077,7 +3180,7 @@ impl LoopRuntime for BacktestRuntime {
     fn on_sell_debounce_fire(
         &mut self,
         token_address: &str,
-        _tick: Option<&Value>,
+        tick: Option<&Value>,
         fire_ts: f64,
         info: Option<&richer_core::sell_debounce::FireInfo>,
         ctx: &mut ReplayCtx,
@@ -3089,7 +3192,14 @@ impl LoopRuntime for BacktestRuntime {
         if token.status != "bought" || state.buying_tokens.contains(token_address) {
             return;
         }
-        let _ = self.reconfirm_and_sell_at(token_address, fire_ts, info, ctx, state);
+        let _ = self.reconfirm_and_sell_at(
+            token_address,
+            fire_ts,
+            info,
+            tick.and_then(tick_block_number_from_value),
+            ctx,
+            state,
+        );
     }
 
     fn scan_stalled_sell_legs(&mut self, tick_ts: f64, ctx: &mut ReplayCtx, state: &mut ReplayState) {
@@ -3249,7 +3359,18 @@ impl LoopRuntime for BacktestRuntime {
         ctx: &mut ReplayCtx,
         state: &mut ReplayState,
     ) -> TradeOutcome {
-        self.emit_sell_signal_inner(token, strategy, None, factors, now_ts, tick, None, None, ctx, state)
+        self.emit_sell_signal_inner(
+            token,
+            strategy,
+            None,
+            factors,
+            now_ts,
+            tick.and_then(replay_tick_block_number),
+            None,
+            None,
+            ctx,
+            state,
+        )
     }
 
     fn force_sell_one(
@@ -3346,10 +3467,12 @@ impl LoopRuntime for BacktestRuntime {
                 .unwrap_or(Value::Null),
         );
         tmeta.insert("sellPercentage".into(), Value::from(request.sell_percentage));
+        let (exec_price_usd, _exec_price_bnb) =
+            self.execution_fill_price(&addr, None, false, request.price, 0.0);
         let result = self.exec.execute_sell(
             &addr,
             &symbol,
-            request.price,
+            exec_price_usd,
             request.sell_percentage,
             Some(&signal_id),
             None,

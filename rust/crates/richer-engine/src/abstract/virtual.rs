@@ -137,10 +137,14 @@ impl AbstractEngine {
         } else {
             None
         };
-        let price = if signal.price != 0.0 && !signal.price.is_nan() {
+        let raw_price = if signal.price != 0.0 && !signal.price.is_nan() {
             signal.price
         } else {
             0.0
+        };
+        let price = match self.execution_model {
+            Some(m) if raw_price > 0.0 => m.buy_fill_price(raw_price),
+            _ => raw_price,
         };
         let token_amount = if price > 0.0 {
             dec_from_f64(amount_in_bnb).div(&dec_from_f64(price)).to_number()
@@ -382,10 +386,14 @@ impl AbstractEngine {
         } else {
             let amount_to_sell = holding.amount.times(&dec_from_f64(sell_pct));
             virtual_amount_dec = Some(amount_to_sell.clone());
-            let price = if signal.price != 0.0 && !signal.price.is_nan() {
+            let raw_price = if signal.price != 0.0 && !signal.price.is_nan() {
                 signal.price
             } else {
                 0.0
+            };
+            let price = match self.execution_model {
+                Some(m) if raw_price > 0.0 => m.sell_fill_price(raw_price),
+                _ => raw_price,
             };
             let mut trade_meta = match metadata.as_object() {
                 Some(m) => m.clone(),

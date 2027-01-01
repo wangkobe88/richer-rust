@@ -668,3 +668,33 @@ fn experiment_tax_filter_hot_reload_is_on_and_false_disables() {
         .evaluate_buy_path("0xnotax", &jsv(buy_factors(10.0, 2.0)), None, ResumeOpts::new());
     assert!(out.success, "disabled filter should pass: {out:?}");
 }
+
+#[test]
+fn experiment_execution_model_applies_virtual_impact_bps() {
+    let mut w = started_gate_world(
+        json!([buy_leg("tokenAgeSec >= 3", 1, default_sg())]),
+        json!({"executionModel": {"enabled": true, "buyImpactBps": 100, "sellImpactBps": 50}}),
+    );
+    w.seed_token("0xexec", "EXEC", "monitoring", None, None);
+    let factors = jsv(buy_factors(10.0, 2.0));
+    let out = w
+        .engine
+        .evaluate_buy_path("0xexec", &factors, None, ResumeOpts::new());
+    assert!(out.success, "{out:?}");
+    let tok = w.engine.get_token("0xexec").unwrap();
+    // signal price stays 2.0; virtual fill applies +1% adverse impact
+    assert_eq!(tok.buy_price, Some(2.02));
+    let pos = w.engine.get_holding("0xexec").unwrap();
+    assert!((pos.amount.to_number() - 0.1 / 2.02).abs() < 1e-12);
+    let rows = w.signals.0.borrow();
+    let row = rows.rows.values().next().unwrap();
+    assert_eq!(row["metadata"]["price"].as_f64(), Some(2.0));
+    drop(rows);
+    // bad executionModel config fails start/init
+    let mut w2 = World::virtual_default();
+    let err = w2.init(
+        gate_pack(json!([buy_leg("tokenAgeSec >= 3", 1, default_sg())])),
+        json!({"tradeAmount": 0.1, "executionModel": {"delayBlocks": 0}}),
+    );
+    assert!(err.is_err(), "invalid executionModel must fail-fast");
+}

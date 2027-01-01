@@ -369,6 +369,7 @@ fn run(args: &Args) -> Result<(), String> {
         only_token_prefix: args.only_token.clone(),
         tax_filter: cfg.tax_filter,
         token_tax_round_trip_bps,
+        execution_model: cfg.execution_model,
     };
     logger.log(
         LogLevel::Info,

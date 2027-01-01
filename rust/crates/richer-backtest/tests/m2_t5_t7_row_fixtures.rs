@@ -521,6 +521,7 @@ fn run_fixture(fx: &Value) -> Value {
         sg_excluded_ids: None,
         ml_model: None,
         tax_filter: None,
+        execution_model: None,
     };
 
     let clock = clock_from_script(&fx["clockScript"]);

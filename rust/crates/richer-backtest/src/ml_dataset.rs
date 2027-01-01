@@ -48,7 +48,7 @@ use richer_strategy::{
 
 use crate::config::BacktestConfig;
 use crate::data_sources::TokenMetaMap;
-use crate::engine_load::ReplayTick;
+use crate::engine_load::{tick_price_outlier_truthy, ReplayTick};
 use crate::gzip::GzipWriter;
 use crate::js_json::JsonValue as JsJsonValue;
 use crate::logging::{LogLevel, Logger};
@@ -100,6 +100,8 @@ pub struct MlDatasetOptions {
     pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
     /// token(lowercase) → taxRoundTripBps（仅 read_status=ok 的档案行）。
     pub token_tax_round_trip_bps: Option<HashMap<String, f64>>,
+    /// 执行价模型（`config.executionModel`）：标签入场/出场按 next-block 价 + 冲击 bps。
+    pub execution_model: Option<richer_core::execution_model::ExecutionModelConfig>,
 }
 
 #[derive(Debug, Default)]
@@ -498,8 +500,11 @@ struct Entry {
     row_idx: usize,
     fire_ts: f64,
     anchor_idx: usize,
+    /// 信号价 BNB（卖腿模拟的 profit 锚，保持与实盘 fire 价口径一致）
     buy_price_bnb: f64,
+    /// 可成交入场价（标签 PnL 用；executionModel 启用时=next-block 价+冲击）
     entry_price_usd: f64,
+    entry_price_bnb: f64,
     price_key: u64,
     deb: Option<SellConfirmDebouncer>,
     pending_slot: Option<usize>,
@@ -647,6 +652,8 @@ struct TokenSim<'a> {
     tracker: Option<TokenLifecycleTracker>,
     schema: &'a [String],
     schema_idx: &'a HashMap<String, usize>,
+    execution_model: Option<richer_core::execution_model::ExecutionModelConfig>,
+    exec_points: Vec<richer_core::execution_model::ExecutionTickPoint>,
     slice_start_ms: f64,
     slice_end_ms: f64,
     global_first_ts: f64,
@@ -678,6 +685,30 @@ struct TokenSim<'a> {
 }
 
 impl<'a> TokenSim<'a> {
+    /// 可成交价：触发 tick 之后首个后续区块的有效 tick 价（`delayBlocks`），
+    /// 再叠加买卖不利冲击 bps。无后续区块 tick 时回落信号价+冲击。
+    fn exec_price_after(
+        &self,
+        trigger_idx: usize,
+        is_buy: bool,
+        raw_usd: f64,
+        raw_bnb: f64,
+    ) -> (f64, f64) {
+        let trigger_block = self
+            .ticks
+            .get(trigger_idx)
+            .map(|t| t.block_number)
+            .filter(|v| v.is_finite() && *v > 0.0);
+        richer_core::execution_model::resolve_execution_fill(
+            Some(self.exec_points.as_slice()),
+            trigger_block,
+            self.execution_model,
+            is_buy,
+            raw_usd,
+            raw_bnb,
+        )
+    }
+
     fn market_adjusted(&self, t: usize, now: f64) -> [f64; 15] {
         let td = &self.data[t];
         let mut m = td.market;
@@ -840,11 +871,12 @@ impl<'a> TokenSim<'a> {
         exit_price_usd: f64,
         exit_price_bnb: f64,
         reason: &str,
+        trigger_idx: usize,
     ) {
         if self.entries[id].closed {
             return;
         }
-        let (row_idx, anchor_idx, price_key, fire_ts, entry_usd, buy_bnb) = {
+        let (row_idx, anchor_idx, price_key, fire_ts, entry_usd, entry_bnb) = {
             let e = &self.entries[id];
             (
                 e.row_idx,
@@ -852,9 +884,11 @@ impl<'a> TokenSim<'a> {
                 e.price_key,
                 e.fire_ts,
                 e.entry_price_usd,
-                e.buy_price_bnb,
+                e.entry_price_bnb,
             )
         };
+        let (exec_exit_usd, exec_exit_bnb) =
+            self.exec_price_after(trigger_idx, false, exit_price_usd, exit_price_bnb);
         self.remove_pending(id);
         if self.entries[id].peak_wait {
             map_remove_u64(&mut self.peak_wait_map, price_key, id);
@@ -868,31 +902,38 @@ impl<'a> TokenSim<'a> {
         }
         *self.exits_by_reason.entry(reason.to_string()).or_insert(0) += 1;
         let pnl_pct = if entry_usd > 0.0 {
-            (exit_price_usd / entry_usd - 1.0) * 100.0
+            (exec_exit_usd / entry_usd - 1.0) * 100.0
         } else {
             f64::NAN
         };
-        let pnl_bnb_pct = if buy_bnb > 0.0 {
-            (exit_price_bnb / buy_bnb - 1.0) * 100.0
+        let pnl_bnb_pct = if entry_bnb > 0.0 {
+            (exec_exit_bnb / entry_bnb - 1.0) * 100.0
         } else {
             f64::NAN
         };
         let hold_sec = (exit_ts - fire_ts) / 1000.0;
         let row = &mut self.rows[row_idx];
         row.exit_ts_ms = exit_ts;
-        row.exit_price_usd = exit_price_usd;
-        row.exit_price_bnb = exit_price_bnb;
+        row.exit_price_usd = exec_exit_usd;
+        row.exit_price_bnb = exec_exit_bnb;
         row.exit_reason = reason.to_string();
         row.hold_sec = hold_sec;
         row.pnl_pct = pnl_pct;
         row.pnl_bnb_pct = pnl_bnb_pct;
     }
 
-    fn close_all_open(&mut self, exit_ts: f64, price_usd: f64, price_bnb: f64, reason: &str) {
+    fn close_all_open(
+        &mut self,
+        exit_ts: f64,
+        price_usd: f64,
+        price_bnb: f64,
+        reason: &str,
+        trigger_idx: usize,
+    ) {
         let ids: Vec<usize> = self.open_ids.iter().copied().collect();
         for id in ids {
             if !self.entries[id].closed {
-                self.close_entry(id, exit_ts, price_usd, price_bnb, reason);
+                self.close_entry(id, exit_ts, price_usd, price_bnb, reason, trigger_idx);
             }
         }
     }
@@ -903,6 +944,7 @@ impl<'a> TokenSim<'a> {
         fire_ts: f64,
         anchor_idx: usize,
         entry_price_usd: f64,
+        entry_price_bnb: f64,
         buy_price_bnb: f64,
         platform: &str,
     ) {
@@ -914,6 +956,7 @@ impl<'a> TokenSim<'a> {
             anchor_idx,
             buy_price_bnb,
             entry_price_usd,
+            entry_price_bnb,
             price_key,
             deb: None,
             pending_slot: None,
@@ -955,7 +998,7 @@ impl<'a> TokenSim<'a> {
                 let leg = self.pack.legs[li].clone();
                 if leg.immediate {
                     self.remove_pending(id);
-                    self.close_entry(id, now_ts, exit_price_usd, exit_price_bnb, &leg.id);
+                    self.close_entry(id, now_ts, exit_price_usd, exit_price_bnb, &leg.id, state_t);
                 } else if is_scan {
                     // engine: touch_virtual(tick=None) -> no-op (pending, if any, unchanged)
                 } else {
@@ -983,7 +1026,7 @@ impl<'a> TokenSim<'a> {
                         let sel2 = self.eval_selected(state_t, fire_ts, &self.entries[id])?;
                         if let Some(l2) = sel2 {
                             let rid = self.pack.legs[l2].id.clone();
-                            self.close_entry(id, fire_ts, exit_price_usd, exit_price_bnb, &rid);
+                            self.close_entry(id, fire_ts, exit_price_usd, exit_price_bnb, &rid, state_t);
                         }
                     }
                 }
@@ -1010,7 +1053,7 @@ impl<'a> TokenSim<'a> {
                 let sel = self.eval_selected(state_t, fire_ts, &self.entries[id])?;
                 if let Some(l) = sel {
                     let rid = self.pack.legs[l].id.clone();
-                    self.close_entry(id, fire_ts, exit_usd, exit_bnb, &rid);
+                    self.close_entry(id, fire_ts, exit_usd, exit_bnb, &rid, state_t);
                 }
             }
         }
@@ -1365,6 +1408,7 @@ impl<'a> TokenSim<'a> {
         strict_less: bool,
         price_usd: f64,
         price_bnb: f64,
+        trigger_idx: usize,
     ) -> Result<(), String> {
         while self.grad_idx < self.grad_events.len() {
             let evt = self.grad_events[self.grad_idx].clone();
@@ -1388,7 +1432,7 @@ impl<'a> TokenSim<'a> {
                 .note_graduation(Some(&self.token), funds, quote);
             let has_open = self.open_ids.iter().any(|id| !self.entries[*id].closed);
             if has_open {
-                self.close_all_open(evt.ts_ms, price_usd, price_bnb, "graduationSell");
+                self.close_all_open(evt.ts_ms, price_usd, price_bnb, "graduationSell", trigger_idx);
             }
             self.grad_idx += 1;
         }
@@ -1467,6 +1511,8 @@ impl<'a> TokenSim<'a> {
         };
         let price_usd = num_or_nan(&factors, "currentPrice");
         let price_bnb = num_or_nan(&factors, "currentPriceBnb");
+        let (exec_entry_usd, exec_entry_bnb) =
+            self.exec_price_after(anchor_idx, true, price_usd, price_bnb);
         let snapshot = fa.inner().rsi_factors(&self.token);
         let factors_val = inject_synthetic_into_jsval(
             &factor_map_to_jsval(&factors),
@@ -1513,8 +1559,8 @@ impl<'a> TokenSim<'a> {
             tradable_age_sec,
             tradable_total_sec,
             out_of_tradable_sec: out_sec,
-            entry_price_usd: price_usd,
-            entry_price_bnb: price_bnb,
+            entry_price_usd: exec_entry_usd,
+            entry_price_bnb: exec_entry_bnb,
             exit_ts_ms: f64::NAN,
             exit_price_usd: f64::NAN,
             exit_price_bnb: f64::NAN,
@@ -1529,7 +1575,8 @@ impl<'a> TokenSim<'a> {
                 row_idx,
                 fire_ts,
                 anchor_idx,
-                price_usd,
+                exec_entry_usd,
+                exec_entry_bnb,
                 price_bnb,
                 meta_platform,
             );
@@ -1561,7 +1608,7 @@ impl<'a> TokenSim<'a> {
             if i >= 1 {
                 let pu = self.data[i - 1].price_usd;
                 let pb = self.data[i - 1].cur_bnb;
-                self.consume_graduation(fa, ts, true, pu, pb)?;
+                self.consume_graduation(fa, ts, true, pu, pb, i - 1)?;
             }
             // step ③ buy debounce advance (pre-tick state)
             let fires = self.buy_deb.advance(vt);
@@ -1697,7 +1744,7 @@ impl<'a> TokenSim<'a> {
             // sell evaluation at tick i (post process_tick)
             self.process_tick_sell_eval(i)?;
             // graduation consume at end of tick (<= ts)
-            self.consume_graduation(fa, ts, false, price_usd, p)?;
+            self.consume_graduation(fa, ts, false, price_usd, p, i)?;
             // buy debouncer touch at vt (after process_tick, as in replay loop)
             self.buy_deb
                 .touch_virtual(&self.token, Some(&tick_val), Some(&JsNum::Number(vt)))
@@ -1754,7 +1801,14 @@ impl<'a> TokenSim<'a> {
             }
         }
         // graduation events consumed during main loop remainder (<= last_global_ts)
-        self.consume_graduation(fa, self.global_last_ts, false, price_usd_last, price_bnb_last)?;
+        self.consume_graduation(
+            fa,
+            self.global_last_ts,
+            false,
+            price_usd_last,
+            price_bnb_last,
+            last_i,
+        )?;
         // post-loop stall horizon scans beyond last_global_ts (no sell advance interleave)
         let evs2 = self.gap_scan_events(last_i, last_ts, horizon_end);
         for g in evs2 {
@@ -1782,7 +1836,14 @@ impl<'a> TokenSim<'a> {
         let tail_ts = self.global_last_ts + max_deb + 1.0;
         self.advance_pending_at(tail_ts, last_i)?;
         // graduation tail: all remaining events (INFINITY)
-        self.consume_graduation(fa, f64::INFINITY, false, price_usd_last, price_bnb_last)?;
+        self.consume_graduation(
+            fa,
+            f64::INFINITY,
+            false,
+            price_usd_last,
+            price_bnb_last,
+            last_i,
+        )?;
         // force sell remaining at last_tick_ts (global)
         if self.open_count > 0 {
             self.close_all_open(
@@ -1790,6 +1851,7 @@ impl<'a> TokenSim<'a> {
                 price_usd_last,
                 price_bnb_last,
                 "force_sell",
+                last_i,
             );
         }
         Ok(())
@@ -2122,6 +2184,21 @@ pub fn generate_ml_dataset(
         } else {
             None
         };
+        let exec_points: Vec<richer_core::execution_model::ExecutionTickPoint> = tok_ticks
+            .iter()
+            .filter(|t| {
+                t.block_number.is_finite()
+                    && t.block_number > 0.0
+                    && t.price_bnb.is_finite()
+                    && t.price_bnb > 0.0
+                    && !tick_price_outlier_truthy(&t.price_outlier)
+            })
+            .map(|t| richer_core::execution_model::ExecutionTickPoint {
+                block: t.block_number,
+                price_bnb: t.price_bnb,
+                price_usd: t.price_usd.filter(|v| v.is_finite() && *v > 0.0),
+            })
+            .collect();
         let grad_events = grad_by_token.remove(&token).unwrap_or_default();
         let mut sim = TokenSim {
             token: token.clone(),
@@ -2137,6 +2214,8 @@ pub fn generate_ml_dataset(
             tracker,
             schema: &schema,
             schema_idx: &schema_idx,
+            execution_model: opts.execution_model,
+            exec_points,
             slice_start_ms: opts.slice_start_ms,
             slice_end_ms: opts.slice_end_ms,
             global_first_ts,
@@ -2286,10 +2365,24 @@ pub fn generate_ml_dataset(
         "rows_gzip_bytes": rows_size,
         "label_spec": {
             "entry_cards": 1,
-            "entry_price": "factor currentPrice at buy-debounce fire",
+            "entry_price": if opts.execution_model.is_some() {
+                "executable fill: first tick in a later block after fire tick (+ delayBlocks) with buy impact bps"
+            } else {
+                "factor currentPrice at buy-debounce fire"
+            },
             "exit": "first triggered sell leg (pack order), confirm-window debounce, stall 1s scan, graduation event, window-end force sell",
-            "pnl_pct": "(exit currentPrice / entry currentPrice - 1) * 100",
-            "fees": "none (backtest accounting)"
+            "exit_price": if opts.execution_model.is_some() {
+                "executable fill: first tick in a later block after sell trigger tick (+ delayBlocks) with sell impact bps"
+            } else {
+                "currentPrice at sell trigger"
+            },
+            "pnl_pct": "(exit fill price / entry fill price - 1) * 100",
+            "fees": "none (backtest accounting)",
+            "execution_model": opts.execution_model.map(|m| json!({
+                "delayBlocks": m.delay_blocks,
+                "buyImpactBps": m.buy_impact_bps,
+                "sellImpactBps": m.sell_impact_bps
+            }))
         }
     });
     std::fs::write(
@@ -2382,6 +2475,7 @@ mod tax_filter_dataset_tests {
                 None
             },
             token_tax_round_trip_bps: if enabled { Some(m) } else { None },
+            execution_model: None,
         }
     }
 

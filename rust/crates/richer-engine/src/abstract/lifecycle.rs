@@ -630,6 +630,8 @@ pub struct AbstractEngine {
     pub enforced_gate_rules: Vec<crate::r#abstract::gate_orchestrator::EnforcedGateRule>,
     /// 实验级税率过滤（`config.taxFilter.maxRoundTripBps`；缺失/超线 fail-closed 不交易）。
     pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
+    /// 实验级执行价模型（`config.executionModel`；虚拟成交价不利冲击 bps）。
+    pub execution_model: Option<richer_core::execution_model::ExecutionModelConfig>,
     /// 代币生命周期分类：默认类别定义（config/token-lifecycle/default.json）解析产物
     /// （实验 config.tokenLifecycle 只作开关；关闭=None）。
     pub token_lifecycle_config: Option<TokenLifecycleConfig>,
@@ -792,6 +794,7 @@ impl AbstractEngine {
             ml_model: None,
             enforced_gate_rules: Vec::new(),
             tax_filter: None,
+            execution_model: None,
             token_lifecycle_config: None,
             token_lifecycle_tracker: TokenLifecycleTracker::default(),
             token_lifecycle_segments: LifecycleSegmentBuilder::default(),
@@ -1476,6 +1479,20 @@ impl AbstractEngine {
             self.experiment_config.get("taxFilter"),
         )
         .map_err(|e| EngineError::new(format!("taxFilter 配置非法: {e}")))?;
+        self.execution_model = richer_core::execution_model::parse_execution_model_config(
+            self.experiment_config.get("executionModel"),
+        )
+        .map_err(|e| EngineError::new(format!("executionModel 配置非法: {e}")))?;
+        if let Some(m) = self.execution_model {
+            let tag = self.exp_tag();
+            self.log_info(
+                &tag,
+                &format!(
+                    "执行价模型已启用: 虚拟成交冲击 buy={}bps sell={}bps（live 用链上真实成交价）",
+                    m.buy_impact_bps, m.sell_impact_bps
+                ),
+            );
+        }
         if let Some(f) = self.tax_filter {
             let tag = self.exp_tag();
             self.log_info(
