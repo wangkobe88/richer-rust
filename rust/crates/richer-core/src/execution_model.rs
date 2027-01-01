@@ -66,18 +66,47 @@ pub fn resolve_execution_fill(
     let mut fill_bnb = raw_bnb;
     if let (Some(tb), Some(pts)) = (trigger_block.filter(|v| v.is_finite() && *v > 0.0), points) {
         let target = tb + cfg.delay_blocks as f64;
+        // 目标成交区块 = trigger_block + delayBlocks。只允许：
+        // 1) 目标区块内首笔同 token tick（成交发生在该块内的近似）；
+        // 2) 若目标区块内没有同 token tick，则取目标块之前、触发块之后
+        //    最后一笔 tick（= 进入目标块时的曲线状态价）；
+        // 3) 两者都没有 → 回落触发 tick 价（触发后无新成交，曲线状态未变）。
+        // 绝不拿更晚区块的 tick 当成交价（会错误吃到未来行情）。
         let mut lo = 0usize;
         let mut hi = pts.len();
         while lo < hi {
             let mid = (lo + hi) / 2;
-            let p = &pts[mid];
-            if p.block.is_finite() && p.block >= target && p.block > tb {
+            let b = pts[mid].block;
+            if b.is_finite() && b >= target {
                 hi = mid;
             } else {
                 lo = mid + 1;
             }
         }
-        if let Some(p) = pts.get(lo) {
+        let chosen: Option<&ExecutionTickPoint> = if let Some(p) = pts.get(lo) {
+            if p.block == target && p.block > tb {
+                Some(p)
+            } else if lo > 0 {
+                let prev = &pts[lo - 1];
+                if prev.block.is_finite() && prev.block > tb && prev.block < target {
+                    Some(prev)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if lo > 0 {
+            let prev = &pts[lo - 1];
+            if prev.block.is_finite() && prev.block > tb && prev.block < target {
+                Some(prev)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(p) = chosen {
             if p.price_bnb.is_finite() && p.price_bnb > 0.0 {
                 fill_bnb = p.price_bnb;
                 fill_usd = match p.price_usd {
@@ -219,5 +248,25 @@ mod tests {
         // cfg absent -> unchanged
         let (usd, bnb) = resolve_execution_fill(Some(&pts), Some(100.0), None, true, 10.0, 1.0);
         assert_eq!((usd, bnb), (10.0, 1.0));
+        // gap: next tick is in block 106, target is 101 -> must NOT use future block 106;
+        // no tick in 101 -> fallback trigger price + impact
+        let gap_pts = vec![
+            ExecutionTickPoint { block: 100.0, price_bnb: 1.0, price_usd: Some(10.0) },
+            ExecutionTickPoint { block: 106.0, price_bnb: 99.0, price_usd: Some(990.0) },
+        ];
+        let (usd, bnb) =
+            resolve_execution_fill(Some(&gap_pts), Some(100.0), Some(cfg), true, 10.0, 1.0);
+        assert!((usd - 10.1).abs() < 1e-9);
+        assert!((bnb - 1.01).abs() < 1e-9);
+        // delayBlocks=2 target=102: tick at 101 updates curve state; no tick at 102 ->
+        // use last tick before target (block 101)
+        let gap2 = vec![
+            ExecutionTickPoint { block: 100.0, price_bnb: 1.0, price_usd: Some(10.0) },
+            ExecutionTickPoint { block: 101.0, price_bnb: 3.0, price_usd: Some(30.0) },
+            ExecutionTickPoint { block: 106.0, price_bnb: 99.0, price_usd: Some(990.0) },
+        ];
+        let (usd, _) =
+            resolve_execution_fill(Some(&gap2), Some(100.0), Some(cfg2), true, 10.0, 1.0);
+        assert!((usd - 30.3).abs() < 1e-9);
     }
 }
