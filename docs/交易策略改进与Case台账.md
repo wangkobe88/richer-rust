@@ -15645,3 +15645,11 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - r5 stopped；r6 `4be40756-7ee1-4a25-8711-f2eed36d4960`（`virtual-ml-early-taxle6-train9-r6-20270101`，PID 3628437）running、ERROR 0。
 
 - **分表批量修正（`c56649c`）**：单 worker 遇突发写积压 → 4 个按表分片 writer（ticks/events/tax/other）+ 10ms 合并批量 PostgREST（≤500 行/chunk）+ flush 等全部队列；loopback 单测通过。r6 stopped；r7 `14b3c613-6c6f-4ad4-b4da-28ad974df966`（`virtual-ml-early-taxle6-train9-r7-20270101`，PID 3644760）运行中，运行期 token_create 延迟 ~0.3~2.2s、ERROR 0。
+
+## T571 2027-01-01 模型训练 Label 泄漏复审（8a13feb7 同窗回测偏差）
+
+- **时间窗**：训练 9 窗 12-12T14:40Z~12-31T08:00Z（T0 标签 max exit +109s）；old4 test 12-05~12-12；8a13feb7 窗 12-31T14:31Z~01-01T01:00Z 在训练结束后 6.5h、零训练帧重叠。
+- **审计**：`ml_dataset.rs` 逐 tick 顺序回放，特征在 fire_ts 用当时 FA state 生成（无未来 tick）；标签 exit 由后续卖腿产生，不在特征；top80 无 pnl/exit/hold/fire_ts/label 键（schema 有 lastExitKind/quietExit* 等但未入 top80）；features 长度=n_rows×n_features；uid=window|token 分组；top80 仅训练集 85/15 token 分组选。
+- **标签打乱对照**（同特征/同训练 c200_base 4 折）：OOF mean +0.75%~-0.13%；old4 TEST q0.90 -0.16%/q0.95 -0.97%/q0.97 +1.87%/q0.98 +1.73%（基线 +3.68%），远低于真模型 OOF +18.92%/old4 test gross +24.17% → 无泄漏式虚高。
+- **偏差归因（非泄漏）**：8a13 仅 21 票/10.5h 元旦夜；old4 分布 bootstrap P(21票 mean≤-1.31%)≈2.9%；old4 多轮选型观察存在选择偏差而 8a13 是真 forward；新窗 9/21 为 6% 税币（含协议费约 8% roundtrip；old4 55/284），毛价格收益 +8.63% vs old4 +26.47% 扣费前已弱；OOF 早停/阈值微乐观。
+- **结论**：未发现 Label 泄漏；8a13 偏弱归因样本/regime/税档结构/选型偏差，持续观察 forward 窗。诊断脚本 182 `/home/ubuntu/ml-new-split/scripts_tax/perm_control.py` / 日志 `perm_control.log`。
