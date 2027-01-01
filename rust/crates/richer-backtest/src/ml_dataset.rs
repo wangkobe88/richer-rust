@@ -2184,24 +2184,25 @@ pub fn generate_ml_dataset(
         } else {
             None
         };
-        let min_price_bnb = fa.inner().factor_params().min_price_update_bnb;
-        let exec_points: Vec<richer_core::execution_model::ExecutionTickPoint> = tok_ticks
-            .iter()
-            .filter(|t| {
-                t.block_number.is_finite()
-                    && t.block_number > 0.0
-                    && t.price_bnb.is_finite()
-                    && t.price_bnb > 0.0
-                    && t.bnb_amount.is_finite()
-                    && t.bnb_amount >= min_price_bnb
-                    && !tick_price_outlier_truthy(&t.price_outlier)
-            })
-            .map(|t| richer_core::execution_model::ExecutionTickPoint {
+        let mut price_filter = richer_core::execution_model::ExecutionPriceFilter::new();
+        let mut exec_points: Vec<richer_core::execution_model::ExecutionTickPoint> = Vec::new();
+        for t in tok_ticks.iter() {
+            if !(t.block_number.is_finite()
+                && t.block_number > 0.0
+                && t.price_bnb.is_finite()
+                && t.price_bnb > 0.0)
+            {
+                continue;
+            }
+            if !price_filter.accept(t.price_bnb) {
+                continue;
+            }
+            exec_points.push(richer_core::execution_model::ExecutionTickPoint {
                 block: t.block_number,
                 price_bnb: t.price_bnb,
                 price_usd: t.price_usd.filter(|v| v.is_finite() && *v > 0.0),
-            })
-            .collect();
+            });
+        }
         let grad_events = grad_by_token.remove(&token).unwrap_or_default();
         let mut sim = TokenSim {
             token: token.clone(),

@@ -128,6 +128,39 @@ pub fn resolve_execution_fill(
     (fill_usd, fill_bnb)
 }
 
+
+const PRICE_OUTLIER_RATIO: f64 = 1000.0;
+
+/// Rolling price-acceptance filter mirroring FA `accept_price`: once 3 accepted
+/// prices exist, reject prices outside 1000x of the median of the last <=5
+/// accepted prices. Keeps dust trades FA accepts, drops corrupt spikes/crashes.
+#[derive(Debug, Default)]
+pub struct ExecutionPriceFilter {
+    recent: Vec<f64>,
+}
+
+impl ExecutionPriceFilter {
+    pub fn new() -> Self {
+        Self { recent: Vec::new() }
+    }
+
+    pub fn accept(&mut self, price_bnb: f64) -> bool {
+        if self.recent.len() >= 3 {
+            let mut v = self.recent.clone();
+            v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let mid = v[v.len() / 2];
+            if mid > 0.0 && (price_bnb > mid * PRICE_OUTLIER_RATIO || price_bnb < mid / PRICE_OUTLIER_RATIO) {
+                return false;
+            }
+        }
+        self.recent.push(price_bnb);
+        if self.recent.len() > 5 {
+            self.recent.remove(0);
+        }
+        true
+    }
+}
+
 /// Parse top-level `config.executionModel`.
 /// - absent / null / `enabled:false` => `Ok(None)`
 /// - object with optional `delayBlocks` (default 1), `buyImpactBps` (default 0),
@@ -268,5 +301,18 @@ mod tests {
         let (usd, _) =
             resolve_execution_fill(Some(&gap2), Some(100.0), Some(cfg2), true, 10.0, 1.0);
         assert!((usd - 30.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn price_filter_matches_fa_dynamic_outlier_semantics() {
+        let mut f = ExecutionPriceFilter::new();
+        assert!(f.accept(2.0e-8));
+        assert!(f.accept(2.1e-8));
+        assert!(f.accept(1.9e-8));
+        // corrupt tiny price (~1e-47) rejected like FA accept_price
+        assert!(!f.accept(6.1e-47));
+        // dust-priced but within ratio accepted like FA (FA updates price on dust)
+        assert!(f.accept(0.5e-8));
+        assert!(f.accept(2.0e-8));
     }
 }
