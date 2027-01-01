@@ -15653,3 +15653,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **标签打乱对照**（同特征/同训练 c200_base 4 折）：OOF mean +0.75%~-0.13%；old4 TEST q0.90 -0.16%/q0.95 -0.97%/q0.97 +1.87%/q0.98 +1.73%（基线 +3.68%），远低于真模型 OOF +18.92%/old4 test gross +24.17% → 无泄漏式虚高。
 - **偏差归因（非泄漏）**：8a13 仅 21 票/10.5h 元旦夜；old4 分布 bootstrap P(21票 mean≤-1.31%)≈2.9%；old4 多轮选型观察存在选择偏差而 8a13 是真 forward；新窗 9/21 为 6% 税币（含协议费约 8% roundtrip；old4 55/284），毛价格收益 +8.63% vs old4 +26.47% 扣费前已弱；OOF 早停/阈值微乐观。
 - **结论**：未发现 Label 泄漏；8a13 偏弱归因样本/regime/税档结构/选型偏差，持续观察 forward 窗。诊断脚本 182 `/home/ubuntu/ml-new-split/scripts_tax/perm_control.py` / 日志 `perm_control.log`。
+
+## T572 2027-01-01 实验级税率过滤 `config.taxFilter.maxRoundTripBps` + 训练数据收集过滤
+
+- **设定**：顶层 `config.taxFilter={maxRoundTripBps:600,enabled?}`；启用后买入评估 `taxRoundTripBps` 缺失/非数值/>600 一律 fail-closed 拒买（仍可卖）；未知键/非法值 fail-fast。
+- **落地**：core parser `richer-core::tax_filter`；虚拟/live 买路径提前拒（on_factors_updated 买分支 + evaluate_buy_path_inner）；回测 RuntimeInit/BacktestRuntime::evaluate_buy_path 检查；`ml-dataset` CLI 在 taxFilter 启用时预载 token_tax_profiles 并跳过缺失/超阈值 token（meta `tokens_skipped_tax_filter`），与训练脚本 exclude-tax>600 对齐。单测 core/engine/backtest/ml_dataset 通过；提交 `c41abab`。
+- **实验**：r7 stopped；r8 `54a9ac0b-1196-456d-9074-f68a62aa0927`（`virtual-ml-early-taxle6-train9-r8-20270101`，PID 3685788）已带 taxFilter 启动，启动日志确认「税率过滤已启用」，status=running、ERROR 0。
