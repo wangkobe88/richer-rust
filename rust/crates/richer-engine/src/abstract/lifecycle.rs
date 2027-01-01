@@ -702,14 +702,14 @@ pub struct AbstractEngine {
     /// Virtual-mode parity clock: buy evaluation uses chain block time
     /// (BlockClock vt, same as backtest `tick_now`) instead of wall-clock
     /// arrival time. Live mode leaves this untouched (wall clock).
-    pub virtual_block_clock: BlockClock,
-    pub virtual_block_vt: HashMap<i64, f64>,
-    pub virtual_last_block: Option<i64>,
-    pub virtual_last_vt: Option<f64>,
+    pub eval_block_clock: BlockClock,
+    pub eval_block_vt: HashMap<i64, f64>,
+    pub eval_last_block: Option<i64>,
+    pub eval_last_vt: Option<f64>,
     /// Per-token burst_start vt for virtual buy debounce fire_ts computation
     /// (`min(last_touch + debounceMs, burst_start + maxWaitMs)` — same as
     /// backtest TickDebouncer `advance`).
-    pub virtual_burst_start_vt: HashMap<String, f64>,
+    pub eval_burst_start_vt: HashMap<String, f64>,
     /// Transient override for `eval_now_ms()` while a virtual debounced buy is
     /// being evaluated (set in handle_buy_debounce_fire, cleared afterwards).
     pub eval_now_override: Option<f64>,
@@ -857,11 +857,11 @@ impl AbstractEngine {
             sg_per_tick_excluded_ids: None,
             buy_signal_throttle: BuySignalThrottle::new(None, None, None),
             buy_debouncer: TickDebouncer::new(Some(1500.0), Some(5000.0), DebounceMode::Real),
-            virtual_block_clock: BlockClock::default(),
-            virtual_block_vt: HashMap::new(),
-            virtual_last_block: None,
-            virtual_last_vt: None,
-            virtual_burst_start_vt: HashMap::new(),
+            eval_block_clock: BlockClock::default(),
+            eval_block_vt: HashMap::new(),
+            eval_last_block: None,
+            eval_last_vt: None,
+            eval_burst_start_vt: HashMap::new(),
             eval_now_override: None,
             sell_confirm_debouncer: SellConfirmDebouncer::new(
                 Some(0.0),

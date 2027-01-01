@@ -492,6 +492,33 @@ pub trait ChainRpc {
         Err("token tax rpc unavailable".to_string())
     }
 
+    /// Production hook: offload the token tax profile read to a background
+    /// worker so token_create dispatch never blocks the WSS/sender-resolver
+    /// pump loop on synchronous RPC calls. `None` = caller falls back to
+    /// synchronous `fetch_token_tax_profile` (tests / injected transports).
+    fn enqueue_token_tax_profile(&mut self, _platform: &str, _token: &str) -> Option<String> {
+        None
+    }
+
+    /// Drain completed background tax-profile fetches (`key` matches
+    /// `enqueue_token_tax_profile`).
+    fn drain_token_tax_profiles(
+        &mut self,
+    ) -> Vec<(String, Result<crate::tax_profile::LiveTokenTaxProfile, String>)> {
+        Vec::new()
+    }
+
+    /// Production hook: offload four.meme `_tokenInfos` launch-price read to a
+    /// background worker (same non-blocking rationale as tax profile).
+    fn enqueue_tm2_token_infos(&mut self, _token: &str) -> Option<String> {
+        None
+    }
+
+    /// Drain completed background tm2 token-info reads.
+    fn drain_tm2_token_infos(&mut self) -> Vec<(String, Result<Tm2TokenInfo, String>)> {
+        Vec::new()
+    }
+
     /// Production hook: offload `helper_get_token_info` to a background worker
     /// (same rationale as `enqueue_quote_rate_fetch`). `None` = sync fallback.
     fn enqueue_helper_token_quote(

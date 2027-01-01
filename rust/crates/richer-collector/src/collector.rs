@@ -358,6 +358,17 @@ struct PendingLaunchPriceQuote {
     max_raising_wei: String,
 }
 
+struct PendingTaxProfile {
+    deferred_key: String,
+    token: String,
+    platform: String,
+}
+
+struct PendingTm2Info {
+    deferred_key: String,
+    token: String,
+}
+
 enum QuoteRateStart {
     Done(Option<f64>),
     Deferred {
@@ -515,6 +526,8 @@ pub struct Collector {
     pending_quote_rates: Vec<PendingQuoteRate>,
     pending_launch_price_quotes: Vec<PendingLaunchPriceQuote>,
     pending_token_quotes: Vec<PendingTokenQuote>,
+    pending_tax_profiles: Vec<PendingTaxProfile>,
+    pending_tm2_infos: Vec<PendingTm2Info>,
     quote_conv_results: HashMap<u64, Option<f64>>,
     wss_bridge: Rc<RefCell<WssBridgeQueue>>,
     wss_bridge_active: IndexMap<u64, (String, String)>,
@@ -632,6 +645,8 @@ impl Collector {
             pending_quote_rates: Vec::new(),
             pending_launch_price_quotes: Vec::new(),
             pending_token_quotes: Vec::new(),
+            pending_tax_profiles: Vec::new(),
+            pending_tm2_infos: Vec::new(),
             quote_conv_results: HashMap::new(),
             wss_bridge: Rc::new(RefCell::new(WssBridgeQueue::default())),
             wss_bridge_active: IndexMap::new(),
@@ -2101,6 +2116,29 @@ impl Collector {
 
     // ── TokenCreate handling ───────────────────────────────────────────
 
+    fn apply_token_tax_profile(
+        &mut self,
+        token: &str,
+        platform_str: &str,
+        prof: crate::tax_profile::LiveTokenTaxProfile,
+    ) {
+        let snap = prof.factor_snapshot();
+        if let Some(f) = self.factor.as_mut() {
+            f.set_token_tax_profile(token, &snap);
+        }
+        let now_iso = crate::types::iso_from_ms(self.now());
+        if let Some(db) = self.db.as_mut() {
+            let token_lower = token.to_lowercase();
+            let row = prof.db_row(&token_lower, platform_str, None, &now_iso);
+            if let Err(e) = db.upsert("token_tax_profiles", &[row], "token_address", false) {
+                self.log_warn(&format!(
+                    "税率档案落库失败(增量 cron 兜底): token={} {}",
+                    token, e.message
+                ));
+            }
+        }
+    }
+
     fn handle_token_create(&mut self, info: &Value) {
         let token = if truthy(info.get("token")) {
             js_string_of(info.get("token"))
@@ -2147,30 +2185,21 @@ impl Collector {
             f.register_token(&token, &reg);
         }
 
-        // 代币税率因子：token_create 当场链上实读（flap getTokenV8Safe /
-        // four.meme helper+_tokenInfos+feeRate*），注入 FA 并落 token_tax_profiles
-        // （未来新币随采集自动收录；失败静默跳过 → 因子 undefined fail-closed，
-        // 增量 cron 兜底补库）。放在 callbacks.on_token_create 之前，使引擎
-        // handle_new_token 查库能立刻读到该行。
+        // 代币税率因子：token_create 链上实读（flap getTokenV8Safe /
+        // four.meme helper+_tokenInfos+feeRate*），注入 FA 并落 token_tax_profiles。
+        // 生产（curl_backed）走后台 RPC 池异步抓取，绝不阻塞 WSS/发送者解析
+        // 泵循环；结果由 poll_async_rpc_results 回收后注入 FA + 落库。fake RPC
+        // 无异步能力时回落同步（fixture 语义不变）。
         if !self.cfg.dry_run && !token.is_empty() {
             let platform_str = self.platform.as_str();
-            if let Ok(prof) = self.rpc.fetch_token_tax_profile(platform_str, &token) {
-                let snap = prof.factor_snapshot();
-                if let Some(f) = self.factor.as_mut() {
-                    f.set_token_tax_profile(&token, &snap);
-                }
-                if let Some(db) = self.db.as_mut() {
-                    let now_iso = crate::types::iso_from_ms(now);
-                    let row = prof.db_row(&token_lower, platform_str, None, &now_iso);
-                    if let Err(e) =
-                        db.upsert("token_tax_profiles", &[row], "token_address", false)
-                    {
-                        self.log_warn(&format!(
-                            "税率档案落库失败(增量 cron 兜底): token={} {}",
-                            token, e.message
-                        ));
-                    }
-                }
+            if let Some(key) = self.rpc.enqueue_token_tax_profile(platform_str, &token) {
+                self.pending_tax_profiles.push(PendingTaxProfile {
+                    deferred_key: key,
+                    token: token.clone(),
+                    platform: platform_str.to_string(),
+                });
+            } else if let Ok(prof) = self.rpc.fetch_token_tax_profile(platform_str, &token) {
+                self.apply_token_tax_profile(&token, platform_str, prof);
             }
         }
 
@@ -2228,16 +2257,24 @@ impl Collector {
         }
 
         if self.platform == Platform::Fourmeme {
-            // JS starts `_fetchLaunchPriceBnb` (which dispatches _tokenInfos)
-            // and then synchronously starts `_getTokenQuote` (helper getTokenInfo)
-            // before the first await continuation commits `_tokenQuote`; preserve
-            // that RPC ordering in the sync core.
-            let tm2 = self.rpc.tm2_token_infos(&token);
+            // 生产异步：_tokenInfos 走后台 RPC 池（不阻塞 WSS 泵），helper
+            // getTokenInfo 本就异步；同步 fallback 保持原调用顺序。
             let tl = token.to_lowercase();
-            if !token.is_empty() {
-                let _ = self.get_token_quote(&tl);
+            if let Some(key) = self.rpc.enqueue_tm2_token_infos(&token) {
+                self.pending_tm2_infos.push(PendingTm2Info {
+                    deferred_key: key,
+                    token: token.clone(),
+                });
+                if !token.is_empty() {
+                    let _ = self.get_token_quote(&tl);
+                }
+            } else {
+                let tm2 = self.rpc.tm2_token_infos(&token);
+                if !token.is_empty() {
+                    let _ = self.get_token_quote(&tl);
+                }
+                self.finish_launch_price_bnb(&token, tm2);
             }
-            self.finish_launch_price_bnb(&token, tm2);
         }
     }
 
@@ -3300,8 +3337,32 @@ impl Collector {
         loop {
             let quotes = self.rpc.drain_quote_rate_fetches();
             let helpers = self.rpc.drain_helper_token_quotes();
-            if quotes.is_empty() && helpers.is_empty() {
+            let taxes = self.rpc.drain_token_tax_profiles();
+            let tm2s = self.rpc.drain_tm2_token_infos();
+            if quotes.is_empty() && helpers.is_empty() && taxes.is_empty() && tm2s.is_empty() {
                 break;
+            }
+            for (key, res) in taxes {
+                if let Some(pos) = self
+                    .pending_tax_profiles
+                    .iter()
+                    .position(|p| p.deferred_key == key)
+                {
+                    let pending = self.pending_tax_profiles.remove(pos);
+                    if let Ok(prof) = res {
+                        self.apply_token_tax_profile(&pending.token, &pending.platform, prof);
+                    }
+                }
+            }
+            for (key, res) in tm2s {
+                if let Some(pos) = self
+                    .pending_tm2_infos
+                    .iter()
+                    .position(|p| p.deferred_key == key)
+                {
+                    let pending = self.pending_tm2_infos.remove(pos);
+                    self.finish_launch_price_bnb(&pending.token, res);
+                }
             }
             for (key, outcome) in quotes {
                 self.replay_buffered_logs(&outcome.logs);

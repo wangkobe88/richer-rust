@@ -25,7 +25,6 @@ use crate::r#abstract::hard_exit::{
 };
 use crate::r#abstract::lifecycle::{
     build_factor_values_for_time_series, jsval_to_json, pool_token_to_jsval, AbstractEngine,
-    EngineMode,
 };
 use crate::r#abstract::sell_path::{factor_results_from_jsval, strategy_jsval};
 use crate::r#abstract::signals::{EngineSignal, TradeOutcome};
@@ -197,15 +196,12 @@ impl AbstractEngine {
 
     // ── `_onFactorsUpdated` (§5.1) ──
 
-    /// Virtual-mode parity: derive chain block-clock time (`vt`) from the tick
+    /// Chain block-clock parity (virtual + live): derive `vt` from the tick
     /// event (same semantics as backtest BlockClock). Wallet-phase duplicate
     /// events reuse the cached vt for their block; older uncached blocks fall
-    /// back to raw block-time without rewinding the block clock. Live mode
-    /// returns `None` (wall clock).
-    fn virtual_event_vt(&mut self, tick: Option<&Value>) -> Option<f64> {
-        if self.mode != EngineMode::Virtual {
-            return None;
-        }
+    /// back to raw block-time without rewinding the block clock. Missing tick
+    /// timestamp returns `None` (wall clock fallback).
+    fn event_eval_vt(&mut self, tick: Option<&Value>) -> Option<f64> {
         let tick = tick?;
         let ts = tick
             .get("timestamp")
@@ -218,21 +214,21 @@ impl AbstractEngine {
             .map(|v| v as i64);
         let mut vt = match blk {
             Some(i) => {
-                if let Some(vt) = self.virtual_block_vt.get(&i) {
+                if let Some(vt) = self.eval_block_vt.get(&i) {
                     *vt
                 } else {
-                    let monotone = self.virtual_last_block.map_or(true, |lb| i >= lb);
+                    let monotone = self.eval_last_block.map_or(true, |lb| i >= lb);
                     if !monotone {
                         // Out-of-order older block (wallet phase for a block not
                         // cached): never rewind the block clock; use block time.
                         ts
                     } else {
-                        let vt = self.virtual_block_clock.time_of(Some(i as f64), ts);
-                        self.virtual_block_vt.insert(i, vt);
-                        self.virtual_last_block = Some(i);
-                        if self.virtual_block_vt.len() > 8192 {
+                        let vt = self.eval_block_clock.time_of(Some(i as f64), ts);
+                        self.eval_block_vt.insert(i, vt);
+                        self.eval_last_block = Some(i);
+                        if self.eval_block_vt.len() > 8192 {
                             let cutoff = i - 4096;
-                            self.virtual_block_vt.retain(|k, _| *k >= cutoff);
+                            self.eval_block_vt.retain(|k, _| *k >= cutoff);
                         }
                         vt
                     }
@@ -242,12 +238,12 @@ impl AbstractEngine {
         };
         // Late wallet-phase events may resolve out of block order; never let
         // evaluation time regress below the latest logical vt.
-        if let Some(last) = self.virtual_last_vt {
+        if let Some(last) = self.eval_last_vt {
             if vt < last {
                 vt = last;
             }
         }
-        self.virtual_last_vt = Some(vt);
+        self.eval_last_vt = Some(vt);
         Some(vt)
     }
 
@@ -257,7 +253,7 @@ impl AbstractEngine {
         factors: &JsVal,
         tick: Option<&Value>,
     ) {
-        let (now, tick_owned) = if let Some(vt) = self.virtual_event_vt(tick) {
+        let (now, tick_owned) = if let Some(vt) = self.event_eval_vt(tick) {
             let tk = tick.map(|t| {
                 let mut v = t.clone();
                 if let Value::Object(m) = &mut v {
@@ -557,10 +553,8 @@ impl AbstractEngine {
                     let mut opts = ResumeOpts::new();
                     opts.eval_exclude_ids = Some(sg_excl);
                     let prev_override = self.eval_now_override;
-                    if self.mode == EngineMode::Virtual {
-                        self.eval_now_override = Some(now);
-                    }
-                    self.virtual_burst_start_vt.remove(token_address);
+                    self.eval_now_override = Some(now);
+                    self.eval_burst_start_vt.remove(token_address);
                     let _ = self.evaluate_buy_path(token_address, factors, tick, opts);
                     self.eval_now_override = prev_override;
                     return;
@@ -576,9 +570,9 @@ impl AbstractEngine {
         if was_pending {
             self.metrics.debounce_suppressed += 1;
         }
-        if self.mode == EngineMode::Virtual && !was_pending {
+        if !was_pending {
             if let Some(vt) = tick.and_then(|t| t.get("vt")).and_then(|v| v.as_f64()) {
-                self.virtual_burst_start_vt
+                self.eval_burst_start_vt
                     .insert(token_address.to_string(), vt);
             }
         }
@@ -598,41 +592,38 @@ impl AbstractEngine {
         self.metrics.debounce_fired += 1;
         let token = ev.token.clone();
         let tick = ev.tick.clone();
-        if self.mode == EngineMode::Virtual {
-            // Parity: backtest single-phase ticks always carry complete wallet
-            // aggregates. Real-time two-phase feeding emits price-phase factors
-            // while sender resolution is pending; evaluating then feeds the
-            // model zeroed wallet features (e.g. actTotalBnb/holders/buyWallets).
-            // Defer until the token's resolver queue is idle; wallet-phase
-            // factorsUpdated events (or this 200ms re-arm) retry evaluation.
-            let wallet_pending = self
-                .ports
-                .sender_resolver
-                .as_ref()
-                .map(|r| !r.wait_token_idle(&token, self.now_ms()))
-                .unwrap_or(false);
-            if wallet_pending {
-                self.schedule_debounced_buy(&token, tick.as_ref());
-                return;
-            }
+        // Parity (virtual + live): backtest single-phase ticks always carry
+        // complete wallet aggregates. Real-time two-phase feeding emits
+        // price-phase factors while sender resolution is pending; evaluating
+        // then feeds the model zeroed wallet features (e.g. actTotalBnb /
+        // holders / buyWallets). Defer until the token's resolver queue is
+        // idle; wallet-phase factorsUpdated events (or this 200ms re-arm)
+        // retry evaluation.
+        let wallet_pending = self
+            .ports
+            .sender_resolver
+            .as_ref()
+            .map(|r| !r.wait_token_idle(&token, self.now_ms()))
+            .unwrap_or(false);
+        if wallet_pending {
+            self.schedule_debounced_buy(&token, tick.as_ref());
+            return;
         }
         let mut now_override = None;
-        if self.mode == EngineMode::Virtual {
-            if let Some(vt) = tick.as_ref().and_then(|t| t.get("vt")).and_then(|v| v.as_f64()) {
-                let burst_start = self
-                    .virtual_burst_start_vt
-                    .remove(&token)
-                    .unwrap_or(vt);
-                let due_silent = vt + self.ws.signal_debounce_ms;
-                let due_burst = if self.ws.signal_debounce_max_wait_ms > 0.0 {
-                    burst_start + self.ws.signal_debounce_max_wait_ms
-                } else {
-                    f64::INFINITY
-                };
-                now_override = Some(due_silent.min(due_burst));
+        if let Some(vt) = tick.as_ref().and_then(|t| t.get("vt")).and_then(|v| v.as_f64()) {
+            let burst_start = self
+                .eval_burst_start_vt
+                .remove(&token)
+                .unwrap_or(vt);
+            let due_silent = vt + self.ws.signal_debounce_ms;
+            let due_burst = if self.ws.signal_debounce_max_wait_ms > 0.0 {
+                burst_start + self.ws.signal_debounce_max_wait_ms
             } else {
-                self.virtual_burst_start_vt.remove(&token);
-            }
+                f64::INFINITY
+            };
+            now_override = Some(due_silent.min(due_burst));
+        } else {
+            self.eval_burst_start_vt.remove(&token);
         }
         let prev_override = self.eval_now_override;
         if now_override.is_some() {

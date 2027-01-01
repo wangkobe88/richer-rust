@@ -543,3 +543,98 @@ fn launch_price_quote_fetch_is_async_and_sets_p0_on_pump() {
     e.c.pump_timers(None);
     assert_eq!(e.factor.borrow().launch_prices.len(), 1);
 }
+
+#[test]
+fn token_create_tax_profile_is_enqueued_async_and_applied_on_poll() {
+    let mut e = make_env(Platform::Flap, base_flap_section());
+    e.rpc.borrow_mut().async_tax_enabled = true;
+    e.callbacks.borrow_mut().enable_token_create = true;
+    let info = json!({
+        "token": TOK,
+        "name": "TaxTok",
+        "symbol": "TAX",
+        "creator": TRADER,
+        "txHash": "0xcreate-tax",
+        "blockNumber": 100,
+        "blockTimeMs": 1_700_000_000_000u64,
+        "eventTsSec": 1_700_000_000u64
+    });
+    e.c.handle_token_create_public(&info);
+    assert_eq!(e.rpc.borrow().async_tax_calls.len(), 1, "tax fetch enqueued");
+    assert_eq!(
+        e.rpc.borrow().async_tax_calls[0],
+        ("flap".to_string(), TOK.to_string())
+    );
+    assert_eq!(
+        e.callbacks.borrow().token_create.len(),
+        1,
+        "token_create callback delivered without waiting for tax RPC"
+    );
+    assert!(e.factor.borrow().tax_profiles.is_empty(), "not ready yet");
+
+    let prof = richer_collector::tax_profile::LiveTokenTaxProfile {
+        buy_tax_bps: 300,
+        sell_tax_bps: 300,
+        is_tax_token: true,
+        protocol_fee_bps: Some(100),
+        raw_version: Some("1".into()),
+        creator_type: None,
+        template: None,
+        x_mode: Some(false),
+        lp_fee_profile: None,
+        dex_id: None,
+        quote_token: None,
+        raw: json!({}),
+    };
+    e.rpc
+        .borrow_mut()
+        .async_tax_done
+        .push_back(("__test_async_tax_1".to_string(), Ok(prof)));
+    e.c.poll_async_rpc_results(None);
+    let f = e.factor.borrow();
+    assert_eq!(f.tax_profiles.len(), 1, "tax profile applied on poll");
+    assert_eq!(f.tax_profiles[0].0, TOK);
+    assert_eq!(f.tax_profiles[0].1["buyTaxBps"].as_f64(), Some(300.0));
+    assert_eq!(f.tax_profiles[0].1["taxRoundTripBps"].as_f64(), Some(600.0));
+}
+
+#[test]
+fn fourmeme_tm2_launch_price_is_enqueued_async_and_applied_on_poll() {
+    let mut e = make_env(Platform::Fourmeme, json!({}));
+    e.rpc.borrow_mut().async_tm2_enabled = true;
+    e.rpc.borrow_mut().async_helper_enabled = true;
+    e.callbacks.borrow_mut().enable_token_create = true;
+    let info = json!({
+        "token": TOK,
+        "name": "FmTok",
+        "symbol": "FM",
+        "creator": TRADER,
+        "txHash": "0xcreate-fm",
+        "totalSupply": 1000000000.0,
+        "blockNumber": 100,
+        "blockTimeMs": 1_700_000_000_000u64,
+        "eventTsSec": 1_700_000_000u64
+    });
+    e.c.handle_token_create_public(&info);
+    assert_eq!(e.rpc.borrow().async_tm2_calls, vec![TOK.to_string()]);
+    assert_eq!(
+        e.callbacks.borrow().token_create.len(),
+        1,
+        "token_create callback delivered without waiting for tm2 RPC"
+    );
+    assert!(e.factor.borrow().launch_prices.is_empty(), "not ready yet");
+
+    e.rpc.borrow_mut().async_tm2_done.push_back((
+        "__test_async_tm2_1".to_string(),
+        Ok(Tm2TokenInfo {
+            base: TOK.to_string(),
+            quote: "0x0000000000000000000000000000000000000000".to_string(),
+            max_raising_wei: "2000000000000000000".to_string(),
+        }),
+    ));
+    e.c.poll_async_rpc_results(None);
+    let f = e.factor.borrow();
+    assert_eq!(f.launch_prices.len(), 1, "launch price set on poll");
+    assert_eq!(f.launch_prices[0].0, TOK);
+    assert!(f.launch_prices[0].1 > 0.0);
+}

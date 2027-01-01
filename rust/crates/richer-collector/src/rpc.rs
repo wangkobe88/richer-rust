@@ -703,11 +703,28 @@ enum BgRpcJob {
         token: String,
         block_tag: Option<u64>,
     },
+    TaxProfile {
+        key: String,
+        platform: String,
+        rpc_url: String,
+        helper_url: Option<String>,
+        token_manager_v2: String,
+        token: String,
+    },
+    Tm2TokenInfos {
+        key: String,
+        rpc_url: String,
+        helper_url: Option<String>,
+        token_manager_v2: String,
+        token: String,
+    },
 }
 
 enum BgRpcDone {
     QuoteRate(String, QuoteRateFetchOutcome),
     HelperTokenQuote(String, Result<Value, String>),
+    TaxProfile(String, Result<LiveTokenTaxProfile, String>),
+    Tm2TokenInfos(String, Result<Tm2TokenInfo, String>),
 }
 
 fn helper_info_to_value(info: &HelperTokenInfo) -> Value {
@@ -787,6 +804,34 @@ fn run_bg_job(job: BgRpcJob) -> BgRpcDone {
                 .map(|info| helper_info_to_value(&info));
             BgRpcDone::HelperTokenQuote(key, res)
         }
+        BgRpcJob::TaxProfile {
+            key,
+            platform,
+            rpc_url,
+            helper_url,
+            token_manager_v2,
+            token,
+        } => {
+            let fast_url = helper_url.clone().unwrap_or(rpc_url);
+            let mut client = CurlRpc::new(&fast_url).with_token_manager_v2(token_manager_v2);
+            if let Some(h) = helper_url {
+                client = client.with_helper_url(h);
+            }
+            let res = client.fetch_token_tax_profile(&platform, &token);
+            BgRpcDone::TaxProfile(key, res)
+        }
+        BgRpcJob::Tm2TokenInfos {
+            key,
+            rpc_url,
+            helper_url,
+            token_manager_v2,
+            token,
+        } => {
+            let fast_url = helper_url.unwrap_or(rpc_url);
+            let mut client = CurlRpc::new(&fast_url).with_token_manager_v2(token_manager_v2);
+            let res = client.tm2_token_infos(&token);
+            BgRpcDone::Tm2TokenInfos(key, res)
+        }
     }
 }
 
@@ -795,6 +840,8 @@ struct BackgroundRpcPool {
     done: std::sync::Arc<Mutex<Vec<BgRpcDone>>>,
     quote_seq: u64,
     helper_seq: u64,
+    tax_seq: u64,
+    tm2_seq: u64,
 }
 
 impl BackgroundRpcPool {
@@ -830,6 +877,8 @@ impl BackgroundRpcPool {
             done,
             quote_seq: 0,
             helper_seq: 0,
+            tax_seq: 0,
+            tm2_seq: 0,
         }
     }
 
@@ -877,6 +926,80 @@ impl BackgroundRpcPool {
         };
         let _ = self.tx.send(job);
         key
+    }
+
+    fn enqueue_tax(
+        &mut self,
+        platform: &str,
+        rpc_url: &str,
+        helper_url: Option<&str>,
+        token_manager_v2: &str,
+        token: &str,
+    ) -> String {
+        self.tax_seq += 1;
+        let key = format!("__async_tax_{}", self.tax_seq);
+        let _ = self.tx.send(BgRpcJob::TaxProfile {
+            key: key.clone(),
+            platform: platform.to_string(),
+            rpc_url: rpc_url.to_string(),
+            helper_url: helper_url.map(|s| s.to_string()),
+            token_manager_v2: token_manager_v2.to_string(),
+            token: token.to_string(),
+        });
+        key
+    }
+
+    fn enqueue_tm2(
+        &mut self,
+        rpc_url: &str,
+        helper_url: Option<&str>,
+        token_manager_v2: &str,
+        token: &str,
+    ) -> String {
+        self.tm2_seq += 1;
+        let key = format!("__async_tm2_{}", self.tm2_seq);
+        let _ = self.tx.send(BgRpcJob::Tm2TokenInfos {
+            key: key.clone(),
+            rpc_url: rpc_url.to_string(),
+            helper_url: helper_url.map(|s| s.to_string()),
+            token_manager_v2: token_manager_v2.to_string(),
+            token: token.to_string(),
+        });
+        key
+    }
+
+    fn take_tax_results(&self) -> Vec<(String, Result<LiveTokenTaxProfile, String>)> {
+        let mut g = match self.done.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        let mut out = Vec::new();
+        let mut keep = Vec::new();
+        for item in g.drain(..) {
+            match item {
+                BgRpcDone::TaxProfile(k, r) => out.push((k, r)),
+                other => keep.push(other),
+            }
+        }
+        *g = keep;
+        out
+    }
+
+    fn take_tm2_results(&self) -> Vec<(String, Result<Tm2TokenInfo, String>)> {
+        let mut g = match self.done.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        let mut out = Vec::new();
+        let mut keep = Vec::new();
+        for item in g.drain(..) {
+            match item {
+                BgRpcDone::Tm2TokenInfos(k, r) => out.push((k, r)),
+                other => keep.push(other),
+            }
+        }
+        *g = keep;
+        out
     }
 
     fn take_quote_results(&self) -> Vec<(String, QuoteRateFetchOutcome)> {
@@ -1511,6 +1634,49 @@ impl ChainRpc for CurlRpc {
     fn drain_helper_token_quotes(&mut self) -> Vec<(String, Result<Value, String>)> {
         match self.async_pool.as_ref() {
             Some(pool) => pool.take_helper_results(),
+            None => Vec::new(),
+        }
+    }
+
+    fn enqueue_token_tax_profile(&mut self, platform: &str, token: &str) -> Option<String> {
+        if !self.curl_backed {
+            return None;
+        }
+        let pool = self.async_pool.get_or_insert_with(BackgroundRpcPool::new);
+        Some(pool.enqueue_tax(
+            platform,
+            &self.rpc_url,
+            self.helper_url.as_deref(),
+            &self.token_manager_v2,
+            token,
+        ))
+    }
+
+    fn drain_token_tax_profiles(
+        &mut self,
+    ) -> Vec<(String, Result<LiveTokenTaxProfile, String>)> {
+        match self.async_pool.as_ref() {
+            Some(pool) => pool.take_tax_results(),
+            None => Vec::new(),
+        }
+    }
+
+    fn enqueue_tm2_token_infos(&mut self, token: &str) -> Option<String> {
+        if !self.curl_backed {
+            return None;
+        }
+        let pool = self.async_pool.get_or_insert_with(BackgroundRpcPool::new);
+        Some(pool.enqueue_tm2(
+            &self.rpc_url,
+            self.helper_url.as_deref(),
+            &self.token_manager_v2,
+            token,
+        ))
+    }
+
+    fn drain_tm2_token_infos(&mut self) -> Vec<(String, Result<Tm2TokenInfo, String>)> {
+        match self.async_pool.as_ref() {
+            Some(pool) => pool.take_tm2_results(),
             None => Vec::new(),
         }
     }

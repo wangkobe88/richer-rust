@@ -152,6 +152,12 @@ pub struct MockRpc {
     pub async_helper_enabled: bool,
     pub async_helper_calls: Vec<(String, Option<u64>)>,
     pub async_helper_done: VecDeque<(String, Result<Value, String>)>,
+    pub async_tax_enabled: bool,
+    pub async_tax_calls: Vec<(String, String)>,
+    pub async_tax_done: VecDeque<(String, Result<richer_collector::tax_profile::LiveTokenTaxProfile, String>)>,
+    pub async_tm2_enabled: bool,
+    pub async_tm2_calls: Vec<String>,
+    pub async_tm2_done: VecDeque<(String, Result<Tm2TokenInfo, String>)>,
 }
 
 impl Default for MockRpc {
@@ -195,6 +201,12 @@ impl MockRpc {
             async_helper_enabled: false,
             async_helper_calls: Vec::new(),
             async_helper_done: VecDeque::new(),
+            async_tax_enabled: false,
+            async_tax_calls: Vec::new(),
+            async_tax_done: VecDeque::new(),
+            async_tm2_enabled: false,
+            async_tm2_calls: Vec::new(),
+            async_tm2_done: VecDeque::new(),
         }
     }
     pub fn push_helper(&mut self, token: &str, r: Result<HelperTokenInfo, String>) {
@@ -403,6 +415,29 @@ impl ChainRpc for MockRpc {
     fn drain_helper_token_quotes(&mut self) -> Vec<(String, Result<Value, String>)> {
         self.async_helper_done.drain(..).collect()
     }
+    fn enqueue_token_tax_profile(&mut self, platform: &str, token: &str) -> Option<String> {
+        if !self.async_tax_enabled {
+            return None;
+        }
+        self.async_tax_calls
+            .push((platform.to_string(), token.to_string()));
+        Some(format!("__test_async_tax_{}", self.async_tax_calls.len()))
+    }
+    fn drain_token_tax_profiles(
+        &mut self,
+    ) -> Vec<(String, Result<richer_collector::tax_profile::LiveTokenTaxProfile, String>)> {
+        self.async_tax_done.drain(..).collect()
+    }
+    fn enqueue_tm2_token_infos(&mut self, token: &str) -> Option<String> {
+        if !self.async_tm2_enabled {
+            return None;
+        }
+        self.async_tm2_calls.push(token.to_string());
+        Some(format!("__test_async_tm2_{}", self.async_tm2_calls.len()))
+    }
+    fn drain_tm2_token_infos(&mut self) -> Vec<(String, Result<Tm2TokenInfo, String>)> {
+        self.async_tm2_done.drain(..).collect()
+    }
 }
 
 // ── Recording sinks ─────────────────────────────────────────────────────
@@ -526,6 +561,7 @@ pub struct RecordingFactor {
     pub process_ticks: Vec<(Value, bool)>,
     pub wallet_ticks: Vec<(Value, bool)>,
     pub launch_prices: Vec<(String, f64)>,
+    pub tax_profiles: Vec<(String, Value)>,
     pub process_results: VecDeque<Option<FaResult>>,
     pub wallet_results: VecDeque<Option<FaResult>>,
     pub events: Vec<(String, Value)>,
@@ -539,6 +575,7 @@ impl RecordingFactor {
             process_ticks: Vec::new(),
             wallet_ticks: Vec::new(),
             launch_prices: Vec::new(),
+            tax_profiles: Vec::new(),
             process_results: VecDeque::new(),
             wallet_results: VecDeque::new(),
             events: Vec::new(),
@@ -604,6 +641,11 @@ impl FactorSink for RecordingFactor {
             "setLaunchPriceBnb".to_string(),
             serde_json::json!({"token": token, "p0": p0}),
         ));
+    }
+    fn set_token_tax_profile(&mut self, token: &str, snapshot: &Value) -> bool {
+        self.tax_profiles
+            .push((token.to_string(), snapshot.clone()));
+        true
     }
 }
 
@@ -960,6 +1002,20 @@ impl ChainRpc for SharedRpc {
     fn drain_helper_token_quotes(&mut self) -> Vec<(String, Result<Value, String>)> {
         self.0.borrow_mut().drain_helper_token_quotes()
     }
+    fn enqueue_token_tax_profile(&mut self, platform: &str, token: &str) -> Option<String> {
+        self.0.borrow_mut().enqueue_token_tax_profile(platform, token)
+    }
+    fn drain_token_tax_profiles(
+        &mut self,
+    ) -> Vec<(String, Result<richer_collector::tax_profile::LiveTokenTaxProfile, String>)> {
+        self.0.borrow_mut().drain_token_tax_profiles()
+    }
+    fn enqueue_tm2_token_infos(&mut self, token: &str) -> Option<String> {
+        self.0.borrow_mut().enqueue_tm2_token_infos(token)
+    }
+    fn drain_tm2_token_infos(&mut self) -> Vec<(String, Result<Tm2TokenInfo, String>)> {
+        self.0.borrow_mut().drain_tm2_token_infos()
+    }
 }
 
 pub struct SharedDb(pub Rc<RefCell<MockDb>>);
@@ -991,6 +1047,9 @@ impl FactorSink for SharedFactor {
     }
     fn set_launch_price_bnb(&mut self, token: &str, p0: f64) {
         self.0.borrow_mut().set_launch_price_bnb(token, p0)
+    }
+    fn set_token_tax_profile(&mut self, token: &str, snapshot: &Value) -> bool {
+        self.0.borrow_mut().set_token_tax_profile(token, snapshot)
     }
 }
 
