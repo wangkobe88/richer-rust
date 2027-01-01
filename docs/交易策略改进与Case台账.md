@@ -15627,3 +15627,5 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **改动**（虚拟模式，live 不变）：① 买评估 as-of 用链上 BlockClock vt（`on_factors_updated` 取 tick block_number/timestamp 经 BlockClock；同 block 缓存、不倒退），去抖 fire_ts=`min(last_touch_vt+debounceMs, burstStart_vt+maxWaitMs)`，`eval_now_override`/`eval_now_ms()` 贯穿买评估路径；② 虚拟模式 `handle_buy_debounce_fire` 在 `sender_resolver.wait_token_idle(token)==false` 时 defer 重试，等 wallet 段补齐再评估（不再用 price-phase 零化 wallet 特征如 Bdog）。单测两项（chain-time eval、resolver-pending defer）通过；engine 全量测试通过（仅既有 m5_static_guard 失败）。提交 `525e2c4`。
 - **残余硬延迟**：WSS 入站、sender RPC 解析、collector pump 批量事件再 apply 的批次顺序差、块钟首块锚点相位差。
 - **实验**：r2 `db253c20…` stopped 保留；新 r3 `14ea76ed-0f32-451e-ab97-6cdb2ccab5df`（`virtual-ml-early-taxle6-train9-r3-20270101`）PID 3549770 运行中，status=running、ERROR 0。
+
+- **vt 单调修正（`a2969e6`）**：`virtual_last_vt` 防止乱序 wallet-phase 事件把评估时刻回退；r3 停止保留，r4 `51b60eee-0d36-4978-8447-04c22cbf9cc7`（`virtual-ml-early-taxle6-train9-r4-20270101`，PID 3558220）运行中。
