@@ -1199,13 +1199,18 @@ impl BacktestRuntime {
         let fire_price_bnb = factor_field_number(factors_ref, "currentPriceBnb").unwrap_or(0.0);
         ctx.fa.mark_buy_fire(token_address, fire_price_bnb);
         let trigger_block = tick.and_then(tick_block_number_from_value);
-        let (exec_price_usd, _exec_price_bnb) = self.execution_fill_price(
+        let (exec_price_usd, exec_price_bnb) = self.execution_fill_price(
             token_address,
             trigger_block,
             true,
             latest_price,
             fire_price_bnb,
         );
+        let anchor_fill_price = self
+            .init
+            .execution_model
+            .map(|m| m.anchor_fill_price)
+            .unwrap_or(false);
 
         // 12. signal construction / insert
         // 合成因子（tokenType + RSI 系列）进入信号因子快照/trendFactors，信号卡才能展示实际分类与 RSI 值
@@ -1487,7 +1492,12 @@ impl BacktestRuntime {
             if was_bought {
                 match avg_usd_opt {
                     Some(avg_usd) => {
-                        let bnb_per_usd = if fire_price_bnb > 0.0 && latest_price > 0.0 {
+                        let bnb_per_usd = if anchor_fill_price
+                            && exec_price_usd > 0.0
+                            && exec_price_bnb > 0.0
+                        {
+                            exec_price_bnb / exec_price_usd
+                        } else if fire_price_bnb > 0.0 && latest_price > 0.0 {
                             fire_price_bnb / latest_price
                         } else {
                             0.0
@@ -1520,10 +1530,18 @@ impl BacktestRuntime {
                 }
             } else {
                 let fa_state = ctx.fa.get_state(token_address);
-                let buy_price_bnb = fa_state
+                let fire_bnb = fa_state
                     .as_ref()
                     .map(|s| s.current_price_bnb)
                     .unwrap_or(0.0);
+                let buy_price_bnb = if anchor_fill_price
+                    && exec_price_bnb.is_finite()
+                    && exec_price_bnb > 0.0
+                {
+                    exec_price_bnb
+                } else {
+                    fire_bnb
+                };
                 ctx.fa
                     .set_buy_state_default(token_address, buy_price_bnb, exec_price_usd, now_ts, now_ts, now_ts);
                 ctx.fa.mark_bought_by_point_type(token_address, None);

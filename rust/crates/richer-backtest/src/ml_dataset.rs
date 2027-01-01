@@ -1571,13 +1571,21 @@ impl<'a> TokenSim<'a> {
             features,
         });
         if price_usd > 0.0 && price_bnb > 0.0 {
+            let use_exec_anchor = self
+                .execution_model
+                .map(|m| m.anchor_fill_price)
+                .unwrap_or(false);
             self.register_entry(
                 row_idx,
                 fire_ts,
                 anchor_idx,
                 exec_entry_usd,
                 exec_entry_bnb,
-                price_bnb,
+                if use_exec_anchor && exec_entry_bnb.is_finite() && exec_entry_bnb > 0.0 {
+                    exec_entry_bnb
+                } else {
+                    price_bnb
+                },
                 meta_platform,
             );
         } else {

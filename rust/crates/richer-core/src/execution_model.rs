@@ -19,6 +19,9 @@ pub struct ExecutionModelConfig {
     pub buy_impact_bps: f64,
     /// Adverse price impact for sells in basis points (fill = raw * (1 - bps/10000)).
     pub sell_impact_bps: f64,
+    /// Use executable fill price as FA buy anchor (profitPercent/peak/drawdown)
+    /// instead of signal fire price. Default false (legacy anchor).
+    pub anchor_fill_price: bool,
 }
 
 impl ExecutionModelConfig {
@@ -173,7 +176,12 @@ pub fn parse_execution_model_config(
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(m)) => {
             for k in m.keys() {
-                if k != "enabled" && k != "delayBlocks" && k != "buyImpactBps" && k != "sellImpactBps" {
+                if k != "enabled"
+                    && k != "delayBlocks"
+                    && k != "buyImpactBps"
+                    && k != "sellImpactBps"
+                    && k != "anchorFillPrice"
+                {
                     return Err(format!("executionModel 含未知键: {k}"));
                 }
             }
@@ -211,10 +219,16 @@ pub fn parse_execution_model_config(
             };
             let buy_impact_bps = parse_bps("buyImpactBps")?;
             let sell_impact_bps = parse_bps("sellImpactBps")?;
+            let anchor_fill_price = match m.get("anchorFillPrice") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(b)) => *b,
+                Some(_) => return Err("executionModel.anchorFillPrice 必须是布尔值".to_string()),
+            };
             Ok(Some(ExecutionModelConfig {
                 delay_blocks,
                 buy_impact_bps,
                 sell_impact_bps,
+                anchor_fill_price,
             }))
         }
         Some(_) => Err("executionModel 必须是对象".to_string()),
@@ -250,6 +264,11 @@ mod tests {
         assert!(parse_execution_model_config(Some(&json!({"buyImpactBps": -1}))).is_err());
         assert!(parse_execution_model_config(Some(&json!({"sellImpactBps": 10000}))).is_err());
         assert!(parse_execution_model_config(Some(&json!({"x": 1}))).is_err());
+        assert!(parse_execution_model_config(Some(&json!({"anchorFillPrice": true})))
+            .unwrap()
+            .unwrap()
+            .anchor_fill_price);
+        assert!(parse_execution_model_config(Some(&json!({"anchorFillPrice": "yes"}))).is_err());
         assert!(parse_execution_model_config(Some(&json!("yes"))).is_err());
     }
 
@@ -259,6 +278,7 @@ mod tests {
             delay_blocks: 1,
             buy_impact_bps: 100.0,
             sell_impact_bps: 100.0,
+            anchor_fill_price: false,
         };
         let pts = vec![
             ExecutionTickPoint { block: 100.0, price_bnb: 1.0, price_usd: Some(10.0) },

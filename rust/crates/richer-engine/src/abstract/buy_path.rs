@@ -1162,26 +1162,51 @@ impl AbstractEngine {
             };
             let now_fill = self.now_ms();
             let fa_state2 = self.ports.fa.token_snapshot(&token.token);
+            let anchor_fill_price = self
+                .execution_model
+                .map(|m| m.anchor_fill_price)
+                .unwrap_or(false);
+            let fill_anchor_bnb = if anchor_fill_price {
+                if let Some(pb) = result.price_bnb.filter(|v| v.is_finite() && *v > 0.0) {
+                    pb
+                } else if let (Some(fire), Some(exec), Some(sig)) =
+                    (fire_price_bnb, Some(exec_price_usd), Some(latest_price))
+                {
+                    if fire > 0.0 && exec > 0.0 && sig > 0.0 {
+                        fire * (exec / sig)
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
             if was_bought {
                 // 分卡加仓：加权平均成本更新锚（不重置首买时间/峰值/首买锚）
                 let avg_usd = self
                     .get_holding(&token.token)
                     .map(|h| h.average_price.to_number())
                     .filter(|v| v.is_finite() && *v > 0.0);
-                let bnb_per_usd = match (result.price_bnb, result.price_usd) {
-                    (Some(pb), Some(pu)) if pb > 0.0 && pu > 0.0 => pb / pu,
-                    _ => {
-                        let pb = fire_price_bnb.unwrap_or_else(|| {
-                            fa_state2
-                                .as_ref()
-                                .map(|s| s.current_price_bnb)
-                                .filter(|v| *v != 0.0 && !v.is_nan())
-                                .unwrap_or(0.0)
-                        });
-                        if pb > 0.0 && exec_price_usd > 0.0 {
-                            pb / exec_price_usd
-                        } else {
-                            0.0
+                let bnb_per_usd = if anchor_fill_price && fill_anchor_bnb > 0.0 && exec_price_usd > 0.0 {
+                    fill_anchor_bnb / exec_price_usd
+                } else {
+                    match (result.price_bnb, result.price_usd) {
+                        (Some(pb), Some(pu)) if pb > 0.0 && pu > 0.0 => pb / pu,
+                        _ => {
+                            let pb = fire_price_bnb.unwrap_or_else(|| {
+                                fa_state2
+                                    .as_ref()
+                                    .map(|s| s.current_price_bnb)
+                                    .filter(|v| *v != 0.0 && !v.is_nan())
+                                    .unwrap_or(0.0)
+                            });
+                            if pb > 0.0 && exec_price_usd > 0.0 {
+                                pb / exec_price_usd
+                            } else {
+                                0.0
+                            }
                         }
                     }
                 };
@@ -1216,19 +1241,32 @@ impl AbstractEngine {
                     &buy_decision,
                     &*self.ports.clock,
                 );
-                let buy_price_bnb = fire_price_bnb.unwrap_or_else(|| {
+                let signal_anchor_bnb = fire_price_bnb.unwrap_or_else(|| {
                     fa_state2
                         .as_ref()
                         .map(|s| s.current_price_bnb)
                         .filter(|v| *v != 0.0 && !v.is_nan())
                         .unwrap_or(0.0)
                 });
+                let buy_price_bnb = if anchor_fill_price && fill_anchor_bnb > 0.0 {
+                    fill_anchor_bnb
+                } else {
+                    signal_anchor_bnb
+                };
+                let executed_bnb = result
+                    .price_bnb
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .or(if anchor_fill_price && fill_anchor_bnb > 0.0 {
+                        Some(fill_anchor_bnb)
+                    } else {
+                        None
+                    });
                 let buy_state = crate::r#abstract::lifecycle::make_buy_state(
                     Some(buy_price_bnb),
                     Some(exec_price_usd),
                     Some(now_fill),
                     Some(signal.timestamp_ms),
-                    result.price_bnb,
+                    executed_bnb,
                 );
                 self.ports
                     .fa
