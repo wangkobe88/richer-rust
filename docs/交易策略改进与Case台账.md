@@ -15629,3 +15629,10 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **实验**：r2 `db253c20…` stopped 保留；新 r3 `14ea76ed-0f32-451e-ab97-6cdb2ccab5df`（`virtual-ml-early-taxle6-train9-r3-20270101`）PID 3549770 运行中，status=running、ERROR 0。
 
 - **vt 单调修正（`a2969e6`）**：`virtual_last_vt` 防止乱序 wallet-phase 事件把评估时刻回退；r3 停止保留，r4 `51b60eee-0d36-4978-8447-04c22cbf9cc7`（`virtual-ml-early-taxle6-train9-r4-20270101`，PID 3558220）运行中。
+
+### T570 续二 Live/Virtual 统一 + token_create 非阻塞（2027-01-01）
+
+- **统一**：`buy_path.rs` 去除虚拟模式门控，链上 BlockClock vt / 去抖 fire_ts / eval_now_override / resolver-idle wallet 等待对 live+virtual 同码生效（虚拟=模拟 live）。
+- **sender tx.from**：既有 EOA 快路/router map/ANKR WSS getTransactionByHash/块预取 + async provider 仍在；wallet pending 主因是采集器泵被 token_create 同步 RPC 阻塞，非 resolver 缺失。
+- **token_create 延迟**：根因 `handle_token_create` 同步 `fetch_token_tax_profile`（dataseed ~285ms/次）+ fourmeme `tm2_token_infos` 同步调用；旧窗口插入延迟 med1.64s/p90 7.34s/p99 68s/max95s。修复：生产投递 `BackgroundRpcPool` 异步 worker（tax 走 ANKR helper ~50ms），`poll_async_rpc_results` 回收应用；fake 同步 fallback。新增 2 条 m5_live_async_rpc 单测；r5 样本运行期延迟 0.33~1.42s。提交 `fb6c335`。
+- **实验**：r4 stopped；r5 `5364934e-f193-4efa-bfde-e3d6f9e5f0c9`（`virtual-ml-early-taxle6-train9-r5-20270101`，PID 3584579）running、ERROR 0。
