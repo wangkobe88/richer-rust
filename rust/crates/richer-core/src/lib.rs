@@ -23,6 +23,7 @@ pub mod rsi;
 pub mod sell_confirm_debouncer;
 pub mod sell_debounce;
 pub mod synthetic;
+pub mod tax_filter;
 pub mod tick_debouncer;
 pub mod time;
 pub mod timer;

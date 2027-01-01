@@ -121,6 +121,20 @@ fn jsval_to_serde(v: &JsVal) -> Value {
     jsval_to_json(v)
 }
 
+/// Experiment-level tax filter check for backtest buy evaluation.
+fn tax_filter_allows_factors(
+    filter: Option<richer_core::tax_filter::TaxFilterConfig>,
+    factors: &FactorMap,
+) -> bool {
+    match filter {
+        None => true,
+        Some(f) => {
+            let trip = factors.get("taxRoundTripBps").and_then(|v| v.as_f64());
+            f.allows(trip)
+        }
+    }
+}
+
 pub struct RuntimeInit {
     pub experiment_id: String,
     pub initial_balance: f64,
@@ -146,6 +160,8 @@ pub struct RuntimeInit {
     pub sg_excluded_ids: Option<Vec<String>>,
     /// 实验配置 `config.mlModel` 加载的外部模型（启用时买路径注入 mlEarlyScore）。
     pub ml_model: Option<Arc<richer_strategy::ml_score::LoadedModel>>,
+    /// 实验级税率过滤（`config.taxFilter.maxRoundTripBps`；缺失/超线 fail-closed）。
+    pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
 }
 
 impl RuntimeInit {
@@ -185,6 +201,7 @@ impl RuntimeInit {
             trigger_cheap_keys: bundle.trigger_cheap_keys.clone(),
             sg_excluded_ids: bundle.sg_excluded_ids.clone(),
             ml_model: base.ml_model.clone(),
+            tax_filter: base.tax_filter,
         })
     }
 }
@@ -905,6 +922,9 @@ impl BacktestRuntime {
         state: &mut ReplayState,
     ) {
         if state.buying_tokens.contains(token_address) {
+            return;
+        }
+        if !tax_filter_allows_factors(self.init.tax_filter, factors) {
             return;
         }
         if state.token_blacklist.contains(token_address)
@@ -3553,5 +3573,27 @@ mod perf_guard_tests {
             richer_fa::types::FactorValue::Null,
         );
         assert!(!hard_exit_type_eligible(&m));
+    }
+}
+
+
+#[cfg(test)]
+mod tax_filter_runtime_tests {
+    use super::*;
+    use richer_core::tax_filter::TaxFilterConfig;
+    use richer_fa::types::FactorMap;
+
+    #[test]
+    fn tax_filter_allows_missing_rejects_fail_closed() {
+        let filter = Some(TaxFilterConfig { max_round_trip_bps: 600.0 });
+        let empty = FactorMap::new();
+        assert!(!tax_filter_allows_factors(filter, &empty));
+        let mut m = FactorMap::new();
+        m.insert_number("taxRoundTripBps", 600.0);
+        assert!(tax_filter_allows_factors(filter, &m));
+        let mut m2 = FactorMap::new();
+        m2.insert_number("taxRoundTripBps", 600.1);
+        assert!(!tax_filter_allows_factors(filter, &m2));
+        assert!(tax_filter_allows_factors(None, &empty));
     }
 }

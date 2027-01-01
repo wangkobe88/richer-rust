@@ -628,6 +628,8 @@ pub struct AbstractEngine {
     pub ml_model: Option<Arc<richer_strategy::ml_score::LoadedModel>>,
     /// 实验配置 `fourmemeWs.gateLayerEnforcedGates` 解析产物（强制因子门规则）。
     pub enforced_gate_rules: Vec<crate::r#abstract::gate_orchestrator::EnforcedGateRule>,
+    /// 实验级税率过滤（`config.taxFilter.maxRoundTripBps`；缺失/超线 fail-closed 不交易）。
+    pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
     /// 代币生命周期分类：默认类别定义（config/token-lifecycle/default.json）解析产物
     /// （实验 config.tokenLifecycle 只作开关；关闭=None）。
     pub token_lifecycle_config: Option<TokenLifecycleConfig>,
@@ -789,6 +791,7 @@ impl AbstractEngine {
             strategy_resolved: None,
             ml_model: None,
             enforced_gate_rules: Vec::new(),
+            tax_filter: None,
             token_lifecycle_config: None,
             token_lifecycle_tracker: TokenLifecycleTracker::default(),
             token_lifecycle_segments: LifecycleSegmentBuilder::default(),
@@ -1469,6 +1472,20 @@ impl AbstractEngine {
         );
         self.enforced_gate_rules = crate::r#abstract::gate_orchestrator::parse_enforced_gates(&self.ws_merged)
             .map_err(|e| EngineError::new(format!("gateLayerEnforcedGates 配置非法: {e}")))?;
+        self.tax_filter = richer_core::tax_filter::parse_tax_filter_config(
+            self.experiment_config.get("taxFilter"),
+        )
+        .map_err(|e| EngineError::new(format!("taxFilter 配置非法: {e}")))?;
+        if let Some(f) = self.tax_filter {
+            let tag = self.exp_tag();
+            self.log_info(
+                &tag,
+                &format!(
+                    "税率过滤已启用: taxRoundTripBps <= {}（缺失/非数值 fail-closed 不交易）",
+                    f.max_round_trip_bps
+                ),
+            );
+        }
         self.ws = apply_ws_config(&self.ws_merged);
         self.reserve_native = self.ws.reserve_native.clone();
         for key in retired_sell_debounce_keys(&self.experiment_config, self.ws_section) {

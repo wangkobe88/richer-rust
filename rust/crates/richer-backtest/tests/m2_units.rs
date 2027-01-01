@@ -185,3 +185,25 @@ fn backtest_ml_model_config_load_and_fail_fast() {
     assert!(parse_backtest_config(&plain, None, false).unwrap().ml_model.is_none());
     let _ = std::fs::remove_file(&path);
 }
+
+
+#[test]
+fn backtest_tax_filter_config_parse_and_fail_fast() {
+    use richer_backtest::config::parse_backtest_config;
+    let ok = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"taxFilter":{"maxRoundTripBps":600}}"#,
+    )
+    .unwrap();
+    let cfg = parse_backtest_config(&ok, None, false).unwrap();
+    assert_eq!(cfg.tax_filter.unwrap().max_round_trip_bps, 600.0);
+    let plain = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&plain, None, false).unwrap().tax_filter.is_none());
+    let bad = js_json::parse_json(
+        r#"{"backtest":{"startTime":"2026-12-10T00:00:00Z","endTime":"2026-12-10T01:00:00Z"},"taxFilter":{"maxRoundTripBps":-1}}"#,
+    )
+    .unwrap();
+    assert!(parse_backtest_config(&bad, None, false).is_err());
+}

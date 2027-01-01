@@ -44,6 +44,19 @@ impl ResumeOpts {
 impl AbstractEngine {
     // ── helpers ──
 
+    /// 实验级税率过滤：`config.taxFilter.maxRoundTripBps` 启用时，
+    /// `taxRoundTripBps` 缺失/非数值/超过阈值均 fail-closed 拒绝买入。
+    fn tax_filter_rejects(&self, factors: &JsVal) -> bool {
+        let Some(filter) = self.tax_filter else {
+            return false;
+        };
+        let trip = match factors.prop("taxRoundTripBps") {
+            JsVal::Number(n) if n.is_finite() => Some(n),
+            _ => None,
+        };
+        !filter.allows(trip)
+    }
+
     /// 分卡联动：当前持仓是否允许再买 1 卡（已持仓、卡数未满、买入冷却已过、
     /// 不在卖出执行/卖确认确认窗中）。`cardStaging.enabled=false` 恒 false。
     pub fn staging_add_buy_allowed(&self, token_address: &str, now_ms: f64) -> bool {
@@ -459,6 +472,9 @@ impl AbstractEngine {
         if self.token_buy_blocked_by_graduation(token_address, &token.status) {
             return;
         }
+        if self.tax_filter_rejects(factors) {
+            return;
+        }
         // 6.1b 全局可交易类别进入时长门槛：不足阈值不评估买腿/不排去抖/不消耗触发
         if self.lifecycle_tradable_age_too_young(token_address, now) {
             return;
@@ -760,6 +776,9 @@ impl AbstractEngine {
             Some(t) => t,
             None => return TradeOutcome::fail("token 不在池中"),
         };
+        if self.tax_filter_rejects(factors) {
+            return TradeOutcome::fail("税率过滤未通过（taxRoundTripBps 缺失或超过实验阈值）");
+        }
         let was_bought = token.status == "bought";
         if self.token_buy_blocked_by_graduation(token_address, &token.status) {
             return TradeOutcome::fail("已毕业代币不再买入");

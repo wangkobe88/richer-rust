@@ -297,7 +297,27 @@ fn run(args: &Args) -> Result<(), String> {
         logger,
         Some(&record.id),
     );
-    let addresses = token_meta.keys();
+    let addresses: Vec<String> = token_meta.keys();
+    let token_tax_round_trip_bps = if cfg.tax_filter.is_some() {
+        let rows = db
+            .load_token_tax_profiles(&addresses)
+            .map_err(|e| format!("加载 token_tax_profiles 失败: {e}"))?;
+        let mut map = std::collections::HashMap::new();
+        for row in &rows {
+            if let Some(addr) = row.get("token_address").and_then(|v| v.as_str()) {
+                if let Some(snap) = richer_fa::snapshot_from_tax_row(row) {
+                    if let Some(v) = snap.get("taxRoundTripBps").and_then(|x| x.as_f64()) {
+                        if v.is_finite() {
+                            map.insert(addr.to_lowercase(), v);
+                        }
+                    }
+                }
+            }
+        }
+        Some(map)
+    } else {
+        None
+    };
 
     // FA + rosters + fresh profiles
     let mut fa = RichFa::from_backtest(&cfg, &cfg.ws_config);
@@ -347,6 +367,8 @@ fn run(args: &Args) -> Result<(), String> {
         slice_end_ms,
         max_tokens: args.max_tokens,
         only_token_prefix: args.only_token.clone(),
+        tax_filter: cfg.tax_filter,
+        token_tax_round_trip_bps,
     };
     logger.log(
         LogLevel::Info,
@@ -384,6 +406,7 @@ fn run(args: &Args) -> Result<(), String> {
         "frames": summary.frames,
         "tokensProcessed": summary.tokens_processed,
         "tokensSeen": summary.tokens_seen,
+        "tokensSkippedTaxFilter": summary.tokens_skipped_tax_filter,
         "entriesOpened": summary.entries_opened,
         "featureKeys": summary.feature_keys,
         "exitsByReason": summary.exits_by_reason,

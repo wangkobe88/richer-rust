@@ -90,6 +90,8 @@ pub struct BacktestConfig {
     pub experiment_config: JsonValue,
     /// 实验配置 `config.mlModel` 启用的外部模型（启动前加载校验，买路径注入 mlEarlyScore）。
     pub ml_model: Option<Arc<LoadedModel>>,
+    /// 实验级税率过滤 `config.taxFilter.maxRoundTripBps`（缺失/超线 fail-closed 不买）。
+    pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
     pub source_experiment_id: Option<String>,
     pub case_collection_id: Option<String>,
     pub allow_partial_case_sync: bool,
@@ -550,6 +552,8 @@ pub fn parse_backtest_config(
         Some(cfg) => Some(Arc::new(cfg.load().map_err(ConfigError)?)),
         None => None,
     };
+    let tax_filter = richer_core::tax_filter::parse_tax_filter_config(exp_serde.get("taxFilter"))
+        .map_err(ConfigError)?;
     Ok(BacktestConfig {
         experiment_id: None,
         platform,
@@ -559,6 +563,7 @@ pub fn parse_backtest_config(
         ws_cfg_raw,
         experiment_config: experiment_config.clone(),
         ml_model,
+        tax_filter,
         source_experiment_id,
         case_collection_id,
         allow_partial_case_sync: strict_true(bt.get("allowPartialCaseSync")),

@@ -95,11 +95,17 @@ pub struct MlDatasetOptions {
     pub slice_end_ms: f64,
     pub max_tokens: Option<usize>,
     pub only_token_prefix: Option<String>,
+    /// 实验级税率过滤（`config.taxFilter`）：启用时训练数据收集阶段直接跳过
+    /// taxRoundTripBps 缺失/非数值/> 阈值 的代币（与训练脚本排除规则一致）。
+    pub tax_filter: Option<richer_core::tax_filter::TaxFilterConfig>,
+    /// token(lowercase) → taxRoundTripBps（仅 read_status=ok 的档案行）。
+    pub token_tax_round_trip_bps: Option<HashMap<String, f64>>,
 }
 
 #[derive(Debug, Default)]
 pub struct MlDatasetSummary {
     pub tokens_seen: usize,
+    pub tokens_skipped_tax_filter: usize,
     pub tokens_processed: usize,
     pub frames: usize,
     pub entries_opened: usize,
@@ -1940,6 +1946,19 @@ fn meta_platform_for(token: &str, first_tick: &ReplayTick, token_meta: &TokenMet
         .unwrap_or_else(|| "fourmeme".to_string())
 }
 
+fn token_passes_tax_filter(opts: &MlDatasetOptions, token: &str) -> bool {
+    match opts.tax_filter {
+        None => true,
+        Some(filter) => {
+            let trip = opts
+                .token_tax_round_trip_bps
+                .as_ref()
+                .and_then(|m| m.get(&token.to_lowercase()).copied());
+            filter.allows(trip)
+        }
+    }
+}
+
 pub fn generate_ml_dataset(
     cfg: &BacktestConfig,
     engine: &StrategyEngine,
@@ -2053,6 +2072,10 @@ pub fn generate_ml_dataset(
             if summary.tokens_processed >= max {
                 break;
             }
+        }
+        if !token_passes_tax_filter(&opts, &token) {
+            summary.tokens_skipped_tax_filter += 1;
+            continue;
         }
         let tok_ticks = match buckets.remove(&token) {
             Some(v) => v,
@@ -2255,6 +2278,7 @@ pub fn generate_ml_dataset(
         "sell_legs": pack.legs.iter().map(|l| json!({"id": l.id, "name": l.name, "immediate": l.immediate})).collect::<Vec<_>>(),
         "exits_by_reason": summary.exits_by_reason,
         "tokens_seen": summary.tokens_seen,
+        "tokens_skipped_tax_filter": summary.tokens_skipped_tax_filter,
         "tokens_processed": summary.tokens_processed,
         "entries_opened": summary.entries_opened,
         "no_price_frames": summary.no_price_frames,
@@ -2333,5 +2357,39 @@ mod tests {
         let mut v = vec![1e-9f64, 2e-9, 1e-6, 0.5, 1.0, 3.0];
         v.sort_by(|a, b| f64_bits(*a).cmp(&f64_bits(*b)));
         assert_eq!(v, vec![1e-9, 2e-9, 1e-6, 0.5, 1.0, 3.0]);
+    }
+}
+
+
+#[cfg(test)]
+mod tax_filter_dataset_tests {
+    use super::*;
+    use richer_core::tax_filter::TaxFilterConfig;
+
+    fn opts(enabled: bool, trip: Option<f64>) -> MlDatasetOptions {
+        let mut m = HashMap::new();
+        if let Some(t) = trip {
+            m.insert("0xabc".to_string(), t);
+        }
+        MlDatasetOptions {
+            slice_start_ms: 0.0,
+            slice_end_ms: 1.0,
+            max_tokens: None,
+            only_token_prefix: None,
+            tax_filter: if enabled {
+                Some(TaxFilterConfig { max_round_trip_bps: 600.0 })
+            } else {
+                None
+            },
+            token_tax_round_trip_bps: if enabled { Some(m) } else { None },
+        }
+    }
+
+    #[test]
+    fn dataset_collection_tax_filter_is_fail_closed() {
+        assert!(token_passes_tax_filter(&opts(true, Some(600.0)), "0xAbC"));
+        assert!(!token_passes_tax_filter(&opts(true, Some(800.0)), "0xabc"));
+        assert!(!token_passes_tax_filter(&opts(true, None), "0xabc"));
+        assert!(token_passes_tax_filter(&opts(false, None), "0xabc"));
     }
 }

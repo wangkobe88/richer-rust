@@ -622,3 +622,49 @@ fn virtual_buy_eval_defers_while_wallet_resolver_pending() {
         "after resolver idle, evaluation runs at chain fire_ts"
     );
 }
+
+#[test]
+fn experiment_tax_filter_blocks_missing_and_over_limit_buys() {
+    let mut w = started_gate_world(
+        json!([buy_leg("tokenAgeSec >= 3", 1, default_sg())]),
+        json!({"taxFilter": {"maxRoundTripBps": 600}}),
+    );
+    // over limit 800bps -> rejected
+    w.seed_token("0xtax1", "TAX1", "monitoring", None, None);
+    let mut f = buy_factors(10.0, 2.0);
+    f["taxRoundTripBps"] = json!(800.0);
+    let out = w
+        .engine
+        .evaluate_buy_path("0xtax1", &jsv(f), None, ResumeOpts::new());
+    assert!(!out.success, "over limit must reject: {out:?}");
+    assert_eq!(w.engine.get_token("0xtax1").unwrap().status, "monitoring");
+    // missing tax factor -> fail-closed rejected
+    w.seed_token("0xtax2", "TAX2", "monitoring", None, None);
+    let out = w
+        .engine
+        .evaluate_buy_path("0xtax2", &jsv(buy_factors(10.0, 2.0)), None, ResumeOpts::new());
+    assert!(!out.success, "missing tax must reject: {out:?}");
+    // <= 600 -> allowed
+    w.seed_token("0xtax3", "TAX3", "monitoring", None, None);
+    let mut f3 = buy_factors(10.0, 2.0);
+    f3["taxRoundTripBps"] = json!(600.0);
+    let out = w
+        .engine
+        .evaluate_buy_path("0xtax3", &jsv(f3), None, ResumeOpts::new());
+    assert!(out.success, "<=600 should pass: {out:?}");
+    assert_eq!(w.engine.get_token("0xtax3").unwrap().status, "bought");
+}
+
+#[test]
+fn experiment_tax_filter_hot_reload_is_on_and_false_disables() {
+    // enabled false -> filter off (missing tax allowed)
+    let mut w = started_gate_world(
+        json!([buy_leg("tokenAgeSec >= 3", 1, default_sg())]),
+        json!({"taxFilter": {"enabled": false, "maxRoundTripBps": 600}}),
+    );
+    w.seed_token("0xnotax", "NT", "monitoring", None, None);
+    let out = w
+        .engine
+        .evaluate_buy_path("0xnotax", &jsv(buy_factors(10.0, 2.0)), None, ResumeOpts::new());
+    assert!(out.success, "disabled filter should pass: {out:?}");
+}
