@@ -15643,3 +15643,5 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - `RealRunLoop` poll 50ms → 20ms。提交 `71084e1`。
 - 引擎侧 PostgrestStore（experiment_tokens/signals/trades）仍同步（量少，待后续）。
 - r5 stopped；r6 `4be40756-7ee1-4a25-8711-f2eed36d4960`（`virtual-ml-early-taxle6-train9-r6-20270101`，PID 3628437）running、ERROR 0。
+
+- **分表批量修正（`c56649c`）**：单 worker 遇突发写积压 → 4 个按表分片 writer（ticks/events/tax/other）+ 10ms 合并批量 PostgREST（≤500 行/chunk）+ flush 等全部队列；loopback 单测通过。r6 stopped；r7 `14b3c613-6c6f-4ad4-b4da-28ad974df966`（`virtual-ml-early-taxle6-train9-r7-20270101`，PID 3644760）运行中，运行期 token_create 延迟 ~0.3~2.2s、ERROR 0。
