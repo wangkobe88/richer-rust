@@ -15616,3 +15616,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **根因**：虚拟/实时引擎 **缺少 FA prune 后的 reanchor**。FA 每 5min 清理 stale token（`pruneMaxAgeMs=30min`/容量淘汰，日志 124 次），旧 token 再出现 tick 时 `richer-fa/src/process_tick.rs` 以 `TokenState::new(token, tick.ts)` 自动重建：`created_at_ms=ts`（`tokenAgeSec` 重置到 0~几秒）、`total_supply=0`、`platform=None` → `marketCap/fdv` 及所有 supply 因子为 0；模型在分布外稀疏特征上误触发（全零特征 score 8.65 仅略低于阈值 8.796）。回测有 `replay.rs:2176 reanchor_after_prune` 用 token meta 恢复 created_at/total_supply/platform，因此无此问题（回测 21 买 0 笔 marketCap=0）。
 - **证据**：虚拟 62 买入中 51 笔 `signal_time - tokenCreateTime - tokenAgeSec > 120s`（22~115 分钟 lag = prune 复活）且全部 `marketCap=0`：已平仓 47 笔仅 6 胜、净额 -0.011746 BNB（占总亏 94%，ROI -6.15%，胜率 12.8%，另有 4 笔持仓）；正常 11 笔（marketCap>0，lag=0）7 胜、净额 -0.000720、ROI -1.59%，与回测 -1.37% 基本一致。次因：WSS 到达延迟/wall-clock asOf 使正常 token 触发略晚/价更高（Bdog age0.2 5.39e-6 → age6.38 1.18e-5），但非主因。
 - **修复方向**：虚拟/实盘 collector bridge 保存 token_create 元数据，`process_tick` 前发现 FA state 缺失时按原始元数据 re-register（等价 backtest reanchor），补单测；修复前虚拟实验会持续产生复活假触发。详档 `docs/ML买点早期机会探索-20261230.md` §18。
+
+### T570 修复落地（2027-01-01）
+
+- **修复**：`collector_bridge.rs` `SharedFa` 缓存 `known_tokens`（register_token 双入口写入）；`BridgeFactorSink::process_tick`/`apply_wallet_tick` 在 FA state 缺失（prune 后复流）时按原始元数据重注册（恢复 created_at/total_supply/platform，等价回测 `reanchor_after_prune`）；单测 `bridge_prune_restream_reanchors_original_token_metadata`（tokenAgeSec>60、marketCap>0、created_at/supply 保留）通过，bridge 15 项全绿。提交 `df43be9`。
+- **实验切换**：旧 `7c430220…` 已优雅停止（DB stopped，行保留）；新虚拟 `db253c20-91c6-47e0-a821-0c0c06d22bd4`（`virtual-ml-early-taxle6-train9-r2-20270101`）用修复后二进制启动，PID 3512992，模型/包/配置同旧实验，status=running、ERROR 0。
