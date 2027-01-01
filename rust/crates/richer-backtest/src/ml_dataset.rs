@@ -58,15 +58,16 @@ use crate::tick_cache::sidecar::GradEvent;
 pub const ML_DATASET_VERSION: &str = "ml-dataset-v1";
 
 /// Entry-relative sell keys (positionFactors).
-pub const ENTRY_KEYS: [&str; 4] = [
+pub const ENTRY_KEYS: [&str; 5] = [
     "profitPercent",
     "drawdownFromHighestSinceLastBuy",
     "peakProfitPct",
     "secSinceEntrySmallSellBundle",
+    "holdDuration",
 ];
 
-/// 15 market/RSI keys referenced by the sell legs (+ order for the slim frame).
-pub const MARKET_KEYS: [&str; 15] = [
+/// 16 market/RSI keys referenced by the sell legs (+ order for the slim frame).
+pub const MARKET_KEYS: [&str; 16] = [
     "idleSecSinceLastSubstantialTick",
     "tradesPerSecSinceLaunch",
     "sinceLaunchTrades",
@@ -82,6 +83,7 @@ pub const MARKET_KEYS: [&str; 15] = [
     "priceVsPrevBlockClosePct",
     "rsiLife",
     "rsiLifePrev",
+    "recentFamousSellBnb",
 ];
 
 const IDX_IDLE: usize = 0;
@@ -127,6 +129,9 @@ enum LegShape {
     PeakMin(f64),
     /// secSinceEntrySmallSellBundle <= max_sec AND drawdown <= dd_max_pct
     Esb { max_sec: f64, dd_max_pct: f64 },
+    /// Condition references entry-relative holdDuration: evaluate per open entry
+    /// every tick (no market-only prefilter).
+    HoldDurationGate,
 }
 
 #[derive(Debug, Clone)]
@@ -259,12 +264,17 @@ impl SellPack {
                     ));
                 }
             }
+            let has_hold = condition_identifiers(&cond)
+                .iter()
+                .any(|ident| ident == "holdDuration");
             let has_profit = cond.contains("profitPercent");
             let has_peak = cond.contains("peakProfitPct");
             let has_esb = cond.contains("secSinceEntrySmallSellBundle")
                 || cond.contains("drawdownFromHighestSinceLastBuy");
             let has_entry_keys = has_profit || has_peak || has_esb;
-            let shape = if !has_entry_keys {
+            let shape = if has_hold {
+                LegShape::HoldDurationGate
+            } else if !has_entry_keys {
                 LegShape::MarketOnly
             } else if has_peak {
                 let (_, thr) = parse_after_key(&cond, "peakProfitPct", &[">=", ">"])
@@ -489,7 +499,7 @@ struct TickData {
     price_usd: f64,
     cur_bnb: f64,
     rel_bnb: f64,
-    market: [f64; 15],
+    market: [f64; 16],
     subst_at: Option<f64>,
     water_at: Option<f64>,
     esb_latest: Option<f64>,
@@ -709,7 +719,7 @@ impl<'a> TokenSim<'a> {
         )
     }
 
-    fn market_adjusted(&self, t: usize, now: f64) -> [f64; 15] {
+    fn market_adjusted(&self, t: usize, now: f64) -> [f64; 16] {
         let td = &self.data[t];
         let mut m = td.market;
         let age = token_age_at(self.created_at_ms_state, now);
@@ -745,7 +755,7 @@ impl<'a> TokenSim<'a> {
         }
     }
 
-    fn market_fr(&self, m: &[f64; 15]) -> FactorResults {
+    fn market_fr(&self, m: &[f64; 16]) -> FactorResults {
         let pairs: Vec<(&'static str, JsValue)> = MARKET_KEYS
             .iter()
             .enumerate()
@@ -794,7 +804,7 @@ impl<'a> TokenSim<'a> {
             _ => None,
         };
         let mut entries: Vec<(std::borrow::Cow<'static, str>, JsValue)> =
-            Vec::with_capacity(19);
+            Vec::with_capacity(21);
         for (i, k) in MARKET_KEYS.iter().enumerate() {
             entries.push((std::borrow::Cow::Borrowed(*k), js_number_or_null(m[i])));
         }
@@ -813,6 +823,15 @@ impl<'a> TokenSim<'a> {
                 Some(v) => JsValue::Number(v),
                 None => JsValue::Null,
             },
+        ));
+        let hold_duration = if now.is_finite() && e.fire_ts.is_finite() && e.fire_ts > 0.0 {
+            ((now - e.fire_ts) / 1000.0).max(0.0)
+        } else {
+            f64::NAN
+        };
+        entries.push((
+            std::borrow::Cow::Borrowed("holdDuration"),
+            js_number_or_null(hold_duration),
         ));
         FactorResults::Object(FactorObject::from_cow_entries(entries))
     }
@@ -1201,6 +1220,13 @@ impl<'a> TokenSim<'a> {
                 LegShape::Esb { .. } => {
                     need_esb = true;
                 }
+                LegShape::HoldDurationGate => {
+                    for id in self.open_ids.iter().copied() {
+                        if !self.entries[id].closed {
+                            cand.push(id);
+                        }
+                    }
+                }
             }
         }
         if need_esb {
@@ -1327,6 +1353,13 @@ impl<'a> TokenSim<'a> {
                             if !self.entries[id].closed && self.entries[id].peak_active {
                                 cand.push(id);
                             }
+                        }
+                    }
+                }
+                LegShape::HoldDurationGate => {
+                    for id in self.open_ids.iter().copied() {
+                        if !self.entries[id].closed {
+                            cand.push(id);
                         }
                     }
                 }
@@ -1715,7 +1748,7 @@ impl<'a> TokenSim<'a> {
             if self.created_at_ms_state == 0.0 && created_state != 0.0 && !created_state.is_nan() {
                 self.created_at_ms_state = created_state;
             }
-            let mut m = [f64::NAN; 15];
+            let mut m = [f64::NAN; 16];
             m[0] = num_or_nan(&factors, "idleSecSinceLastSubstantialTick");
             m[1] = num_or_nan(&factors, "tradesPerSecSinceLaunch");
             m[2] = num_or_nan(&factors, "sinceLaunchTrades");
@@ -1731,6 +1764,7 @@ impl<'a> TokenSim<'a> {
             m[12] = snap.price_vs_prev_block_close_pct.unwrap_or(f64::NAN);
             m[13] = snap.rsi_life.unwrap_or(f64::NAN);
             m[14] = snap.rsi_life_prev.unwrap_or(f64::NAN);
+            m[15] = num_or_nan(&factors, "recentFamousSellBnb");
             let price_usd = num_or_nan(&factors, "currentPrice");
             self.data[i] = TickData {
                 ts,
@@ -2098,6 +2132,7 @@ pub fn generate_ml_dataset(
         "curBlockSellSharePct",
         "currentPrice",
         "currentPriceBnb",
+        "recentFamousSellBnb",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -2181,7 +2216,7 @@ pub fn generate_ml_dataset(
             price_usd: f64::NAN,
             cur_bnb: f64::NAN,
             rel_bnb: f64::NAN,
-            market: [f64::NAN; 15],
+            market: [f64::NAN; 16],
             subst_at: None,
             water_at: None,
             esb_latest: None,
@@ -2433,6 +2468,21 @@ mod tests {
         assert!(!ids.contains(&"AND".to_string()));
         assert!(!ids.contains(&"cold".to_string()));
         assert!(!ids.contains(&"NULL".to_string()));
+    }
+
+    #[test]
+    fn sell_leg_hold_duration_and_famous_sell_keys_supported() {
+        let c = "holdDuration >= 5 AND recentFamousSellBnb >= 0.3 AND rsiLife >= 65";
+        let ids = condition_identifiers(c);
+        for ident in &ids {
+            assert!(
+                MARKET_KEYS.contains(&ident.as_str()) || ENTRY_KEYS.contains(&ident.as_str()),
+                "unsupported identifier {}",
+                ident
+            );
+        }
+        assert!(ENTRY_KEYS.contains(&"holdDuration"));
+        assert!(MARKET_KEYS.contains(&"recentFamousSellBnb"));
     }
 
     #[test]
