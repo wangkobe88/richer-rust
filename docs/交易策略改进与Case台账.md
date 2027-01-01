@@ -15636,3 +15636,10 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **sender tx.from**：既有 EOA 快路/router map/ANKR WSS getTransactionByHash/块预取 + async provider 仍在；wallet pending 主因是采集器泵被 token_create 同步 RPC 阻塞，非 resolver 缺失。
 - **token_create 延迟**：根因 `handle_token_create` 同步 `fetch_token_tax_profile`（dataseed ~285ms/次）+ fourmeme `tm2_token_infos` 同步调用；旧窗口插入延迟 med1.64s/p90 7.34s/p99 68s/max95s。修复：生产投递 `BackgroundRpcPool` 异步 worker（tax 走 ANKR helper ~50ms），`poll_async_rpc_results` 回收应用；fake 同步 fallback。新增 2 条 m5_live_async_rpc 单测；r5 样本运行期延迟 0.33~1.42s。提交 `fb6c335`。
 - **实验**：r4 stopped；r5 `5364934e-f193-4efa-bfde-e3d6f9e5f0c9`（`virtual-ml-early-taxle6-train9-r5-20270101`，PID 3584579）running、ERROR 0。
+
+### T570 续三 Supabase 写库异步 + 轮询 20ms（2027-01-01）
+
+- `SupabaseDbClient::from_env_async`：生产采集器写库（wss_events / tick_buffer / token_tax_profiles）走单后台 writer 线程 FIFO + 重试退避，collector pump 每轮 drain 写错误日志；stop 后 flush_db_writes(30s) 排空。读/quote-map 同步不变。loopback 单测新增；collector 7+32、engine 15+14 测试通过。
+- `RealRunLoop` poll 50ms → 20ms。提交 `71084e1`。
+- 引擎侧 PostgrestStore（experiment_tokens/signals/trades）仍同步（量少，待后续）。
+- r5 stopped；r6 `4be40756-7ee1-4a25-8711-f2eed36d4960`（`virtual-ml-early-taxle6-train9-r6-20270101`，PID 3628437）running、ERROR 0。
