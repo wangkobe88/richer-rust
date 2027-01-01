@@ -15621,3 +15621,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 
 - **修复**：`collector_bridge.rs` `SharedFa` 缓存 `known_tokens`（register_token 双入口写入）；`BridgeFactorSink::process_tick`/`apply_wallet_tick` 在 FA state 缺失（prune 后复流）时按原始元数据重注册（恢复 created_at/total_supply/platform，等价回测 `reanchor_after_prune`）；单测 `bridge_prune_restream_reanchors_original_token_metadata`（tokenAgeSec>60、marketCap>0、created_at/supply 保留）通过，bridge 15 项全绿。提交 `df43be9`。
 - **实验切换**：旧 `7c430220…` 已优雅停止（DB stopped，行保留）；新虚拟 `db253c20-91c6-47e0-a821-0c0c06d22bd4`（`virtual-ml-early-taxle6-train9-r2-20270101`）用修复后二进制启动，PID 3512992，模型/包/配置同旧实验，status=running、ERROR 0。
+
+### T570 续 虚拟引擎对齐落地（2027-01-01）
+
+- **改动**（虚拟模式，live 不变）：① 买评估 as-of 用链上 BlockClock vt（`on_factors_updated` 取 tick block_number/timestamp 经 BlockClock；同 block 缓存、不倒退），去抖 fire_ts=`min(last_touch_vt+debounceMs, burstStart_vt+maxWaitMs)`，`eval_now_override`/`eval_now_ms()` 贯穿买评估路径；② 虚拟模式 `handle_buy_debounce_fire` 在 `sender_resolver.wait_token_idle(token)==false` 时 defer 重试，等 wallet 段补齐再评估（不再用 price-phase 零化 wallet 特征如 Bdog）。单测两项（chain-time eval、resolver-pending defer）通过；engine 全量测试通过（仅既有 m5_static_guard 失败）。提交 `525e2c4`。
+- **残余硬延迟**：WSS 入站、sender RPC 解析、collector pump 批量事件再 apply 的批次顺序差、块钟首块锚点相位差。
+- **实验**：r2 `db253c20…` stopped 保留；新 r3 `14ea76ed-0f32-451e-ab97-6cdb2ccab5df`（`virtual-ml-early-taxle6-train9-r3-20270101`）PID 3549770 运行中，status=running、ERROR 0。
