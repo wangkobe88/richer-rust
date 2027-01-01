@@ -705,6 +705,7 @@ pub struct AbstractEngine {
     pub virtual_block_clock: BlockClock,
     pub virtual_block_vt: HashMap<i64, f64>,
     pub virtual_last_block: Option<i64>,
+    pub virtual_last_vt: Option<f64>,
     /// Per-token burst_start vt for virtual buy debounce fire_ts computation
     /// (`min(last_touch + debounceMs, burst_start + maxWaitMs)` — same as
     /// backtest TickDebouncer `advance`).
@@ -859,6 +860,7 @@ impl AbstractEngine {
             virtual_block_clock: BlockClock::default(),
             virtual_block_vt: HashMap::new(),
             virtual_last_block: None,
+            virtual_last_vt: None,
             virtual_burst_start_vt: HashMap::new(),
             eval_now_override: None,
             sell_confirm_debouncer: SellConfirmDebouncer::new(

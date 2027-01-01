@@ -216,28 +216,39 @@ impl AbstractEngine {
             .and_then(|v| v.as_f64())
             .filter(|v| v.is_finite())
             .map(|v| v as i64);
-        match blk {
+        let mut vt = match blk {
             Some(i) => {
                 if let Some(vt) = self.virtual_block_vt.get(&i) {
-                    return Some(*vt);
+                    *vt
+                } else {
+                    let monotone = self.virtual_last_block.map_or(true, |lb| i >= lb);
+                    if !monotone {
+                        // Out-of-order older block (wallet phase for a block not
+                        // cached): never rewind the block clock; use block time.
+                        ts
+                    } else {
+                        let vt = self.virtual_block_clock.time_of(Some(i as f64), ts);
+                        self.virtual_block_vt.insert(i, vt);
+                        self.virtual_last_block = Some(i);
+                        if self.virtual_block_vt.len() > 8192 {
+                            let cutoff = i - 4096;
+                            self.virtual_block_vt.retain(|k, _| *k >= cutoff);
+                        }
+                        vt
+                    }
                 }
-                let monotone = self.virtual_last_block.map_or(true, |lb| i >= lb);
-                if !monotone {
-                    // Out-of-order older block (wallet phase for a block not
-                    // cached): never rewind the block clock; use block time.
-                    return Some(ts);
-                }
-                let vt = self.virtual_block_clock.time_of(Some(i as f64), ts);
-                self.virtual_block_vt.insert(i, vt);
-                self.virtual_last_block = Some(i);
-                if self.virtual_block_vt.len() > 8192 {
-                    let cutoff = i - 4096;
-                    self.virtual_block_vt.retain(|k, _| *k >= cutoff);
-                }
-                Some(vt)
             }
-            None => Some(ts),
+            None => ts,
+        };
+        // Late wallet-phase events may resolve out of block order; never let
+        // evaluation time regress below the latest logical vt.
+        if let Some(last) = self.virtual_last_vt {
+            if vt < last {
+                vt = last;
+            }
         }
+        self.virtual_last_vt = Some(vt);
+        Some(vt)
     }
 
     pub fn on_factors_updated(
