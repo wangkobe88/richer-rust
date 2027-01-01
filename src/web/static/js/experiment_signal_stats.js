@@ -413,6 +413,7 @@ class ExperimentSignalStats {
     }
 
     tbody.innerHTML = pageData.map(stat => this.renderTableRow(stat)).join('');
+    if (window.TokenTax) TokenTax.hydrate(tbody);
 
     // 绑定人工评级按钮事件
     this.bindJudgeButtons();
@@ -541,6 +542,7 @@ class ExperimentSignalStats {
             <div class="flex items-center gap-1">
               <span class="font-medium text-white">${this.escapeHtml(stat.symbol)}</span>
               ${dsBadge}
+              <span class="token-tax-inline" data-tax-addr="${stat.tokenAddress}" data-tax-compact="true"></span>
             </div>
             <span class="text-xs text-gray-400 font-mono">${this.escapeHtml(shortAddress)}</span>
           </div>

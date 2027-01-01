@@ -825,6 +825,7 @@ class ExperimentTokenReturns {
     });
 
     tbody.innerHTML = allRows.join('');
+    if (window.TokenTax) TokenTax.hydrate(tbody);
 
     // 绑定事件
     this.bindCopyButtons();
@@ -893,6 +894,7 @@ class ExperimentTokenReturns {
               ${expandBtn}
               <span class="font-medium text-white text-sm symbol-text">${item.symbol}</span>
               ${(blacklistBadge || whitelistBadge) ? `<div class="token-badges ml-1">${blacklistBadge}${whitelistBadge}</div>` : ''}
+              <span class="token-tax-inline" data-tax-addr="${item.tokenAddress}" data-tax-compact="true"></span>
             </div>
             <div class="flex items-center space-x-1 flex-shrink-0">
               <button class="copy-addr-btn text-gray-400 hover:text-blue-400 transition-colors p-0.5"

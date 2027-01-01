@@ -4763,6 +4763,15 @@ class ExperimentSignals {
           if (tokenSymbolEl && token.symbol) {
             tokenSymbolEl.textContent = token.symbol;
           }
+          if (window.TokenTax && tokenSymbolEl) {
+            let taxSlot = tokenInfoContainer.querySelector('.token-tax-slot');
+            if (!taxSlot) {
+              taxSlot = document.createElement('span');
+              taxSlot.className = 'token-tax-slot ml-2 align-middle';
+              tokenSymbolEl.parentNode.insertBefore(taxSlot, tokenSymbolEl.nextSibling);
+            }
+            TokenTax.fill(taxSlot, token.address, { compact: false });
+          }
 
           // 🔥 生成GMGN链接
           // GMGN URL格式: https://gmgn.ai/{blockchain}/token/{address}

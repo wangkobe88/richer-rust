@@ -710,6 +710,15 @@ class ExperimentTrades {
           if (tokenAddressEl) {
             tokenAddressEl.textContent = token.address;
           }
+          if (window.TokenTax && tokenAddressEl && tokenInfoContainer) {
+            let taxSlot = tokenInfoContainer.querySelector('.token-tax-slot');
+            if (!taxSlot) {
+              taxSlot = document.createElement('span');
+              taxSlot.className = 'token-tax-slot ml-2 align-middle';
+              tokenAddressEl.parentNode.insertBefore(taxSlot, tokenAddressEl.nextSibling);
+            }
+            TokenTax.fill(taxSlot, token.address, { compact: false });
+          }
           // 更新 GMGN 链接
           if (gmgnLinkBtn) {
             const gmgnUrl = `https://gmgn.ai/${this._gmgnChain()}/token/${token.address}`;
