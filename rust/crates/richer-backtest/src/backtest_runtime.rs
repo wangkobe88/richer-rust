@@ -2645,10 +2645,9 @@ impl LoopRuntime for BacktestRuntime {
             )
     }
     fn needs_buy_tick_json(&self) -> bool {
-        // `run_buy_evaluation` passes the tick through to
-        // `do_evaluate_buy_path`, which ignores it (`let _ = tick;`); the
-        // JSON tick is never observed on this runtime.
-        false
+        // 旧口径下 `do_evaluate_buy_path` 不读 tick JSON（可跳过序列化）；
+        // executionModel 启用时需要 tick.block_number 作为 next-block 执行价锚。
+        self.init.execution_model.is_some()
     }
 
     fn pre_lifecycle_tick(
