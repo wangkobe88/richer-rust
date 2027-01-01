@@ -536,3 +536,89 @@ fn card_staging_add_buy_cooldown_cap_and_avg_cost() {
     assert!(!o4.success);
     assert_eq!(w.engine.token_cards.get("0xaaa"), Some(&2));
 }
+
+struct FlagResolver {
+    idle: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl richer_engine::traits::SenderResolverHandle for FlagResolver {
+    fn wait_token_idle(&self, _token_address: &str, _deadline_ms: f64) -> bool {
+        self.idle.get()
+    }
+    fn stop(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn virtual_alignment_world() -> World {
+    started_gate_world(
+        json!([buy_leg("tokenAgeSec >= 3", 1, default_sg())]),
+        json!({"fourmemeWs": {
+            "buySignalCooldownMs": 3000,
+            "buySignalMaxPerToken": 2,
+            "signalDebounceMs": 200,
+            "signalDebounceMaxWaitMs": 1000
+        }}),
+    )
+}
+
+#[test]
+fn virtual_buy_eval_uses_chain_block_time_not_wall_clock() {
+    // T570 续: virtual mode evaluates debounced buys at chain block-clock
+    // fire_ts (vt + debounceMs), matching backtest, instead of wall clock.
+    let mut w = virtual_alignment_world();
+    w.seed_token("0xv1", "V1", "monitoring", None, None);
+    let wall_now = w.clock.now();
+    let tick_ts = wall_now - 10_000.0;
+    let tick = json!({
+        "token_address": "0xv1",
+        "trade_type": "buy",
+        "timestamp": tick_ts,
+        "block_number": 12345.0
+    });
+    w.engine
+        .on_factors_updated("0xv1", &jsv(buy_factors(10.0, 2.0)), Some(&tick));
+    let block_vt = (tick_ts / 1000.0).floor() * 1000.0;
+    assert_eq!(w.engine.metrics.last_factors_updated_at, Some(block_vt));
+    w.advance_and_fire(1000.0);
+    assert_eq!(
+        w.engine.metrics.last_buy_eval_at,
+        Some(block_vt + 200.0),
+        "virtual evaluation must use chain vt + debounce, not wall arrival time {wall_now}"
+    );
+}
+
+#[test]
+fn virtual_buy_eval_defers_while_wallet_resolver_pending() {
+    // T570 续: real-time two-phase feeding can emit price-phase factors with
+    // zeroed wallet aggregates while resolver is pending. Virtual buy
+    // evaluation must defer (re-arm) until the token is resolver-idle, then
+    // evaluate using chain fire_ts.
+    let mut w = virtual_alignment_world();
+    let idle = std::rc::Rc::new(std::cell::Cell::new(false));
+    w.engine.ports.sender_resolver = Some(Box::new(FlagResolver { idle: idle.clone() }));
+    w.seed_token("0xv2", "V2", "monitoring", None, None);
+    let wall_now = w.clock.now();
+    let tick_ts = wall_now - 5_000.0;
+    let tick = json!({
+        "token_address": "0xv2",
+        "trade_type": "buy",
+        "timestamp": tick_ts,
+        "block_number": 22345.0
+    });
+    w.engine
+        .on_factors_updated("0xv2", &jsv(buy_factors(10.0, 2.0)), Some(&tick));
+    w.advance_and_fire(1000.0);
+    assert_eq!(
+        w.engine.metrics.last_buy_eval_at, None,
+        "must not evaluate while wallet segment is pending"
+    );
+    idle.set(true);
+    w.advance_and_fire(300.0);
+    let block_vt = (tick_ts / 1000.0).floor() * 1000.0;
+    assert_eq!(
+        w.engine.metrics.last_buy_eval_at,
+        Some(block_vt + 200.0),
+        "after resolver idle, evaluation runs at chain fire_ts"
+    );
+}

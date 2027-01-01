@@ -25,6 +25,7 @@ use crate::r#abstract::hard_exit::{
 };
 use crate::r#abstract::lifecycle::{
     build_factor_values_for_time_series, jsval_to_json, pool_token_to_jsval, AbstractEngine,
+    EngineMode,
 };
 use crate::r#abstract::sell_path::{factor_results_from_jsval, strategy_jsval};
 use crate::r#abstract::signals::{EngineSignal, TradeOutcome};
@@ -196,13 +197,68 @@ impl AbstractEngine {
 
     // ── `_onFactorsUpdated` (§5.1) ──
 
+    /// Virtual-mode parity: derive chain block-clock time (`vt`) from the tick
+    /// event (same semantics as backtest BlockClock). Wallet-phase duplicate
+    /// events reuse the cached vt for their block; older uncached blocks fall
+    /// back to raw block-time without rewinding the block clock. Live mode
+    /// returns `None` (wall clock).
+    fn virtual_event_vt(&mut self, tick: Option<&Value>) -> Option<f64> {
+        if self.mode != EngineMode::Virtual {
+            return None;
+        }
+        let tick = tick?;
+        let ts = tick
+            .get("timestamp")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite())?;
+        let blk = tick
+            .get("block_number")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite())
+            .map(|v| v as i64);
+        match blk {
+            Some(i) => {
+                if let Some(vt) = self.virtual_block_vt.get(&i) {
+                    return Some(*vt);
+                }
+                let monotone = self.virtual_last_block.map_or(true, |lb| i >= lb);
+                if !monotone {
+                    // Out-of-order older block (wallet phase for a block not
+                    // cached): never rewind the block clock; use block time.
+                    return Some(ts);
+                }
+                let vt = self.virtual_block_clock.time_of(Some(i as f64), ts);
+                self.virtual_block_vt.insert(i, vt);
+                self.virtual_last_block = Some(i);
+                if self.virtual_block_vt.len() > 8192 {
+                    let cutoff = i - 4096;
+                    self.virtual_block_vt.retain(|k, _| *k >= cutoff);
+                }
+                Some(vt)
+            }
+            None => Some(ts),
+        }
+    }
+
     pub fn on_factors_updated(
         &mut self,
         token_address: &str,
         factors: &JsVal,
         tick: Option<&Value>,
     ) {
-        let now = self.now_ms();
+        let (now, tick_owned) = if let Some(vt) = self.virtual_event_vt(tick) {
+            let tk = tick.map(|t| {
+                let mut v = t.clone();
+                if let Value::Object(m) = &mut v {
+                    m.insert("vt".into(), serde_json::json!(vt));
+                }
+                v
+            });
+            (vt, tk)
+        } else {
+            (self.now_ms(), None)
+        };
+        let tick = tick_owned.as_ref().or(tick);
         self.metrics.last_factors_updated_at = Some(now);
         self.metrics.factors_updated_count += 1;
 
@@ -489,7 +545,13 @@ impl AbstractEngine {
                     self.log_info("BuyEval", &msg);
                     let mut opts = ResumeOpts::new();
                     opts.eval_exclude_ids = Some(sg_excl);
+                    let prev_override = self.eval_now_override;
+                    if self.mode == EngineMode::Virtual {
+                        self.eval_now_override = Some(now);
+                    }
+                    self.virtual_burst_start_vt.remove(token_address);
                     let _ = self.evaluate_buy_path(token_address, factors, tick, opts);
+                    self.eval_now_override = prev_override;
                     return;
                 }
             }
@@ -499,8 +561,15 @@ impl AbstractEngine {
     }
 
     fn schedule_debounced_buy(&mut self, token_address: &str, tick: Option<&Value>) {
-        if self.buy_debouncer.pending_snapshot().iter().any(|(t, _)| t == token_address) {
+        let was_pending = self.buy_debouncer.is_pending(token_address);
+        if was_pending {
             self.metrics.debounce_suppressed += 1;
+        }
+        if self.mode == EngineMode::Virtual && !was_pending {
+            if let Some(vt) = tick.and_then(|t| t.get("vt")).and_then(|v| v.as_f64()) {
+                self.virtual_burst_start_vt
+                    .insert(token_address.to_string(), vt);
+            }
         }
         let now = self.now_ms();
         let events = self.buy_debouncer.touch_real(
@@ -518,7 +587,48 @@ impl AbstractEngine {
         self.metrics.debounce_fired += 1;
         let token = ev.token.clone();
         let tick = ev.tick.clone();
+        if self.mode == EngineMode::Virtual {
+            // Parity: backtest single-phase ticks always carry complete wallet
+            // aggregates. Real-time two-phase feeding emits price-phase factors
+            // while sender resolution is pending; evaluating then feeds the
+            // model zeroed wallet features (e.g. actTotalBnb/holders/buyWallets).
+            // Defer until the token's resolver queue is idle; wallet-phase
+            // factorsUpdated events (or this 200ms re-arm) retry evaluation.
+            let wallet_pending = self
+                .ports
+                .sender_resolver
+                .as_ref()
+                .map(|r| !r.wait_token_idle(&token, self.now_ms()))
+                .unwrap_or(false);
+            if wallet_pending {
+                self.schedule_debounced_buy(&token, tick.as_ref());
+                return;
+            }
+        }
+        let mut now_override = None;
+        if self.mode == EngineMode::Virtual {
+            if let Some(vt) = tick.as_ref().and_then(|t| t.get("vt")).and_then(|v| v.as_f64()) {
+                let burst_start = self
+                    .virtual_burst_start_vt
+                    .remove(&token)
+                    .unwrap_or(vt);
+                let due_silent = vt + self.ws.signal_debounce_ms;
+                let due_burst = if self.ws.signal_debounce_max_wait_ms > 0.0 {
+                    burst_start + self.ws.signal_debounce_max_wait_ms
+                } else {
+                    f64::INFINITY
+                };
+                now_override = Some(due_silent.min(due_burst));
+            } else {
+                self.virtual_burst_start_vt.remove(&token);
+            }
+        }
+        let prev_override = self.eval_now_override;
+        if now_override.is_some() {
+            self.eval_now_override = now_override;
+        }
         let _ = self.run_buy_evaluation(&token, tick.as_ref());
+        self.eval_now_override = prev_override;
     }
 
     pub fn on_buy_debounce_timer(&mut self, fired: &FiredTimer) {
@@ -555,7 +665,7 @@ impl AbstractEngine {
         token_address: &str,
         tick: Option<&Value>,
     ) -> TradeOutcome {
-        let now = self.now_ms();
+        let now = self.eval_now_ms();
         self.metrics.last_buy_eval_at = Some(now);
         let factors = match self.build_factors_jsval(token_address, now) {
             Some(f) => f,
@@ -609,14 +719,14 @@ impl AbstractEngine {
             return TradeOutcome::fail("买入评估中");
         }
         if let Some(until) = self.reentry_cooldowns.get(token_address) {
-            if self.now_ms() < *until {
+            if self.eval_now_ms() < *until {
                 return TradeOutcome::fail("卖出后冷却期内禁止买入");
             }
         }
         if self.card_staging.enabled {
             if let Some(tok) = self.get_token(token_address) {
                 if tok.status == "bought"
-                    && !self.staging_add_buy_allowed(token_address, self.now_ms())
+                    && !self.staging_add_buy_allowed(token_address, self.eval_now_ms())
                 {
                     return TradeOutcome::fail("分卡加仓条件未满足（卡数上限/买入冷却/卖出中）");
                 }
@@ -653,7 +763,7 @@ impl AbstractEngine {
             return TradeOutcome::fail("已毕业代币不再买入");
         }
         let tag = self.exp_tag();
-        let now = self.now_ms();
+        let now = self.eval_now_ms();
         if self.lifecycle_tradable_age_too_young(token_address, now) {
             return TradeOutcome::fail("可交易类别进入时长不足");
         }
@@ -921,7 +1031,7 @@ impl AbstractEngine {
         // 14. 强制因子门（配置驱动 gateLayerEnforcedGates；所有买信号统一过门）
         let t189_sbw_burst = false;
         if strategy_js.prop("signalGate").is_plain_object() && !is_resume {
-            self.sg_record_trigger(token_address, &strategy_id, self.now_ms());
+            self.sg_record_trigger(token_address, &strategy_id, self.eval_now_ms());
         }
         let rules = self.enforced_gate_rules.clone();
         if !rules.is_empty() {

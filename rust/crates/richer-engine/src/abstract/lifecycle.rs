@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use indexmap::{IndexMap, IndexSet};
+use richer_core::block_clock::BlockClock;
 use richer_core::buy_signal_throttle::BuySignalThrottle;
 use richer_core::decimal::Decimal;
 use richer_core::fa_shared_constants::{BurstCooldownConfig, BURST_COOLDOWN_DEFAULTS};
@@ -698,6 +699,19 @@ pub struct AbstractEngine {
     pub sg_per_tick_excluded_ids: Option<Option<Vec<String>>>,
     pub buy_signal_throttle: BuySignalThrottle,
     pub buy_debouncer: TickDebouncer,
+    /// Virtual-mode parity clock: buy evaluation uses chain block time
+    /// (BlockClock vt, same as backtest `tick_now`) instead of wall-clock
+    /// arrival time. Live mode leaves this untouched (wall clock).
+    pub virtual_block_clock: BlockClock,
+    pub virtual_block_vt: HashMap<i64, f64>,
+    pub virtual_last_block: Option<i64>,
+    /// Per-token burst_start vt for virtual buy debounce fire_ts computation
+    /// (`min(last_touch + debounceMs, burst_start + maxWaitMs)` — same as
+    /// backtest TickDebouncer `advance`).
+    pub virtual_burst_start_vt: HashMap<String, f64>,
+    /// Transient override for `eval_now_ms()` while a virtual debounced buy is
+    /// being evaluated (set in handle_buy_debounce_fire, cleared afterwards).
+    pub eval_now_override: Option<f64>,
     pub sell_confirm_debouncer: SellConfirmDebouncer,
     pub signals: SignalPipeline,
     pub metrics: EngineMetrics,
@@ -842,6 +856,11 @@ impl AbstractEngine {
             sg_per_tick_excluded_ids: None,
             buy_signal_throttle: BuySignalThrottle::new(None, None, None),
             buy_debouncer: TickDebouncer::new(Some(1500.0), Some(5000.0), DebounceMode::Real),
+            virtual_block_clock: BlockClock::default(),
+            virtual_block_vt: HashMap::new(),
+            virtual_last_block: None,
+            virtual_burst_start_vt: HashMap::new(),
+            eval_now_override: None,
             sell_confirm_debouncer: SellConfirmDebouncer::new(
                 Some(0.0),
                 0.0,
@@ -882,6 +901,13 @@ impl AbstractEngine {
 
     pub fn now_ms(&self) -> f64 {
         self.ports.clock.now_ms()
+    }
+
+    /// Evaluation clock used by the buy path: virtual debounce evaluation
+    /// overrides with chain-time fire_ts; live / non-debounce callers use wall
+    /// clock (`now_ms`).
+    pub fn eval_now_ms(&self) -> f64 {
+        self.eval_now_override.unwrap_or_else(|| self.now_ms())
     }
 
     pub fn now_iso(&self) -> String {
