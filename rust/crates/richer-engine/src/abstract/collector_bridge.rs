@@ -46,7 +46,7 @@
 //! production factories; tests use loopback/fakes).
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use indexmap::IndexSet;
@@ -97,6 +97,11 @@ pub struct SharedFa {
     /// 每笔 tick 的轻量通知（token, block_number, timestamp_ms），独立于
     /// factorsUpdated（preFilter 跳过构建时也要推进代币生命周期分类）。
     lifecycle_ticks: Rc<RefCell<Vec<(String, i64, f64)>>>,
+    /// 已注册代币的原始元数据缓存（created_at/total_supply/platform 等）。
+    /// FA stale-prune 删除 state 后，再次成交的 tick 必须按原始元数据重注册
+    /// （与回测 replay `reanchor_after_prune` 同款），否则 FA 会以 tick 时刻
+    /// 自动建空 state：tokenAgeSec 归零、total_supply=0 → marketCap=0。
+    known_tokens: Rc<RefCell<HashMap<String, TokenInfo>>>,
 }
 
 impl SharedFa {
@@ -111,6 +116,7 @@ impl SharedFa {
             logger,
             events: Rc::new(RefCell::new(VecDeque::new())),
             lifecycle_ticks: Rc::new(RefCell::new(Vec::new())),
+            known_tokens: Rc::new(RefCell::new(HashMap::new())),
         }
     }
 
@@ -119,6 +125,7 @@ impl SharedFa {
             inner: self.inner.clone(),
             events: self.events.clone(),
             lifecycle_ticks: self.lifecycle_ticks.clone(),
+            known_tokens: self.known_tokens.clone(),
         })
     }
 
@@ -129,6 +136,7 @@ impl SharedFa {
             logger: self.logger.clone(),
             events: self.events.clone(),
             lifecycle_ticks: self.lifecycle_ticks.clone(),
+            known_tokens: self.known_tokens.clone(),
         })
     }
 
@@ -158,6 +166,7 @@ pub struct SharedEngineFa {
     inner: Rc<RefCell<richer_fa::FactorAggregator>>,
     events: EventsQueue,
     lifecycle_ticks: Rc<RefCell<Vec<(String, i64, f64)>>>,
+    known_tokens: Rc<RefCell<HashMap<String, TokenInfo>>>,
 }
 
 impl EngineFa for SharedEngineFa {
@@ -192,6 +201,9 @@ impl EngineFa for SharedEngineFa {
         )
     }
     fn register_token(&mut self, token: &str, info: &TokenInfo, now_ms: f64) {
+        self.known_tokens
+            .borrow_mut()
+            .insert(token.to_string(), info.clone());
         richer_fa::FactorAggregator::register_token(&mut self.inner.borrow_mut(), token, info, now_ms)
     }
     fn token_snapshot(&self, token: &str) -> Option<FaTokenSnapshot> {
@@ -534,9 +546,37 @@ pub struct BridgeFactorSink {
     logger: Rc<dyn CollectorLogger>,
     events: EventsQueue,
     lifecycle_ticks: Rc<RefCell<Vec<(String, i64, f64)>>>,
+    known_tokens: Rc<RefCell<HashMap<String, TokenInfo>>>,
 }
 
 impl BridgeFactorSink {
+    /// FA stale-prune 后复流重锚（对齐回测 `reanchor_after_prune`）：
+    /// 已注册 token 的 FA state 缺失时按原始元数据重新 `register_token`，
+    /// 避免 `process_tick` 以 tick 时刻自动建空 state（age 归零、supply=0）。
+    fn reanchor_if_pruned(
+        &self,
+        fa: &mut richer_fa::FactorAggregator,
+        token: &str,
+        tick_ts: Option<f64>,
+    ) {
+        if fa.get_token_state(token).is_some() {
+            return;
+        }
+        let cached = self.known_tokens.borrow().get(token).cloned();
+        let Some(info) = cached else {
+            return;
+        };
+        let now = match tick_ts {
+            Some(ts) if ts.is_finite() && ts != 0.0 => ts,
+            _ => self.clock.now_ms(),
+        };
+        richer_fa::FactorAggregator::register_token(fa, token, &info, now);
+        self.logger.debug(&format!(
+            "FA prune 后重注册 token={} created_at_ms={:?} total_supply={:?}",
+            token, info.created_at_ms, info.total_supply
+        ));
+    }
+
     /// Append FA `factorsUpdated` events emitted by the just-finished FA call
     /// to the shared ordered stream at this exact point (arrival order
     /// relative to host ops; JS synchronous callback parity).
@@ -577,6 +617,9 @@ impl FactorSink for BridgeFactorSink {
             launch_price_bnb: None,
             graduation_threshold_bnb: None,
         };
+        self.known_tokens
+            .borrow_mut()
+            .insert(token.to_string(), core_info.clone());
         richer_fa::FactorAggregator::register_token(&mut self.inner.borrow_mut(), token, &core_info, now);
     }
 
@@ -588,6 +631,7 @@ impl FactorSink for BridgeFactorSink {
         };
         let (res, emitted) = {
             let mut fa = self.inner.borrow_mut();
+            self.reanchor_if_pruned(&mut fa, &core_tick.token_address, core_tick.timestamp);
             let res = richer_fa::FactorAggregator::process_tick(&mut fa, &core_tick, opts);
             let emitted = richer_fa::FactorAggregator::drain_events(&mut fa);
             (res, emitted)
@@ -624,6 +668,7 @@ impl FactorSink for BridgeFactorSink {
         };
         let (res, emitted) = {
             let mut fa = self.inner.borrow_mut();
+            self.reanchor_if_pruned(&mut fa, &core_tick.token_address, core_tick.timestamp);
             let res = richer_fa::FactorAggregator::apply_wallet_tick(&mut fa, &core_tick, opts);
             let emitted = richer_fa::FactorAggregator::drain_events(&mut fa);
             (res, emitted)

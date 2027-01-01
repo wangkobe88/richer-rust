@@ -2376,3 +2376,108 @@ fn bridge_collector_runtime_restart_after_stop_is_fail_loud() {
         .expect_err("restart after stop must fail loud");
     assert!(err.contains("不支持同进程重启"), "{err}");
 }
+
+#[test]
+fn bridge_prune_restream_reanchors_original_token_metadata() {
+    // T570: virtual/live collector bridge must mirror backtest
+    // `reanchor_after_prune`. Without it, a pruned token's next trade tick
+    // auto-creates an empty FA state (created_at=tick ts, total_supply=0 ->
+    // tokenAgeSec resets to ~0 and marketCap=0), producing false early-buy
+    // triggers from out-of-distribution model features.
+    let token = "0x00000000000000000000000000000000000000d1";
+    let clock = Rc::new(SharedClock::new(1_700_000_060_000.0));
+    let logger = Rc::new(SharedLogger::new());
+    let engine_clock: Rc<dyn richer_engine::traits::Clock> = clock.clone();
+    let engine_logger: Rc<dyn richer_engine::traits::Logger> = logger.clone();
+    let collector_clock: Rc<dyn CollectorClock> =
+        Rc::new(CollectorClockFromEngine::new(engine_clock));
+    let collector_logger: Rc<dyn CollectorLogger> =
+        Rc::new(CollectorLoggerFromEngine::new(engine_logger));
+    let fa_cfg = richer_fa::FaConfig::from_json(&json!({
+        "fourmemeWs": {"minTickBnb": 0.001},
+        "maintainClassifierTracks": false,
+    }));
+    let fa = richer_fa::FactorAggregator::new(
+        fa_cfg,
+        std::sync::Arc::new(std::sync::Mutex::new(richer_fa::SharedFaState::default())),
+    );
+    let shared_fa = BridgeSharedFa::new(fa, collector_clock, collector_logger);
+    let mut sink = shared_fa.factor_sink();
+    let created_at_ms = 1_700_000_000_000.0;
+    sink.register_token(
+        token,
+        &FaRegisterInfo {
+            created_at_ms,
+            total_supply: 1_000_000_000.0,
+            name: "PRUNE".into(),
+            symbol: "PRN".into(),
+            creator_address: "0x1111111111111111111111111111111111111111".into(),
+            create_tx_hash: Some("0xcreate".into()),
+            platform: "flap".into(),
+        },
+    );
+    let make_tick = |ts: f64, price: f64, tx: &str| FaTick {
+        token_address: token.into(),
+        trade_type: "buy".into(),
+        trader_address: "0x2222222222222222222222222222222222222222".into(),
+        sender_address: Some("0x2222222222222222222222222222222222222222".into()),
+        price_bnb: price,
+        price_usd: Some(0.6),
+        bnb_amount: 0.01,
+        token_amount: 1e18,
+        block_number: 1.0,
+        timestamp: ts,
+        tx_hash: tx.into(),
+        log_index: 0.0,
+        quote_token: None,
+    };
+    let first_ts = 1_700_000_060_000.0;
+    assert!(sink
+        .process_tick(&make_tick(first_ts, 1e-5, "0xt1"), false)
+        .is_some());
+    // Simulate the engine prune interval removing the stale FA state.
+    let pruned = shared_fa.with_inner(|fa| {
+        fa.prune_stale_tokens(1.0, &indexmap::IndexSet::new(), first_ts + 10_000.0)
+    });
+    assert_eq!(pruned, 1);
+    assert!(shared_fa.with_inner(|fa| fa.get_token_state(token).is_none()));
+
+    // A later trade tick for the pruned token must reanchor original metadata.
+    let second_ts = first_ts + 1_000_000.0;
+    assert!(sink
+        .process_tick(&make_tick(second_ts, 2e-5, "0xt2"), false)
+        .is_some());
+    let (created, supply, platform, registered) = shared_fa.with_inner(|fa| {
+        let st = fa.get_token_state(token).expect("state after reanchor");
+        (
+            st.created_at_ms,
+            st.total_supply,
+            st.platform.clone(),
+            st.registered,
+        )
+    });
+    assert!(registered, "reanchored state must be registered");
+    assert_eq!(created, created_at_ms, "created_at must keep original anchor");
+    assert_eq!(supply, 1_000_000_000.0, "total_supply must be restored");
+    assert_eq!(platform.as_deref(), Some("flap"));
+
+    let fm = shared_fa
+        .with_inner(|fa| fa.build_factor_map(token, second_ts))
+        .expect("factor map");
+    let age = match fm.get("tokenAgeSec") {
+        Some(richer_fa::types::FactorValue::Number(v)) => *v,
+        other => panic!("tokenAgeSec missing/not number: {other:?}"),
+    };
+    assert!(
+        age > 60.0,
+        "revived old token must not look like a fresh <=60s token, age={age}"
+    );
+    let mcap = match fm.get("marketCap") {
+        Some(richer_fa::types::FactorValue::Number(v)) => *v,
+        other => panic!("marketCap missing/not number: {other:?}"),
+    };
+    assert!(
+        mcap > 0.0,
+        "marketCap must be computed from restored total_supply, mcap={mcap}"
+    );
+}
