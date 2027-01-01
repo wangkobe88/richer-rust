@@ -15671,3 +15671,8 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **实验保留**：v1/v2/v3 与 `f51ef2ca` 均保留；r8 `54a9ac0b` 虚拟仍跑旧模型。
 
 - **T573 补丁（`63d040d`、`8af88e4`）**：执行价 tick 索引改为 FA `accept_price` 同款动态离群过滤（最近≤5 中位、1000 倍；保留尘价），修复 T0 异常 fourmeme tick（price 6e-47）造成的 11 行极端标签；Python 标签重算同步并重跑 13 窗（仅 T0 12 行 entry fill 变化，T0 max pnl 1002.8、outlier 0），Rust/Python 5-token 对拍再验 maxrel=0；重训指标不变（train2 产物）。
+
+### T573 续 2027-01-01 c200 q0.95 新虚拟实验 + 基线回测
+
+- 新策略包 `trading-ml-early-xgb-c200base-exec-nextblock-taxle6-q95`（`c5abf834-ad4c-450b-b4e5-900a9ac5de00`，买腿 `mlEarlyScore >= 4.998040`）；新虚拟 `ae11d169-c81e-45a6-8673-b0fbd33069af`（`virtual-ml-early-taxle6-exec-q95-20270101`）running（r8 stopped 保留；误启 live `5ee2236f…` 已停 signals/trades=0 保留）。
+- 新模型基线回测 old4 `c3f29ad9/fcecfd1e/02f06c10/1ffc3d42` + fwd8a13 `7f10b264`：old4 463 票/胜41.5%/净+0.1417 BNB/ROI+7.49%（4/4 窗正）；fwd 31票/32.3%/+0.0011/+0.89%。卖侧迭代起点。
