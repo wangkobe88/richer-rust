@@ -1864,6 +1864,13 @@ impl AbstractEngine {
             }
             collectors.clear();
         }
+        // Drain production write-behind Supabase queue after all collectors
+        // flushed their tick buffers / final events (stop order preserved).
+        if let Some(w) = self.ports.event_writer.as_mut() {
+            if !w.flush_db_writes(30_000) {
+                self.log_warn(&tag, "Supabase 异步写库队列 30s 内未排空（可能存在重试中写入）");
+            }
+        }
         if let Some(w) = self.ports.external_watcher.as_mut() {
             if let Err(e) = w.stop() {
                 self.log_error(&tag, &format!("外盘 watcher 停止失败: {e}"));

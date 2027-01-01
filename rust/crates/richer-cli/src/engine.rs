@@ -1095,7 +1095,7 @@ impl EnginePortsFactory for ProductionPortsFactory {
             }
             let full_config = Value::Object(full_map);
 
-            let db = richer_collector::adapters::SupabaseDbClient::from_env(&collector_env)
+            let db = richer_collector::adapters::SupabaseDbClient::from_env_async(&collector_env)
                 .map_err(|e| format!("{COLLECTOR_HOST_DB_CONFIG_ERROR}: {e}"))?;
             let shared_db =
                 richer_collector::collector_host::SharedDbClient::new(Box::new(db));
@@ -1361,7 +1361,7 @@ pub fn run_cli_subcommand_with(args: &[String], virtual_only: bool) -> i32 {
         dry_run: parsed.dry_run,
         timer: timer.clone(),
     };
-    let mut run_loop = RealRunLoop::new(timer, 50);
+    let mut run_loop = RealRunLoop::new(timer, 20);
     // Signal handlers cover the whole long-running engine path (lock ->
     // initialize -> start -> loop -> stop). dry-run / --status are short and
     // keep default signal behavior (not installed, never block). A handler

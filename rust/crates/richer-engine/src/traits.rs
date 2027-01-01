@@ -501,6 +501,11 @@ pub trait EventWriterHandle {
     fn stats(&self) -> Option<Value> {
         None
     }
+    /// Flush production write-behind DB queues (default no-op for synchronous
+    /// fakes/tests). Returns false on timeout.
+    fn flush_db_writes(&mut self, _timeout_ms: u64) -> bool {
+        true
+    }
 }
 
 // ───────────────────────────── live execution boundary (traders-live owns impl) ─────────────────────────────

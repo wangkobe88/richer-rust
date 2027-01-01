@@ -4313,6 +4313,13 @@ impl Collector {
         &mut self,
         mut resolver: Option<&mut crate::sender_resolver::SenderResolver>,
     ) {
+        let write_errors = match self.db.as_mut() {
+            Some(db) => db.drain_write_errors(),
+            None => Vec::new(),
+        };
+        for msg in write_errors {
+            self.log_warn(&format!("Supabase 异步写库失败重试: {}", msg));
+        }
         self.poll_async_rpc_results(resolver.as_deref_mut());
         let mut guard = 0;
         loop {

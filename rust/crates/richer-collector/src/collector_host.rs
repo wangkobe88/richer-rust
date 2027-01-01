@@ -68,6 +68,12 @@ impl DbClient for SharedDbClient {
     ) -> Option<crate::quote_map::QuoteMapStreamHandle> {
         self.inner.borrow_mut().start_quote_map_stream(workers)
     }
+    fn drain_write_errors(&mut self) -> Vec<String> {
+        self.inner.borrow_mut().drain_write_errors()
+    }
+    fn flush_writes(&mut self, timeout_ms: u64) -> bool {
+        self.inner.borrow_mut().flush_writes(timeout_ms)
+    }
 }
 
 /// Shared `WssEventWriter` handle for collector-host callbacks/host pump.

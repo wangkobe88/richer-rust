@@ -638,3 +638,61 @@ fn fourmeme_tm2_launch_price_is_enqueued_async_and_applied_on_poll() {
     assert_eq!(f.launch_prices[0].0, TOK);
     assert!(f.launch_prices[0].1 > 0.0);
 }
+
+#[test]
+fn supabase_async_writer_does_not_block_caller_and_flush_drains() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 4096];
+        loop {
+            let n = stream.read(&mut tmp).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&tmp[..n]);
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
+                let cl = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if buf.len() >= pos + 4 + cl {
+                    break;
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = stream.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    });
+
+    let env = EnvConfig::from_pairs(&[
+        ("SUPABASE_URL", format!("http://{addr}/").as_str()),
+        ("SUPABASE_SERVICE_KEY", "test-key"),
+    ]);
+    let mut db = richer_collector::adapters::SupabaseDbClient::from_env_async(&env)
+        .expect("async supabase client");
+    let t0 = Instant::now();
+    db.insert("wss_events", &[json!({"kind":"token_create"})])
+        .expect("enqueue write");
+    let enqueue_ms = t0.elapsed().as_millis();
+    assert!(
+        enqueue_ms < 150,
+        "enqueue must return before slow Supabase write finishes (took {enqueue_ms}ms)"
+    );
+    let t1 = Instant::now();
+    assert!(db.flush_writes(5_000), "flush should wait for write");
+    assert!(
+        t1.elapsed() >= Duration::from_millis(200),
+        "flush must wait for background request: {:?}",
+        t1.elapsed()
+    );
+    server.join().expect("server thread");
+}

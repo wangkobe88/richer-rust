@@ -8,6 +8,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use richer_supabase::curl_transport::{RawHttpTransport, SafeCurlTransport};
@@ -61,8 +62,85 @@ fn value_to_filter_string(v: &serde_json::Value) -> String {
 
 /// Production `DbClient` backed by `richer_supabase::PostgrestClient` and the
 /// safe curl transport (service key in `0600` config file, never argv).
+enum AsyncWriteOp {
+    Insert {
+        table: String,
+        rows: Vec<serde_json::Value>,
+    },
+    Upsert {
+        table: String,
+        rows: Vec<serde_json::Value>,
+        on_conflict: String,
+        ignore_duplicates: bool,
+    },
+}
+
+enum AsyncWriteJob {
+    Write(AsyncWriteOp),
+    Barrier(mpsc::SyncSender<()>),
+}
+
+
+fn exec_async_write(
+    client: &mut PostgrestClient,
+    op: &AsyncWriteOp,
+) -> Result<(), PostgrestError> {
+    match op {
+        AsyncWriteOp::Insert { table, rows } => client.insert(table, rows).map(|_| ()),
+        AsyncWriteOp::Upsert {
+            table,
+            rows,
+            on_conflict,
+            ignore_duplicates,
+        } => client
+            .upsert(table, rows, Some(on_conflict), *ignore_duplicates)
+            .map(|_| ()),
+    }
+}
+
+fn supabase_writer_loop(
+    cfg: SupabaseConfig,
+    rx: mpsc::Receiver<AsyncWriteJob>,
+    errors: Arc<Mutex<Vec<String>>>,
+) {
+    let mut client = PostgrestClient::new(cfg, Box::new(SafeCurlTransport::new()));
+    while let Ok(job) = rx.recv() {
+        match job {
+            AsyncWriteJob::Barrier(ack) => {
+                let _ = ack.send(());
+            }
+            AsyncWriteJob::Write(op) => {
+                let table = match &op {
+                    AsyncWriteOp::Insert { table, .. } => table.clone(),
+                    AsyncWriteOp::Upsert { table, .. } => table.clone(),
+                };
+                let mut delay_ms = 100u64;
+                loop {
+                    match exec_async_write(&mut client, &op) {
+                        Ok(()) => break,
+                        Err(e) => {
+                            if let Ok(mut g) = errors.lock() {
+                                if g.len() < 200 {
+                                    g.push(format!(
+                                        "table={} err={} retry_in_ms={}",
+                                        table, e.message, delay_ms
+                                    ));
+                                }
+                            }
+                            std::thread::sleep(Duration::from_millis(delay_ms));
+                            delay_ms = (delay_ms.saturating_mul(2)).min(5000);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub struct SupabaseDbClient {
     client: PostgrestClient,
+    write_tx: Option<mpsc::Sender<AsyncWriteJob>>,
+    write_errors: Option<Arc<Mutex<Vec<String>>>>,
 }
 
 impl SupabaseDbClient {
@@ -75,14 +153,47 @@ impl SupabaseDbClient {
             .map_err(|e| format!("{}", e.message()))?;
         Ok(Self {
             client: PostgrestClient::new(cfg, Box::new(SafeCurlTransport::new())),
+            write_tx: None,
+            write_errors: None,
         })
     }
+
+    /// Production write-behind variant: `insert`/`upsert` enqueue to a single
+    /// background writer thread (one curl request at a time, preserving write
+    /// order, retrying failed writes with backoff) so the WSS/collector pump
+    /// never blocks on Supabase HTTP latency. Reads (`select`, quote-map stream)
+    /// still use a synchronous client.
+    pub fn from_env_async(env: &EnvConfig) -> Result<Self, String> {
+        let mut map: BTreeMap<String, String> = BTreeMap::new();
+        for (k, v) in &env.vars {
+            map.insert(k.clone(), v.clone());
+        }
+        let cfg = SupabaseConfig::from_map_require_service_key(&map)
+            .map_err(|e| format!("{}", e.message()))?;
+        let read_client = PostgrestClient::new(cfg.clone(), Box::new(SafeCurlTransport::new()));
+        let (tx, rx) = mpsc::channel::<AsyncWriteJob>();
+        let errors = Arc::new(Mutex::new(Vec::<String>::new()));
+        let worker_cfg = cfg.clone();
+        let worker_errors = errors.clone();
+        std::thread::Builder::new()
+            .name("supabase-writer".to_string())
+            .spawn(move || supabase_writer_loop(worker_cfg, rx, worker_errors))
+            .map_err(|e| format!("supabase-writer 线程启动失败: {e}"))?;
+        Ok(Self {
+            client: read_client,
+            write_tx: Some(tx),
+            write_errors: Some(errors),
+        })
+    }
+
     pub fn with_transport(
         cfg: SupabaseConfig,
         transport: Box<dyn richer_supabase::HttpTransport>,
     ) -> Self {
         Self {
             client: PostgrestClient::new(cfg, transport),
+            write_tx: None,
+            write_errors: None,
         }
     }
     fn map_err(e: PostgrestError) -> DbError {
@@ -378,6 +489,17 @@ impl SupabaseDbClient {
 
 impl DbClient for SupabaseDbClient {
     fn insert(&mut self, table: &str, rows: &[serde_json::Value]) -> Result<(), DbError> {
+        if let Some(tx) = self.write_tx.as_ref() {
+            if tx
+                .send(AsyncWriteJob::Write(AsyncWriteOp::Insert {
+                    table: table.to_string(),
+                    rows: rows.to_vec(),
+                }))
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
         self.client
             .insert(table, rows)
             .map(|_| ())
@@ -390,10 +512,43 @@ impl DbClient for SupabaseDbClient {
         on_conflict: &str,
         ignore_duplicates: bool,
     ) -> Result<(), DbError> {
+        if let Some(tx) = self.write_tx.as_ref() {
+            if tx
+                .send(AsyncWriteJob::Write(AsyncWriteOp::Upsert {
+                    table: table.to_string(),
+                    rows: rows.to_vec(),
+                    on_conflict: on_conflict.to_string(),
+                    ignore_duplicates,
+                }))
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
         self.client
             .upsert(table, rows, Some(on_conflict), ignore_duplicates)
             .map(|_| ())
             .map_err(Self::map_err)
+    }
+    fn drain_write_errors(&mut self) -> Vec<String> {
+        if let Some(arc) = self.write_errors.as_ref() {
+            if let Ok(mut g) = arc.lock() {
+                return std::mem::take(&mut *g);
+            }
+        }
+        Vec::new()
+    }
+    fn flush_writes(&mut self, timeout_ms: u64) -> bool {
+        if let Some(tx) = self.write_tx.as_ref() {
+            let (ack_tx, ack_rx) = mpsc::sync_channel::<()>(1);
+            if tx.send(AsyncWriteJob::Barrier(ack_tx)).is_err() {
+                return false;
+            }
+            return ack_rx
+                .recv_timeout(Duration::from_millis(timeout_ms.max(1)))
+                .is_ok();
+        }
+        true
     }
     fn select(&mut self, query: &SelectQuery) -> Result<Vec<serde_json::Value>, DbError> {
         let cols = if query.columns.is_empty() || query.columns.iter().any(|c| c == "*") {

@@ -829,6 +829,10 @@ impl EventWriterHandle for BridgeEventWriter {
     fn stats(&self) -> Option<Value> {
         Some(self.handle.writer.borrow().get_stats())
     }
+    fn flush_db_writes(&mut self, timeout_ms: u64) -> bool {
+        let mut db = self.handle.db.clone();
+        db.flush_writes(timeout_ms)
+    }
 }
 
 struct BridgeShared {

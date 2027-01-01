@@ -272,6 +272,18 @@ pub trait DbClient {
     fn start_quote_map_stream(&mut self, _workers: usize) -> Option<QuoteMapStreamHandle> {
         None
     }
+
+    /// Drain asynchronous background-write retry diagnostics (production
+    /// write-behind Supabase client). Default no-op for sync/fake DBs.
+    fn drain_write_errors(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Wait until queued background writes are flushed (or timeout). Default
+    /// no-op true for synchronous clients.
+    fn flush_writes(&mut self, _timeout_ms: u64) -> bool {
+        true
+    }
 }
 
 /// DB client that always fails (used when supabase is not configured; lazy
