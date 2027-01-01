@@ -15659,3 +15659,13 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **设定**：顶层 `config.taxFilter={maxRoundTripBps:600,enabled?}`；启用后买入评估 `taxRoundTripBps` 缺失/非数值/>600 一律 fail-closed 拒买（仍可卖）；未知键/非法值 fail-fast。
 - **落地**：core parser `richer-core::tax_filter`；虚拟/live 买路径提前拒（on_factors_updated 买分支 + evaluate_buy_path_inner）；回测 RuntimeInit/BacktestRuntime::evaluate_buy_path 检查；`ml-dataset` CLI 在 taxFilter 启用时预载 token_tax_profiles 并跳过缺失/超阈值 token（meta `tokens_skipped_tax_filter`），与训练脚本 exclude-tax>600 对齐。单测 core/engine/backtest/ml_dataset 通过；提交 `c41abab`。
 - **实验**：r7 stopped；r8 `54a9ac0b-1196-456d-9074-f68a62aa0927`（`virtual-ml-early-taxle6-train9-r8-20270101`，PID 3685788）已带 taxFilter 启动，启动日志确认「税率过滤已启用」，status=running、ERROR 0。
+
+## T573 2027-01-01 执行价模型 `config.executionModel`（next-block 成交 + 冲击 bps）+ 新标签特征重选
+
+- **问题**：回测/虚拟成交用信号 tick 价，标签同口径；实盘 62 笔实测成交/信号价：买入中位 +1.8% / p90 +14.7%，卖出中位 -2.0% / p25 -6.2%（信号→成交中位 1.7s，含税/自身冲击），成交价偏乐观。
+- **落地**（提交 `bf79efb`、`edb0f16`、`97569c5`）：`richer-core::execution_model`（`delayBlocks` 缺省1 / `buyImpactBps` / `sellImpactBps`，fail-fast）；`resolve_execution_fill` 取目标块内首笔同 token tick，无则目标块前最后一笔，否则触发价（禁止未来块 tick）；回测买卖成交价 + 标签用执行价（特征/信号价/fire 锚不变）；`ml-dataset` 入场/出场标签同模型；虚拟引擎应用冲击 bps（live 真实成交不变）；`needs_buy_tick_json` 在启用时保留 tick。单测 core/backtest/engine 全绿。
+- **8a13 A/B**：原行 `8a13feb7` 21票/胜42.9%/净 -0.001187/ROI -1.37%；最终验证行 `62ea50de`（`bt-execmodel-8a13-v3-20270101`，delay=1/impact=0）**21票/胜42.9%/净 -0.0016/ROI -1.85%**；作废保留 `e8fc67dc`（买入 tick 跳过）、`12aae92e`（误取未来块 tick）。
+- **新标签数据集 + 对拍**：`/home/ubuntu/ml-new-split/exec1/`（13 窗，Python 重算标签，features 硬链接；与 Rust `ml-dataset` 新二进制 T0 前5 token 22 行逐字段 `maxrel=0` 一致；exit_unmatched=0）。
+- **特征重选**：新 top80 `/home/ubuntu/ml-new-split/top80_exec_features.json` 与旧 top80 重合 53/80（top20 共享16/20；旧 top1 rsiLifeDelta / earlyReturn 跌出）；新 top5=`bundledAvgTradeBnb300`/`tradedBlkCountSinceFirstBigBuy08`/`holderTrendStrengthScore`/`buyVolumeBnbSinceFirstBigBuy05`/`top3HolderShare`。
+- **新标签重训（9窗 train; old4 test; gross; tax≤600; 4折）**：新 top80 `c50 q0.97` TEST 105票/+16.89%/胜77.1%/4窗正（OOF 1091/+10.48%）；`c200 q0.98` TEST 111票/+12.92%/胜63.1%/3窗正；旧 top80 对照 `c200 q0.98` TEST 93票/+16.42%/胜61.3%/4窗正。产物 `/home/ubuntu/ml-new-split/models_exec_reselect/`、`models_exec_oldfeat/`、`res_exec_*_train.json`；未上线，待 old4 引擎回测定选。
+- **实验保留**：v1/v2/v3 与 `f51ef2ca` 均保留；r8 `54a9ac0b` 虚拟仍跑旧模型。
