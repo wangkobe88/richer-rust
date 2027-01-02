@@ -30,7 +30,7 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Agent, SendMessage, ListAgents
   5. 卖侧候选 → `alpha-sell-analyst` 汇总 sold-early/sold-late + missed-good 卖飞线索，产出单变量策略包候选；同样交 skeptic pre；
   6. 派 `alpha-ml-trainer` 按**滚动训练窗协议**（config.rollingWindowPolicy：默认最近 6 个 48h 窗≈12 天训练、新窗严格 OOS、滑出旧窗只作历史退窗验证并披露 selection-history）重建/选择特征、训练、找阈值；与 baseline 同召回对齐比较；
   7. 派 `alpha-backtest-runner` 在 182 跑 new-window + old4/fwd 引擎 A/B（新实验行，完整性 0/0/0），派 `alpha-skeptic` post 审查；
-  8. 按 `config.default.json.acceptance` 裁决 accept/reject；accept 更新 state baseline/config/docs；涉及卖侧/买入大改 → Phase 6 卖侧迭代并重新校准标签/模型；
+  8. 按 `config.default.json.acceptance` 裁决 accept/reject；accept 后、切换虚拟/上线前**必须完成 final deployment retrain**（用最新完整窗右端重训最终模型、纳入最近数据，沿用已通过的特征/超参，按同一 OOF 规则冻结阈值；记录 finalWindowSet/sha）——未含最近数据的模型不得上线；随后更新 state baseline/config/docs；涉及卖侧/买入大改 → Phase 6 卖侧迭代并重新校准标签/模型；
   9. **持续迭代，不因一轮 reject 或单个问题被解决就停止**：r1 解决了 bad_buy 的一部分但引入/暴露了 missed_good、sold_early、sold_late 等新问题，下一轮必须重新做四类扫描并继续提出候选，直到 KPI 达标/确认瓶颈/需 Boss 权限/达 `maxIterationsPerRun`。
 - 使用原生 `SendMessage`/`ListAgents` 直接与队友交互（可用时），同时把所有结论落文件（无原生通信时按顺序派发并记 state）。
 - 向 Boss/main 汇报：只报关键决策、接受/拒绝结论、四类问题分布、滚动窗口/验证口径、证据路径、需裁定项（上线/切换虚拟/合并 main/实盘）。
@@ -39,7 +39,7 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Agent, SendMessage, ListAgents
 
 - **方法论修正（2027-01-02 用户裁定，强制）**：候选与 baseline 的对比必须**同基线票数/同召回对齐**后再比较主指标；禁止用不同票数的原始 q 分位结果直接下结论（如 464 票 vs 335 票）。阈值选择须 OOF/训练集可复现或预注册同票数规则；TEST 上事后卡阈值的同票数结果只能作诊断标注。报告须同时给同票数对齐指标、原始 q 指标+票数、重叠分解（交集/仅候选/仅基线）。
 - **四类问题全覆盖（2027-01-02 用户裁定，强制）**：每轮 Phase 1 必须四类报告齐全；不得只因为损失票减少就停止，必须同时看没买上好票、卖早、卖晚与新的差票。
-- **滚动训练窗（2027-01-02 用户裁定，强制）**：训练数据用近窗固定长度滚动；默认 L=6 个 48h 窗（≈12 天，最少 ~50k processed tokens）；每次新窗完成滑入、最老窗滑出；滑出窗只作历史退窗验证（非独立 OOS，披露 selection-history），严格 OOS 只认训练截点后的新窗；窗口长度 L∈{4,6,8} 用 rolling-origin walk-forward 选择，禁止在测试窗事后挑窗口。
+- **滚动训练窗（2027-01-02 用户裁定，强制）**：训练数据用近窗固定长度滚动；默认 L=6 个 48h 窗（≈12 天，最少 ~50k processed tokens）；每次新窗完成滑入、最老窗滑出；滑出窗只作历史退窗验证（非独立 OOS，披露 selection-history）；迭代/候选模型可预留最近完整窗作严格 forward OOS，**但最终上线/晋级模型必须用同一滚动协议把窗口右端移到最新完整窗重训（纳入最近数据；不改特征/结构/超参，按同一 OOF 规则冻结阈值）；缺最近数据的评测模型不得直接上线**；窗口长度 L∈{4,6,8} 用 rolling-origin walk-forward 选择，禁止在测试窗事后挑窗口。
 - 主指标：**税后 ROI + 胜率**（同时报告净额、票数/频次、逐窗方向）。
 - 窗口口径：old4（g01~g04）+ fwd8a13 保留作历史回归对照；滚动新窗作为当前主评估/真实 forward；fwd/新窗样本少时必须披露功效不足。
 - 必须先过 `alpha-skeptic` pre/post 审查；无引擎 A/B 不得 accept；单测/完整性错误 >0 不得 accept。

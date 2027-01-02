@@ -51,7 +51,7 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 - 策略包：`a1f05162-3d3d-4c24-94fa-ce9e3478bb12`（`trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102`；卖 10 腿同旧基线 `4bd55902`）
 - 虚拟实验：`d2113204-50e4-4bdd-989f-e336c5c95e4d`（`virtual-ml-early-r1h1-c50q95-rsi1-20270102`，running；旧虚拟已停止保留行）；实盘未开
 - 历史对照：旧基线 `4bd55902`/`c50_base_sellv2_oldtop80` 留档；r1 31d3 同窗诊断回测 `115b39dc` 28票/胜39.29%/+0.002775 BNB/ROI 2.40% vs 旧基线 21票/28.57%/+0.000279/0.32%
-- 训练/测试数据：182 `/home/ubuntu/ml-new-split/sellv2/<win>/`（历史 13 窗）+ 滚动训练窗协议（默认最近 6 个 48h 窗≈12 天；新窗严格 forward OOS；滑出旧窗仅历史退窗诊断，非独立 OOS；L∈{4,6,8} 用 rolling-origin walk-forward 预注册选择）；脚本见 config.scripts182
+- 训练/测试数据：182 `/home/ubuntu/ml-new-split/sellv2/<win>/`（历史 13 窗）+ 滚动训练窗协议（默认最近 6 个 48h 窗≈12 天；L∈{4,6,8} 用 rolling-origin walk-forward 预注册选择；滑出旧窗仅历史退窗诊断，非独立 OOS）；**迭代/候选模型可预留最近完整窗作严格 forward OOS，但上线/晋级最终模型必须把窗口右端移到最新完整窗重训、纳入最近数据**（沿用已通过特征/超参/结构，按同一 OOF 规则重算冻结阈值；记录 candidate/final 两套 sha/阈值/windowSet；未含最近数据的模型不得上线；最终模型不把最近窗再当独立 OOS）；脚本见 config.scripts182
 
 ## 运行纪律（摘要；全文见 workflow.md）
 
@@ -59,4 +59,4 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 - 绝不删除有数据实验行；不开 live；不覆写有数据回测行；新候选建新实验行。
 - as-of/无泄漏；税后口径；引擎 A/B 完整性 `[ERROR]`/`落库失败`/`因子门异常` 必为 0。
 - 改进必须过 `alpha-skeptic` pre/post；接受以用户主列（胜率+税后 ROI）优先并同时报净额/票数/逐窗；**所有候选必须与 baseline 同票数/同召回对齐后再对比（禁止不同票数原始 q 分位直接下结论；阈值需 OOF/预注册可复现，TEST 事后卡阈值仅作诊断标注）**；reject 留档。
-- **每轮四类问题并行扫描**（bad_buy/missed_good/sold_early/sold_late），单个候选 reject 或某类改善不停止；**训练窗按滚动协议往近窗滑动**（默认 6 个 48h 窗≈12 天；新窗严格 forward；滑出旧窗仅历史退窗验证）。
+- **每轮四类问题并行扫描**（bad_buy/missed_good/sold_early/sold_late），单个候选 reject 或某类改善不停止；**训练窗按滚动协议往近窗滑动**（默认 6 个 48h 窗≈12 天；迭代可留最近窗做严格 forward OOS；上线最终模型必须包含最近数据重训；滑出旧窗仅历史退窗验证）。

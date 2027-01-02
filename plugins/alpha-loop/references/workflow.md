@@ -134,8 +134,13 @@ alpha-loop-runs/<runId>/
   - 对每个可用测试窗 w，用其之前紧邻 L 窗训练（严格过去）、窗内 OOF 选阈值/特征、在 w 上记同票数指标（胜率/税后 ROI/均值/中位/净额/逐窗方向）；
   - 预注册选择规则（如最小化跨窗胜率/ROI 方差与均值加权，且每窗样本量足够）后冻结 L，不能反复试 L 直到某窗最好；
   - 当前推荐初值 L=6（~12 天，~6 万 processed tokens），L=4 偏短（~4.8 万）仅作备选，L=8 偏旧但可作对照；待新滚动窗积累后复核。
+- **迭代模型 vs 上线最终模型（2027-01-02 用户裁定，强制区分）**：
+  - **迭代/候选评估模型**：可以（且应）预留最近 1 个完整 48h 窗作为严格 forward OOS，训练集截止到该 holdout 窗之前；特征/阈值/模型/策略包均不得用 holdout 窗调参。其 forward OOS 指标用于 accept/reject 决策。
+  - **上线/晋级最终模型（最后一步强制）**：候选通过并决定上线后，**必须立即用包含最近数据的目标重训最终部署模型**——沿用同一滚动长度 L（默认 6 个 48h 窗）与已通过评估的特征集/超参/结构，但窗口右端移动到**最新完整窗**（把刚作为 forward OOS 的最近窗及此后新完成的窗纳入训练，最老窗相应滑出）；不得因为最终模型训练集变了就重新做特征/结构搜索或看测试结果调参；阈值按同一预注册 OOF 规则在最终训练窗上计算并冻结（记录 candidate threshold 与 final threshold）。**任何缺最近数据、窗口右端停在旧窗的评测版模型不得直接作为上线模型**；最终模型记录 `finalWindowSet`、模型 sha256、训练/评估口径。
+  - **最终模型的验证口径**：上线前严格 forward OOS 指标属于候选模型（不含最近窗）；最终模型因按定义包含最近窗，不得把该窗再冒充独立 OOS；保留候选 OOS 报告 + 最终模型在 old4/fwd 与既有滚动窗上的回归对照 + 上线后虚拟/实盘前向监控（最终效果以线上为准）。
+  - **滚动刷新**：每个新完成 48h 窗（或每 3 窗=周批量）按同一规则滚动重训最终模型并重选阈值，保留旧版本 sha/可回滚；切换虚拟/实盘仍按权限边界（需 Boss 批准，绝不自启实盘）。
 - **Purge/边界**：训练/测试窗之间至少 1h purge，或剔除跨边界 token/标签未在边界前结算的 token；继承现有去重/无前视审计。
-- **数据集构建**：新窗用与 baseline 一致的 sell legs/执行模型/税过滤/params（`build_sellv2_datasets.cjs` 中的 PACK_ID/ML_MODEL/窗口表要按当前 baseline 更新；新窗实验行 clone 自当前 baseline，保留旧行、不覆盖有数据行；`BACKTEST_TICK_CACHE_FROZEN=1`）；每个 `train/*.json` 记录 `windowSet:{train,strictForward,historicalSlidOut,old4}` 与每窗时间/行数/token 数。
+- **数据集构建**：新窗用与 baseline 一致的 sell legs/执行模型/税过滤/params（`build_sellv2_datasets.cjs` 中的 PACK_ID/ML_MODEL/窗口表要按当前 baseline 更新；新窗实验行 clone 自当前 baseline，保留旧行、不覆盖有数据行；`BACKTEST_TICK_CACHE_FROZEN=1`）；每个 `train/*.json` 记录 `windowSet:{candidateTrain,strictForward,historicalSlidOut,old4,finalModelTrain}` 与每窗时间/行数/token 数、candidate/final 模型 sha 与阈值。
 - **当前过渡**：现有 `sellv2` 最新窗为 T0（止于 2026-12-31T08:00Z）；先按 48h 边界补齐 2026-12-31T08:00Z 之后的新窗数据，再执行第一次滚动重训；历史 `old4` + `fwd8a13` 继续作回归对照，但新决策主对照逐渐转向滚动新窗。
 
 #### Phase 4B：原有标签/训练流程
@@ -168,6 +173,7 @@ alpha-loop-runs/<runId>/
   - **必须同基线票数/同召回对比**：候选若改变阈值/特征/目标导致票数变化，先按预注册同票数规则对齐到 baseline 票数再比较主列；不同票数的原始对比只能作为诊断附注；
   - old4 4 窗应多数/全部同向为正；fwd8a13 窗口短、样本少，小幅波动需解释但不忽略明显回归；
   - 无泄漏、无单票/单窗主导、无不可解释机制，才可 accept；
+  - **accept 后上线前最后一步**：按 Phase 4A「上线/晋级最终模型」用窗口右端=最新完整窗重训最终模型（含最近数据，不改特征/超参，按同一 OOF 规则冻结阈值），记录 finalWindowSet/model sha/final threshold；未完成这一步不得切换虚拟/上线；
   - reject 必须留档原因；accept 后更新 state baseline；上线/切换虚拟实验/合并 main/实盘需按权限（未获用户授权不得开 live）。
 
 ### Phase 6：卖出侧迭代与买卖联动
@@ -224,5 +230,5 @@ alpha-loop-runs/<runId>/
 - 卖侧：P1+C2+SF-C2 组合 + RSI 三早卖腿 `cards:1 / cooldown 10s`；不限制 token type
 - 历史回测对照（r1 模型，2027-01-02 跑批）：old4/fwd 见 `alpha-loop-runs`/T583 记录；31d3 同窗诊断回测 `115b39dc` 28 票 / 胜 39.29% / 净 +0.002775 BNB / ROI 2.40%（基线 old c50 `68ef4527` 21/28.57%/+0.000279/0.32%）
 - 虚拟实验：`d2113204-50e4-4bdd-989f-e336c5c95e4d`（running，只虚拟，未开实盘）；旧实验均已优雅停止保留行
-- 训练/测试数据：现有 `sellv2` 13 窗（历史 train9/old4 仍可复现）；新评估按 Phase 4A 滚动窗协议（默认 L=6 个 48h 窗≈12 天，新窗严格 forward OOS，滑出窗仅历史退窗诊断）
+- 训练/测试数据：现有 `sellv2` 13 窗（历史 train9/old4 仍可复现）；新评估按 Phase 4A 滚动窗协议（默认 L=6 个 48h 窗≈12 天；迭代/候选模型可预留最近完整窗作严格 forward OOS；**上线/晋级最终模型必须用窗口右端=最新完整窗重训、把最近数据纳入训练**，滑出窗仅历史退窗诊断；最终模型与候选模型分开记录 sha/阈值）
 - 文档：`docs/ML买点早期机会探索-20261230.md`、`docs/交易策略改进与Case台账.md`（最新 T583）

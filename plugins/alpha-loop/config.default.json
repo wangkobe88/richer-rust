@@ -231,7 +231,13 @@
     "historicalSlidOutRole": "滑出训练的旧窗只作历史退窗诊断，必须标注 selection_history_exposed，不得称为独立 OOS；用于观察窗口长度/漂移，不用于最终接收",
     "windowCountSelectionRule": "L∈{4,6,8} 用 rolling-origin walk-forward 预注册比较（每个 held-out 窗只用其之前 L 窗训练 + OOF 选阈值），禁止事后看测试窗挑 L；默认初值 L=6",
     "transitionNote": "现有 sellv2 最新窗 T0 止于 2026-12-31T08:00Z；先补 2026-12-31T08:00Z 之后的 48h 新窗数据再执行首次滚动重训；old4+fwd8a13 保留历史回归对照",
-    "datasetBuilderNote": "scripts_tax/build_sellv2_datasets.cjs 中 PACK_ID/ML_MODEL/窗口表须按当前 baseline 更新；新窗实验行 clone 当前基线并保留旧行；使用 BACKTEST_TICK_CACHE_FROZEN=1"
+    "datasetBuilderNote": "scripts_tax/build_sellv2_datasets.cjs 中 PACK_ID/ML_MODEL/窗口表须按当前 baseline 更新；新窗实验行 clone 当前基线并保留旧行；使用 BACKTEST_TICK_CACHE_FROZEN=1",
+    "iterationHoldoutRecent": true,
+    "iterationHoldoutRule": "迭代/候选评估阶段可以留出最近 1 个（或预注册多个）完整 48h 窗作为严格 forward OOS，评估模型训练集不含该窗；特征选择/阈值/模型/策略包调参不得使用该窗。",
+    "finalModelMustIncludeLatestData": true,
+    "finalModelTrainingPolicy": "最终上线/晋级模型必须包含最近完成的数据：候选通过并决定上线后，立即按同一滚动协议重训最终部署模型——固定 L=6 个 48h 窗但右端移动到最新完整窗（把刚评估的 forward 窗及其后新完成的窗纳入训练，最老窗相应滑出）；沿用已通过评估的特征集、超参、模型结构，不得在最终训练窗上重新做特征/结构搜索；阈值按同一预注册 OOF 规则在最终训练窗计算并冻结；记录 finalWindowSet、候选 threshold 与 final threshold、最终模型 sha256。",
+    "finalModelValidationNote": "上线前严格 forward OOS 指标属于候选模型（训练不含最近窗）；最终模型按定义包含最近窗，不得把该窗再次冒充独立 OOS；保留候选 OOS 报告 + 最终模型在 old4/fwd 与既有滚动窗上的回归对照 + 上线后虚拟/实盘前向监控（前向监控才是最终效果依据）。",
+    "finalModelRefreshCadence": "每个新的完整 48h 窗（或每 3 窗=周批量，保持窗口长度不变）用同一滚动规则重训最终模型并重选阈值，生成新版本模型/可回滚旧版本；切换虚拟/实盘仍按插件权限边界（需 Boss 批准，绝不自启实盘）。"
   },
   "problemClasses": {
     "bad_buy": {
@@ -268,6 +274,7 @@
       "sold_early",
       "sold_late"
     ],
-    "r1Lesson": "r1 改善 bad_buy 后仍必须继续扫描 missed_good/sold_early/sold_late/剩余 bad_buy 并进入下一轮，不得停止"
+    "r1Lesson": "r1 改善 bad_buy 后仍必须继续扫描 missed_good/sold_early/sold_late/剩余 bad_buy 并进入下一轮，不得停止",
+    "finalModelMustUseLatestData": true
   }
 }

@@ -24,6 +24,7 @@ tools: Bash, Read, Write, Glob, Grep
      - 先把新完成的 48h 窗口建成 sellv2 格式数据集（`scripts_tax/build_sellv2_datasets.cjs` 思路，按 `config.rollingWindowPolicy`；当前脚本里 PACK_ID/ML_MODEL 需对齐 baseline 并在 run state 记录）；
      - 默认训练集 = **最近 6 个完整 48h 窗（≈12 天，≥50k processed tokens）**；按新窗逐个滑入、最老窗滑出；滑出窗只作 `historical_slid_out` 二次验证并披露 selection-history，不称独立 OOS；
      - 严格 forward OOS = 训练截点后的最新完整窗（未参与任何特征/阈值/模型选择）；`old4`/`fwd8a13` 保留历史对照；
+     - **迭代/候选评估模型 vs 上线最终模型（强制）**：候选评估可预留最近完整窗做严格 forward OOS（训练窗不含该窗）；一旦候选通过、准备晋级/上线，必须再做一次 **final deployment retrain**：沿用已通过的特征集/超参/结构，但把 L=6 滚动窗右端移到**最新完整窗**（纳入刚评估的最近窗及之后新窗，最老窗滑出），按同一预注册 OOF 规则计算最终阈值并冻结；未含最近数据的模型不得作为上线模型。记录 candidate/final 两套 `windowSet`、模型 sha256、阈值与指标；最终模型不得再把最近窗当独立 OOS；
      - 窗口长度不靠拍脑袋：用 rolling-origin walk-forward 在历史窗口上比较 L∈{4,6,8} 个窗，报告每个 held-out 窗的 OOF/同票数指标与窗口稳定性，预注册选择 L 后再冻结；
      - 训练/测试边界做 purge（至少 1h 或剔除跨边界 token），训练窗内只选特征与阈值（OOF），严禁用测试窗/滑出窗调参；
      - 每个 train 结果记录 `windowSet`、每窗起止时间/行数/token 数、滑出窗清单、阈值选择过程与漂移观察。
@@ -37,6 +38,6 @@ tools: Bash, Read, Write, Glob, Grep
    - 记录 c50_base/c200_base 的每折 best_iter、导出模型路径、base_score、tree 数、所有 q 阈值（至少 q0.95/0.96/0.97/0.98）的 OOF/TEST 票数/均值/中位/胜率/p25/逐窗、对比 baseline 模型同测试集指标；
    - **同召回/同基线票数对齐（强制）**：每个候选必须额外计算同票数对齐结果——在 OOF/train 或 test 上按阈值使候选选中票数与 baseline 对齐（OOF 对齐 baseline OOF 票数；TEST 对齐 baseline TEST 票数；正式接受须 OOF/预注册阈值规则，不能只靠 post-hoc TEST 卡阈值），报告对齐后的 mean/median/胜率/sum/逐窗票数与方向、与 baseline 同票数差值、重叠分解（交集/仅候选/仅基线票数与 mean/胜率/sum）；原始不同票数 q 分位结果仅作辅助，不得单独据此 accept/reject。
    - 选择候选阈值时同时报告胜率/ROI 与票数/频次，不做只报最优的挑樱桃；所有尝试留档；
-   - 导出模型后计算 sha256，写 `train/<id>.json`：`{runId, datasets, windowSet:{train,strictForward,historicalSlidOut,old4}, rollingPolicy, featureList, featureSelection, configs:{c50,c200:{modelPath,sha256,thresholds,qSelected,...}}, baselineComparison, windowLengthSensitivity, conclusion, limitations}`。
+   - 导出模型后计算 sha256，写 `train/<id>.json`：`{runId, datasets, windowSet:{candidateTrain,strictForward,historicalSlidOut,old4,finalModelTrain}, rollingPolicy, featureList, featureSelection, configs:{c50,c200:{modelPath,sha256,thresholds,qSelected,...}}, finalDeploymentModel:{windowSet,modelPath,sha256,threshold,retrainedAt,trigger}, baselineComparison, windowLengthSensitivity, conclusion, limitations}`。
 5. 若测试集/标签口径与 baseline 不一致，必须同口径重算 baseline 对照（可在新测试集上评估旧模型）再下结论。
 6. 不改策略包/DB 实验行/运行实验/实盘；不部署；完成后向 Lead 汇报模型路径/sha/阈值/推荐候选与证据。

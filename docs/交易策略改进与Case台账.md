@@ -15772,3 +15772,12 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **编排**：Lead 每轮并行派发四类 Case Agent → 汇总 triage（共性/跨类冲突：放宽漏买 vs 拦差票、延迟卖 vs 回吐保护）→ 买侧走 factor-architect/factor-dev/trainer；卖侧由 `alpha-sell-analyst` 汇总 sold-early/late + 卖飞线索产出单变量卖侧候选 → skeptic pre → 实现/训练/引擎 A/B（滚动新窗 + old4/fwd）→ skeptic post → accept/reject；旧 `alpha-badcase-analyst` 移除（由四类专职替代）。
 - **不停止规则**：config 增 `problemClasses`、`iterationPolicy`（phase1AllClassesEveryRound / requireFourClassReports / doNotStopAfterSingleReject / r1Lesson）；单个候选 reject 或某类问题改善（如 r1 改善 bad_buy）不是停止理由，下一轮必须重新四类扫描检查新暴露的 missed_good/sold_early/sold_late/剩余 bad_buy 并继续候选；仅 KPI 达标/确认瓶颈/需 Boss 权限/达 maxIterations 才停止。
 - **落地**：新增四个 agent 文件、重写 alpha-lead、更新 alpha-sell-analyst（卖侧候选设计角色）、alpha-factor-architect、alpha-ml-trainer、alpha-skeptic、README/SKILL/workflow/config；插件版本 `0.1.0→0.2.0`。下一轮将从 r1 新基线开始，按滚动训练窗与四类扫描继续迭代。
+
+## T586 2027-01-02 用户补充裁定：迭代可留最近数据做测试，但上线最终模型必须包含最近数据
+
+- **规则**：滚动训练窗协议区分两类模型：
+  - **迭代/候选评估模型**：可以（且应）预留最近 1 个完整 48h 窗作为严格 forward OOS，训练集截止到该 holdout 窗之前；特征/阈值/模型/策略包均不得用 holdout 窗调参，其 forward OOS 指标用于 accept/reject。
+  - **上线/晋级最终模型**：候选通过并决定上线后，必须立即按同一滚动协议（L=6 个 48h 窗，默认 ≈12 天）把窗口右端移动到**最新完整窗**重训最终部署模型——把刚作为严格 forward OOS 的最近窗及之后新完成的窗纳入训练，最老窗相应滑出；沿用已通过评估的特征集、超参、模型结构，不得在最终训练窗上重新做特征/结构搜索；阈值按同一预注册 OOF 规则在最终训练窗计算并冻结；记录 candidate/final 两套 `windowSet`、模型 sha256、阈值。**缺最近数据、窗口停在旧窗的评测版模型不得直接上线**。
+  - **验证口径**：最终模型包含最近窗后不得再将其冒充独立 OOS；上线前依据=候选模型（不含最近窗）的严格 forward OOS + 最终模型在 old4/fwd/既有滚动窗的回归对照 + 上线后虚拟/实盘前向监控（最终效果以线上为准）。
+  - **滚动刷新**：每个新完成 48h 窗（或每 3 窗=周批量）按同一规则重训最终模型并重选阈值，保留旧版本 sha 可回滚；切换虚拟/实盘仍需 Boss 批准，绝不自启实盘。
+- **落地**：`plugins/alpha-loop/config.default.json` rollingWindowPolicy 新增 `iterationHoldoutRecent=true`、`finalModelMustIncludeLatestData=true`、`finalModelTrainingPolicy`、`finalModelValidationNote`、`finalModelRefreshCadence`；workflow Phase4A/Phase5/Phase7、alpha-lead、alpha-ml-trainer、alpha-skeptic、README、SKILL 全部写入；下一轮 run `alpha-loop-runs/20270102-alpha-r6/state.json` 同步更新。现有 r1 基线训练数据截止 2026-12-31T08:00Z（当时最新窗）；下一新窗收完后首次滚动重训将按本规则执行（最终上线版含最新完整窗）。
