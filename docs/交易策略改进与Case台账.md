@@ -15816,3 +15816,16 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **候选**：**MG-H1 更新保留**（标签/模型对齐可持续票：路径感知/多 horizon 标签或 P(path gain≥50%) 分类头，特征先不变；214/444 missed 被 stall/RSI 早卖腿截断旧 label<50：sell_0_0 87、sell_6_10 63、sell_7_11 46、sell_8_12 8、sell_9_1 7）；**MG-H2 明确否定**（降阈值 T=3.3 仅捞 11/448=2.5%、胜率降、median net −3.92%；禁止 old4 挑阈值上线）；**MG-H3 新增研究候选**（可行年龄 3–30s 独立买腿/新 pointType，可行帧单特征 AUC 仅 0.65–0.67、healthy_other label net 中位 −3.0%/胜 29.1% 是 bad_buy 风险基准，需滚动 OOF 同召回 + 引擎 A/B）；MG-H4 数据边角留档。
 - **N0 in-sample 诊断**：新口径好票 161 / missed 161 / in-sample 跨阈 19（训练窗内，不可当 OOS）；不足为上线证据。
 - **产物**：`alpha-loop-runs/20270102-alpha-r6/findings/missed-good-r6.{json,md}`、`reports/final.md`、`state.json`；182 证据 `/tmp/mg_r6/new/`；`docs/ML买点早期机会探索-20261230.md` 第 25 节。未改 DB/策略包/实验行/进程，未启停实验。
+
+
+## T590 2027-01-02 用户提议：代币年龄上限改交易数量上限（trade<=N）候选探索
+
+- **用户提议**：进一步打开代币年龄限制（特别好的票晚一点买也没事 / 或有慢热票），把买腿 `tokenAgeSec <= 60` 上限改为交易数量上限（`sinceLaunchTrades <= N`）。
+- **实验（182 只读离线；未改基线/虚拟/策略包）**：同基线 96 特征 / c50 / q0.95 / gross 标签 / tax≤600 / 4 折 token OOF；训练=5 个较旧窗（`w1,w0,wp1,g13-trunc,T0`，不含 N0），N0 作严格 forward 测试 + old4 历史 OOS 回归；对照 `age<=60` 同训练集同流程；变体纯 `trade<=50/75/100/150/200` 与混合 `age<=60 OR trade<=N`。脚本/证据 182 `/tmp/mg_r6/new/tradecap_experiment2.py`、`tradecap_res.json`、`tradecap_res2.json`、`tradecap_models2/`、`score_sweep_test.py`、`score_sweep_res.json`；本地 `alpha-loop-runs/20270102-alpha-r6/findings/tradecap-exploration-r6.md`。
+- **默认 q0.95 阈值结果（old4 / N0；test token 首帧，税后框架同前）**：
+  - 对照 age<=60：OOF 1768/+9.04%/61.4%；old4 459/+13.67%/54.9%/+6274.8%、好票捕获 38/472（missed 19/448）；N0 199/+5.49%/54.3%/+1092.4、好票捕获 17/161。
+  - **trade<=50**：OOF 2720/+6.74%/57.2%；old4 **1206/+8.53%/51.5%/+10289.7、好票捕获 142/472（missed 122/448）**；N0 368/+3.01%/47.8%/+1107.5、好票捕获 46/161；选中帧 age>60 占 28.6%。
+  - trade<=75：old4 872/+9.68%/57.1%/+8437；N0 298/+3.93%/54.7%/+1170；trade<=100：old4 381/+5.88%/64.6%/+2240（missed 80）、N0 169/+3.34%/59.2%/+564（good 44）；trade<=150：old4 342/+4.94%/63.2%/+1689（missed 56）、N0 140/+5.77%/68.6%/+808（good 42）；trade<=200：old4 284/+8.28%/64.5%/+2351、N0 116/+2.93%/63.8%/+340。
+  - 混合 `age<=60 OR trade<=N` 未优于纯 trade 口径（如 N=50 old4 1037/+8.85%/50.9%/+9176、N0 373/+1.61%/+601；N=150 old4 308/+8.71%/+2684、N0 144/+6.98%/+1005）。
+- **同召回前沿（post-hoc test 阈值扫描，仅诊断）**：old4 约 1000 票时 trade<=50：969/+9.76%/53.8%/+9455/good 128/missed 108，对照 1048/+8.76%/48.0%/+9181/good 70/missed 48；该阈值 N0 trade<=50 309/+4.14%/+1279 vs 对照 392/+3.14%/+1230。old4 约 700 票时 trade<=50 736/+10.84%/56.4%/+7980 vs 对照 723/+10.29%/50.5%/+7437。但低召回 ~450 票时对照更优（对照 479/+13.47%/+6451 vs trade<=50 418/+10.74%/+4491）。
+- **结论/裁定**：用户直觉部分成立——trade 上限确实纳入 age>60 低成交数帧并大幅提高 sustained good 召回（missed 122/448 vs 19/448），在同召回 ~700–1000 票区间 old4 mean/win/sum 与 N0 mean/sum 可优于对照；但直接替换同 q0.95 帧分位阈值会显著放大票数并降低每票均值/胜率（尤其 N0 3.01%/47.8% vs 5.49%/54.3%），混合口径也未化解。**不直接替换当前基线/虚拟**；记录候选 **TC-50**（trade<=50 高召回/慢热第二腿或独立高召回模式，需 OOF token-recall 预注册阈值、N1 严格 forward 验证、最终含最近窗重训 + 引擎 A/B）。旧基线 `c50_base_r1h1_roll_20270102` / `cfbff7f6` / 虚拟 `be20d59c` 不变。
