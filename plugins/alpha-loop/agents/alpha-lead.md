@@ -21,7 +21,7 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Agent, SendMessage, ListAgents
   1. Phase 0 确认 baseline（模型 sha、策略包、virtual 实验、old4/fwd/滚动 OOS 指标、182 HEAD/版本闸门、滚动训练窗状态）；
   2. Phase 1 **并行派发四类 Case Agent**：
      - `alpha-bad-buy-analyst` → `findings/bad-buy-*`（买错了/买到差票）
-     - `alpha-missed-good-analyst` → `findings/missed-good-*`（没买上好票/漏买/少赚）
+     - `alpha-missed-good-analyst` → `findings/missed-good-*`（没买上好票/漏买/少赚；好票口径=token_profiles 非流水盘系列 + 最高涨幅较大 + 增长持续非尖峰 + 可行入场时点 age≥2–5s，禁用开盘 <2s 尖峰/早期卖腿标签口径）
      - `alpha-sold-early-analyst` → `findings/sold-early-*`（卖早了/卖飞/部分卖过早）
      - `alpha-sold-late-analyst` → `findings/sold-late-*`（卖晚了/回吐/亏损拖长）
      单票深挖或全量/分窗共性都需要；四类报告必须各自带样本量、窗口、逐票证据与反事实。

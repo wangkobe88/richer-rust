@@ -458,7 +458,19 @@
       "label": "没买上好票/漏买",
       "agent": "alpha-missed-good-analyst",
       "output": "findings/missed-good-*",
-      "definition": "票形态健康（非暴跌/洗盘/死盘）且涨幅显著，但未买入或明显少赚；全链路定位 universe/触发/模型分/门层/延迟/执行"
+      "definition": "没买上好票/漏买：好票=token_profiles 健康（category 非 wash/high_mcap_wash/pump_dump，排除流水盘/拉高出货系列）+ 最高涨幅较大（token_profiles.max_change_percent / 价格峰值相对首价，报告阈值敏感性）+ 增长较持续（不是上去后一下子跌下来的尖峰：峰后回撤可控/峰值段可维持多个块或数十秒，且最高涨幅不是只在开盘 <2s 不可成交窗口内）；全链路定位 universe/触发/模型分/门层/延迟/执行",
+      "goodTokenDefinition": {
+        "profileSource": "token_profiles (bsc-v3)",
+        "healthyExcludeCategories": [
+          "wash",
+          "high_mcap_wash",
+          "pump_dump"
+        ],
+        "gainMeaning": "最高涨幅（峰值价相对首价；token_profiles.max_change_percent），非最终涨幅、非首卡卖腿标签",
+        "sustainedGrowth": "非瞬时尖峰：峰后回撤可控、峰值附近可维持 ≥ 多个块/数十秒，最高涨幅在可行入场年龄（≥2-5s）之后仍可捕获",
+        "earlySpikeExcluded": true,
+        "note": "阈值与持续判据按窗口分布做敏感性报告；只作选案标签，不做事前规则"
+      }
     },
     "sold_early": {
       "label": "卖早了/卖飞",

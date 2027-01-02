@@ -5,7 +5,7 @@
 ```
 四类问题并行扫描（每轮强制全覆盖，不只看损失票）：
   ① bad_buy     买错了/买到差票（已买入劣质票的事前可识别因子/模型/门层缺口）
-  ② missed_good 没买上好票/漏买（形态健康大涨但零买入或买晚少赚：触发/模型分/门层/延迟/覆盖）
+  ② missed_good 没买上好票/漏买（token_profiles 非流水盘系列健康票 + 最高涨幅较大 + 增长较持续非尖峰 + 可行入场时点，零买入或买晚少赚：触发/模型分/门层/延迟/覆盖）
   ③ sold_early  卖早了/卖飞（卖后继续涨、部分卖过早：逐腿 + 卖后路径反事实）
   ④ sold_late   卖晚了/回吐（峰值利润回吐、亏损拖长：止损/断流/确认窗/卖门/优先级）
   → Lead 汇总 triage（共性/冲突/交接）
@@ -24,7 +24,7 @@
 |---|---|---|
 | `alpha-lead` | 主动编排者/状态机/四类汇总 triage/验收决策 | `state.json`、`decisions/`、`reports/final.md` |
 | `alpha-bad-buy-analyst` | ① 买错了/买到差票（事前可识别劣质特征归因） | `findings/bad-buy-*` |
-| `alpha-missed-good-analyst` | ② 没买上好票/漏买（触发/模型分/门层/延迟/覆盖全链路） | `findings/missed-good-*` |
+| `alpha-missed-good-analyst` | ② 没买上好票/漏买（token_profiles 健康非流水盘 + 最高涨幅 + 持续增长 + age≥2–5s 可行入场；触发/模型分/门层/延迟/覆盖全链路） | `findings/missed-good-*` |
 | `alpha-sold-early-analyst` | ③ 卖早了/卖飞/部分卖过早（逐腿+卖后反事实） | `findings/sold-early-*` |
 | `alpha-sold-late-analyst` | ④ 卖晚了/回吐/亏损拖长（止损/断流/确认窗/卖门） | `findings/sold-late-*` |
 | `alpha-factor-architect` | 现有因子盘点与因子修改/新因子规格 | `proposals/factor-*` |

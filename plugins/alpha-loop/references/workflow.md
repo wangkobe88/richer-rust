@@ -73,9 +73,10 @@ alpha-loop-runs/<runId>/
    - 已买入票中买点时刻就存在可事前识别劣质性质、后续走坏导致亏损（非卖晚/非卖早/非不可避成本）；
    - 必须还原 fire tick 的 `mlEarlyScore`/阈值/排名、FA 因子与门层；给同窗赢家对照与事前可算的因子/模型/门/阈值缺口。
 2. **`missed_good` — 没买上好票/漏买**（`alpha-missed-good-analyst`）：
-   - 票本身形态健康（不是暴跌/洗盘/死盘）且涨幅显著，但策略未买入或明显少赚；
+   - **好票口径（2027-01-02 用户修订，强制）**：① `token_profiles` 形态健康（`category ∉ {wash, high_mcap_wash, pump_dump}`，排除流水盘/拉高出货系列；缺 profile 须先跑 `richer-cli build-token-profiles --experiment <id>|--days <N>`）；② **最高涨幅较大**（峰值价相对首价 / `max_change_percent`，不是最终涨幅；报告阈值敏感性）；③ **增长较持续**（不是上去后一下子跌下来的尖峰：峰后回撤可控、峰值段可跨多块/数十秒维持）；④ **可行入场时点**（早期 <2s 买不进去/差价大的机会不算好机会；以 age≥2-5s 后仍可捕获的涨幅为准，并单列早期尖峰剔除量）。好票定义只做选案标签，不做交易规则；
+   - 票本身形态健康且涨幅显著，但策略未买入或明显少赚；
    - 全链路定位：是否进 universe/preFilter、买腿条件是否触发、模型分是否达阈值、门层/税率/信号冷却是否拦、去抖/确认/执行是否漏单；
-   - 区分 `strict_missed`（零买入）与 `under_captured`（买晚/卖飞转 sold-early）；好票定义只做选案，不做事前规则。
+   - 区分 `strict_missed`（零买入）与 `under_captured`（买晚/卖飞转 sold-early）。
 3. **`sold_early` — 卖早了/卖飞/部分卖过早**（`alpha-sold-early-analyst`）：
    - 卖出后价格继续显著上涨/更高峰值；区分全清早卖、部分卖卡过早、止盈/止损/RSI/断流/famousSellTopExit 等逐腿原因；
    - 必须给卖后路径反事实与「事前可判据下延迟卖出是否仍安全」的风控分析；合理风控不得误判为卖早。
