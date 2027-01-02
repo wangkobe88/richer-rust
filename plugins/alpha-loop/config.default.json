@@ -55,16 +55,16 @@
   "baseline": {
     "asOf": "2027-01-02",
     "model": {
-      "name": "c50_base_r1h1_roll_20270102",
-      "path": "/home/ubuntu/ml-new-split/models_r1h1_roll_20270102/c50_base.json",
-      "sha256": "94c40bc4d2685ddbba87da793a34faded5368a130edefb3750bbc29d568321f5",
-      "version": "T587-roll6-N0-20270102",
-      "threshold": 3.8956252098083484,
-      "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 3.8956252098083484 AND taxRoundTripBps <= 600"
+      "name": "c50_base_r1h1_roll_v2_20270102",
+      "path": "/home/ubuntu/ml-new-split/models_r1h1_roll_20270102_v2/c50_base.json",
+      "sha256": "690739f06cc7581de29ebf4e8348eba1ed800afac96dde2115ad108bbbe8c4ad",
+      "version": "T592-roll6-N1-20270102",
+      "threshold": 3.5467660427093506,
+      "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 3.5467660427093506 AND taxRoundTripBps <= 600"
     },
-    "packId": "cfbff7f6-23aa-48d8-b7f8-c93320c7da9b",
-    "packName": "trading-ml-sellv2-r1h1-roll-c50-q95-rsi1-20270102",
-    "virtualExperimentId": "be20d59c-b699-46e6-88f0-e4937594da62",
+    "packId": "51d85599-6a3d-4901-a46e-be4907abb57a",
+    "packName": "trading-ml-sellv2-r1h1-roll-v2-c50-q95-rsi1-20270102",
+    "virtualExperimentId": "d37ea120-6f02-4d5a-ad85-e672d9af8c19",
     "executionModel": {
       "enabled": true,
       "delayBlocks": 1,
@@ -79,198 +79,128 @@
       "perCardBNB": 0.001
     },
     "trainingData": {
-      "policy": "T587 final deployment retrain must include latest data",
+      "policy": "T592 final deployment retrain with latest data; N1 48h window replaces partial N0 (overlapping period)",
       "windows": [
         "w1",
         "w0",
         "wp1",
         "g13-trunc",
         "T0",
-        "N0"
+        "N1"
       ],
-      "latestWindow": "N0",
-      "N0Range": "2026-12-31T08:00:00Z ~ 2027-01-02T01:50:00Z",
-      "N0Rows": 395772,
-      "N0TokensProcessed": 8575,
-      "trainFrames": 379985,
-      "trainTokens": 34083,
+      "latestWindow": "N1",
+      "N1Range": "2026-12-31T10:16:00Z ~ 2027-01-02T10:16:00Z",
+      "N1Rows": 482882,
+      "N1TokensProcessed": 9048,
+      "N1TokensSeen": 18256,
+      "N1TokensSkippedTaxFilter": 9208,
+      "trainFrames": 387544,
+      "trainTokens": 34715,
       "featureSet": "feature_r1_h1_oldtop80_plus16.json (96 features)",
-      "note": "final model trained with latest N0 data included; candidate/final split not applied for this immediate remediation per user directive; no independent OOS on N0 (in training)"
+      "note": "latest 48h window N1 trained as final deployment model per user directive; N1 is in-sample; old4 is historical regression only"
     },
     "metrics": {
       "rollingTrainOOF": {
-        "tokens": 2088,
-        "meanPct": 8.93,
-        "medianPct": 2.68,
-        "winRatePct": 60.97,
-        "sumPct": 18643.09,
+        "tokens": 2116,
+        "meanPct": 7.98,
+        "medianPct": 2.3,
+        "winRatePct": 59.59,
+        "sumPct": 16882.72,
         "perWindow": {
-          "N0": {
-            "tokens": 211,
-            "meanPct": 4.92,
-            "winRatePct": 55.92
+          "N1": {
+            "tokens": 232,
+            "meanPct": 5.09,
+            "winRatePct": 58.19
           },
           "T0": {
-            "tokens": 347,
-            "meanPct": 5.99,
-            "winRatePct": 56.2
+            "tokens": 354,
+            "meanPct": 5.23,
+            "winRatePct": 55.08
           },
           "g13-trunc": {
-            "tokens": 336,
-            "meanPct": 8.23,
-            "winRatePct": 60.12
+            "tokens": 328,
+            "meanPct": 5.98,
+            "winRatePct": 56.71
           },
           "w0": {
-            "tokens": 551,
-            "meanPct": 11.24,
-            "winRatePct": 66.42
+            "tokens": 565,
+            "meanPct": 10.73,
+            "winRatePct": 64.78
           },
           "w1": {
-            "tokens": 342,
-            "meanPct": 12.03,
-            "winRatePct": 63.74
+            "tokens": 339,
+            "meanPct": 11.89,
+            "winRatePct": 62.54
           },
           "wp1": {
-            "tokens": 301,
-            "meanPct": 8.14,
-            "winRatePct": 57.81
+            "tokens": 298,
+            "meanPct": 6.03,
+            "winRatePct": 56.04
           }
         }
       },
       "old4Stage1Test": {
-        "tokens": 399,
-        "meanPct": 13.11,
-        "medianPct": 1.87,
-        "winRatePct": 57.64,
-        "sumPct": 5230.78,
+        "tokens": 448,
+        "meanPct": 10.78,
+        "medianPct": 0.79,
+        "winRatePct": 54.24,
+        "sumPct": 4830.55,
         "perWindow": {
           "g01": {
-            "tokens": 54,
-            "meanPct": 4.22,
-            "winRatePct": 46.3
+            "tokens": 58,
+            "meanPct": 7.5,
+            "winRatePct": 51.72
           },
           "g02": {
-            "tokens": 129,
-            "meanPct": 11.56,
-            "winRatePct": 48.84
+            "tokens": 133,
+            "meanPct": 8.74,
+            "winRatePct": 46.62
           },
           "g03": {
-            "tokens": 56,
-            "meanPct": 21.13,
-            "winRatePct": 76.79
+            "tokens": 62,
+            "meanPct": 14.25,
+            "winRatePct": 64.52
           },
           "g04": {
-            "tokens": 160,
-            "meanPct": 14.55,
-            "winRatePct": 61.88
+            "tokens": 195,
+            "meanPct": 12.05,
+            "winRatePct": 56.92
           }
-        }
-      },
-      "fwd8a13Engine": {
-        "experimentId": "8219780a-534d-4348-9cbc-63d7dc252948",
-        "tokens": 39,
-        "profitCount": 16,
-        "winRatePct": 41.03,
-        "netBnb": 0.018184739,
-        "totalSpent": 0.16056,
-        "roiPct": 11.33,
-        "counts": {
-          "error": 0,
-          "db_fail": 0,
-          "gate_exc": 0
         }
       },
       "old4Engine": {
-        "tokens": 398,
-        "profitCount": 143,
-        "winRatePct": 35.93,
-        "netBnb": 0.125740399,
-        "totalSpent": 1.635696,
-        "roiPct": 7.69,
+        "tokens": 440,
+        "profitCount": 149,
+        "winRatePct": 33.86,
+        "netBnb": 0.114045201,
+        "totalSpent": 1.80938,
+        "roiPct": 6.3,
         "windows": {
-          "g01": {
-            "experimentId": "212e0263-1601-42a0-bb94-e8c76f6caf37",
-            "tokens": 53,
-            "profitCount": 14,
-            "winRatePct": 26.42,
-            "netBnb": -0.000948975,
-            "roiPct": -0.44
-          },
-          "g02": {
-            "experimentId": "e28a2b91-f02b-4539-ad6d-63269c0f48cd",
-            "tokens": 129,
-            "profitCount": 38,
-            "winRatePct": 29.46,
-            "netBnb": 0.024044285,
-            "roiPct": 4.54
-          },
-          "g03": {
-            "experimentId": "068db815-6a68-4275-b93d-3b2d09619732",
-            "tokens": 56,
-            "profitCount": 25,
-            "winRatePct": 44.64,
-            "netBnb": 0.038528975,
-            "roiPct": 16.72
-          },
-          "g04": {
-            "experimentId": "86ec2fff-18d9-482b-b962-fae19e014a2b",
-            "tokens": 160,
-            "profitCount": 66,
-            "winRatePct": 41.25,
-            "netBnb": 0.064116114,
-            "roiPct": 9.74
-          }
+          "g01": "83b51e82-fe1a-4ab3-a9e5-52c956774286",
+          "g02": "bde41014-3126-4959-8d21-e1100fec9486",
+          "g03": "aecb43bd-ddf2-443c-94f5-229bfe3a2a55",
+          "g04": "d5702d94-ef8e-42d9-b00f-6e005c0d4edd"
         },
         "counts": {
           "error": 0,
           "db_fail": 0,
           "gate_exc": 0
-        }
-      },
-      "previousR1Diagnostics": {
-        "diag31d3": {
-          "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
-          "tokens": 28,
-          "winRatePct": 39.29,
-          "netBnb": 0.002775239,
-          "roiPct": 2.4
-        },
-        "fwd8a13Engine": {
-          "experimentId": "0299583e-b29a-4cab-ae03-27766a2f6c4d",
-          "tokens": 45,
-          "winRatePct": 37.78,
-          "netBnb": 0.016596329,
-          "roiPct": 8.97
-        },
-        "old4Engine": {
-          "tokens": 464,
-          "winRatePct": 38.79,
-          "netBnb": 0.140549728,
-          "roiPct": 7.37
-        },
-        "N0OldR1": {
-          "experimentId": "29ad38ec-188b-4f3d-820f-49ebbcc1df15",
-          "window": "2026-12-31T08:00Z~2027-01-02T01:50Z",
-          "tokens": 222,
-          "winRatePct": 32.43,
-          "netBnb": 0.008335606,
-          "roiPct": 0.91
         }
       }
     },
     "previousBaseline": {
       "asOf": "2027-01-02",
       "model": {
-        "name": "c50_base_sellv2_r1_h1_feataug",
-        "path": "/home/ubuntu/ml-new-split/models_sellv2_r1_h1_feataug/c50_base.json",
-        "sha256": "da2a774b2296cea878f037133025408ec5182db610c7fc182b45f01471cca466",
-        "version": "T575-alpha-r1-h1-feataug",
-        "threshold": 4.212184429168701,
-        "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600"
+        "name": "c50_base_r1h1_roll_20270102",
+        "path": "/home/ubuntu/ml-new-split/models_r1h1_roll_20270102/c50_base.json",
+        "sha256": "94c40bc4d2685ddbba87da793a34faded5368a130edefb3750bbc29d568321f5",
+        "version": "T587-roll6-N0-20270102",
+        "threshold": 3.8956252098083484,
+        "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 3.8956252098083484 AND taxRoundTripBps <= 600"
       },
-      "packId": "a1f05162-3d3d-4c24-94fa-ce9e3478bb12",
-      "packName": "trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102",
-      "virtualExperimentId": "d2113204-50e4-4bdd-989f-e336c5c95e4d",
+      "packId": "cfbff7f6-23aa-48d8-b7f8-c93320c7da9b",
+      "packName": "trading-ml-sellv2-r1h1-roll-c50-q95-rsi1-20270102",
+      "virtualExperimentId": "be20d59c-b699-46e6-88f0-e4937594da62",
       "executionModel": {
         "enabled": true,
         "delayBlocks": 1,
@@ -284,84 +214,291 @@
       "positionManagement": {
         "perCardBNB": 0.001
       },
+      "trainingData": {
+        "policy": "T587 final deployment retrain must include latest data",
+        "windows": [
+          "w1",
+          "w0",
+          "wp1",
+          "g13-trunc",
+          "T0",
+          "N0"
+        ],
+        "latestWindow": "N0",
+        "N0Range": "2026-12-31T08:00:00Z ~ 2027-01-02T01:50:00Z",
+        "N0Rows": 395772,
+        "N0TokensProcessed": 8575,
+        "trainFrames": 379985,
+        "trainTokens": 34083,
+        "featureSet": "feature_r1_h1_oldtop80_plus16.json (96 features)",
+        "note": "final model trained with latest N0 data included; candidate/final split not applied for this immediate remediation per user directive; no independent OOS on N0 (in training)"
+      },
       "metrics": {
-        "old4": {
-          "source": "engine backtest old4 4 windows (r1 baseline; T583)",
-          "tokens": 464,
-          "profitCount": 180,
-          "winRatePct": 38.79,
-          "netBnb": 0.140549728,
-          "totalSpent": 1.90628,
-          "roiPct": 7.37,
-          "windows": {
-            "g01": {
-              "experimentId": "50ec62b8-52af-4812-9317-d7aa25284685",
-              "tokens": 81,
-              "profitCount": 32,
-              "winRatePct": 39.51,
-              "netBnb": 0.013667185,
-              "roiPct": 4.12
+        "rollingTrainOOF": {
+          "tokens": 2088,
+          "meanPct": 8.93,
+          "medianPct": 2.68,
+          "winRatePct": 60.97,
+          "sumPct": 18643.09,
+          "perWindow": {
+            "N0": {
+              "tokens": 211,
+              "meanPct": 4.92,
+              "winRatePct": 55.92
             },
-            "g02": {
-              "experimentId": "00f6cf13-5def-4465-92e0-0fb9fdd34e76",
-              "tokens": 150,
-              "profitCount": 47,
-              "winRatePct": 31.33,
-              "netBnb": 0.032815597,
-              "roiPct": 5.33
+            "T0": {
+              "tokens": 347,
+              "meanPct": 5.99,
+              "winRatePct": 56.2
             },
-            "g03": {
-              "experimentId": "b0331d4c-69de-48b3-b784-5cf5bc82ae0d",
-              "tokens": 63,
-              "profitCount": 27,
-              "winRatePct": 42.86,
-              "netBnb": 0.029590743,
-              "roiPct": 11.42
+            "g13-trunc": {
+              "tokens": 336,
+              "meanPct": 8.23,
+              "winRatePct": 60.12
             },
-            "g04": {
-              "experimentId": "2de4f0ee-9093-4b80-b9b5-8ff3dc3d01f7",
-              "tokens": 170,
-              "profitCount": 74,
-              "winRatePct": 43.53,
-              "netBnb": 0.064476202,
-              "roiPct": 9.21
+            "w0": {
+              "tokens": 551,
+              "meanPct": 11.24,
+              "winRatePct": 66.42
+            },
+            "w1": {
+              "tokens": 342,
+              "meanPct": 12.03,
+              "winRatePct": 63.74
+            },
+            "wp1": {
+              "tokens": 301,
+              "meanPct": 8.14,
+              "winRatePct": 57.81
             }
           }
         },
-        "fwd8a13": {
-          "experimentId": "0299583e-b29a-4cab-ae03-27766a2f6c4d",
-          "tokens": 45,
-          "winRatePct": 37.78,
-          "netBnb": 0.016596329,
-          "roiPct": 8.97
-        },
-        "diag31d3": {
-          "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
-          "tokens": 28,
-          "winRatePct": 39.29,
-          "netBnb": 0.002775239,
-          "roiPct": 2.4,
-          "comparisonOldC50": {
-            "experimentId": "68ef4527-5ac9-410c-9112-ace4c933ab6d",
-            "tokens": 21,
-            "winRatePct": 28.57,
-            "netBnb": 0.000278896,
-            "roiPct": 0.32
+        "old4Stage1Test": {
+          "tokens": 399,
+          "meanPct": 13.11,
+          "medianPct": 1.87,
+          "winRatePct": 57.64,
+          "sumPct": 5230.78,
+          "perWindow": {
+            "g01": {
+              "tokens": 54,
+              "meanPct": 4.22,
+              "winRatePct": 46.3
+            },
+            "g02": {
+              "tokens": 129,
+              "meanPct": 11.56,
+              "winRatePct": 48.84
+            },
+            "g03": {
+              "tokens": 56,
+              "meanPct": 21.13,
+              "winRatePct": 76.79
+            },
+            "g04": {
+              "tokens": 160,
+              "meanPct": 14.55,
+              "winRatePct": 61.88
+            }
           }
         },
-        "old4Stage1Test": {
-          "tokens": 464,
-          "meanPct": 11.9565,
-          "medianPct": 2.062,
-          "winRatePct": 58.405,
-          "sumPct": 5547.81
+        "fwd8a13Engine": {
+          "experimentId": "8219780a-534d-4348-9cbc-63d7dc252948",
+          "tokens": 39,
+          "profitCount": 16,
+          "winRatePct": 41.03,
+          "netBnb": 0.018184739,
+          "totalSpent": 0.16056,
+          "roiPct": 11.33,
+          "counts": {
+            "error": 0,
+            "db_fail": 0,
+            "gate_exc": 0
+          }
+        },
+        "old4Engine": {
+          "tokens": 398,
+          "profitCount": 143,
+          "winRatePct": 35.93,
+          "netBnb": 0.125740399,
+          "totalSpent": 1.635696,
+          "roiPct": 7.69,
+          "windows": {
+            "g01": {
+              "experimentId": "212e0263-1601-42a0-bb94-e8c76f6caf37",
+              "tokens": 53,
+              "profitCount": 14,
+              "winRatePct": 26.42,
+              "netBnb": -0.000948975,
+              "roiPct": -0.44
+            },
+            "g02": {
+              "experimentId": "e28a2b91-f02b-4539-ad6d-63269c0f48cd",
+              "tokens": 129,
+              "profitCount": 38,
+              "winRatePct": 29.46,
+              "netBnb": 0.024044285,
+              "roiPct": 4.54
+            },
+            "g03": {
+              "experimentId": "068db815-6a68-4275-b93d-3b2d09619732",
+              "tokens": 56,
+              "profitCount": 25,
+              "winRatePct": 44.64,
+              "netBnb": 0.038528975,
+              "roiPct": 16.72
+            },
+            "g04": {
+              "experimentId": "86ec2fff-18d9-482b-b962-fae19e014a2b",
+              "tokens": 160,
+              "profitCount": 66,
+              "winRatePct": 41.25,
+              "netBnb": 0.064116114,
+              "roiPct": 9.74
+            }
+          },
+          "counts": {
+            "error": 0,
+            "db_fail": 0,
+            "gate_exc": 0
+          }
+        },
+        "previousR1Diagnostics": {
+          "diag31d3": {
+            "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
+            "tokens": 28,
+            "winRatePct": 39.29,
+            "netBnb": 0.002775239,
+            "roiPct": 2.4
+          },
+          "fwd8a13Engine": {
+            "experimentId": "0299583e-b29a-4cab-ae03-27766a2f6c4d",
+            "tokens": 45,
+            "winRatePct": 37.78,
+            "netBnb": 0.016596329,
+            "roiPct": 8.97
+          },
+          "old4Engine": {
+            "tokens": 464,
+            "winRatePct": 38.79,
+            "netBnb": 0.140549728,
+            "roiPct": 7.37
+          },
+          "N0OldR1": {
+            "experimentId": "29ad38ec-188b-4f3d-820f-49ebbcc1df15",
+            "window": "2026-12-31T08:00Z~2027-01-02T01:50Z",
+            "tokens": 222,
+            "winRatePct": 32.43,
+            "netBnb": 0.008335606,
+            "roiPct": 0.91
+          }
         }
       },
       "previousBaseline": {
-        "model": "c50_base_sellv2_oldtop80",
-        "sha256": "2e764069e7f49f37b22638e37bb236462841968e15ec68e71bdf04de5280806c",
-        "packId": "4bd55902-96c9-4350-a42e-698c2f08a278",
-        "note": "T575 old top80 c50 q0.95 baseline; superseded by r1-h1 per user decision 2027-01-02"
+        "asOf": "2027-01-02",
+        "model": {
+          "name": "c50_base_sellv2_r1_h1_feataug",
+          "path": "/home/ubuntu/ml-new-split/models_sellv2_r1_h1_feataug/c50_base.json",
+          "sha256": "da2a774b2296cea878f037133025408ec5182db610c7fc182b45f01471cca466",
+          "version": "T575-alpha-r1-h1-feataug",
+          "threshold": 4.212184429168701,
+          "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600"
+        },
+        "packId": "a1f05162-3d3d-4c24-94fa-ce9e3478bb12",
+        "packName": "trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102",
+        "virtualExperimentId": "d2113204-50e4-4bdd-989f-e336c5c95e4d",
+        "executionModel": {
+          "enabled": true,
+          "delayBlocks": 1,
+          "buyImpactBps": 0,
+          "sellImpactBps": 0,
+          "anchorFillPrice": false
+        },
+        "taxFilter": {
+          "maxRoundTripBps": 600
+        },
+        "positionManagement": {
+          "perCardBNB": 0.001
+        },
+        "metrics": {
+          "old4": {
+            "source": "engine backtest old4 4 windows (r1 baseline; T583)",
+            "tokens": 464,
+            "profitCount": 180,
+            "winRatePct": 38.79,
+            "netBnb": 0.140549728,
+            "totalSpent": 1.90628,
+            "roiPct": 7.37,
+            "windows": {
+              "g01": {
+                "experimentId": "50ec62b8-52af-4812-9317-d7aa25284685",
+                "tokens": 81,
+                "profitCount": 32,
+                "winRatePct": 39.51,
+                "netBnb": 0.013667185,
+                "roiPct": 4.12
+              },
+              "g02": {
+                "experimentId": "00f6cf13-5def-4465-92e0-0fb9fdd34e76",
+                "tokens": 150,
+                "profitCount": 47,
+                "winRatePct": 31.33,
+                "netBnb": 0.032815597,
+                "roiPct": 5.33
+              },
+              "g03": {
+                "experimentId": "b0331d4c-69de-48b3-b784-5cf5bc82ae0d",
+                "tokens": 63,
+                "profitCount": 27,
+                "winRatePct": 42.86,
+                "netBnb": 0.029590743,
+                "roiPct": 11.42
+              },
+              "g04": {
+                "experimentId": "2de4f0ee-9093-4b80-b9b5-8ff3dc3d01f7",
+                "tokens": 170,
+                "profitCount": 74,
+                "winRatePct": 43.53,
+                "netBnb": 0.064476202,
+                "roiPct": 9.21
+              }
+            }
+          },
+          "fwd8a13": {
+            "experimentId": "0299583e-b29a-4cab-ae03-27766a2f6c4d",
+            "tokens": 45,
+            "winRatePct": 37.78,
+            "netBnb": 0.016596329,
+            "roiPct": 8.97
+          },
+          "diag31d3": {
+            "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
+            "tokens": 28,
+            "winRatePct": 39.29,
+            "netBnb": 0.002775239,
+            "roiPct": 2.4,
+            "comparisonOldC50": {
+              "experimentId": "68ef4527-5ac9-410c-9112-ace4c933ab6d",
+              "tokens": 21,
+              "winRatePct": 28.57,
+              "netBnb": 0.000278896,
+              "roiPct": 0.32
+            }
+          },
+          "old4Stage1Test": {
+            "tokens": 464,
+            "meanPct": 11.9565,
+            "medianPct": 2.062,
+            "winRatePct": 58.405,
+            "sumPct": 5547.81
+          }
+        },
+        "previousBaseline": {
+          "model": "c50_base_sellv2_oldtop80",
+          "sha256": "2e764069e7f49f37b22638e37bb236462841968e15ec68e71bdf04de5280806c",
+          "packId": "4bd55902-96c9-4350-a42e-698c2f08a278",
+          "note": "T575 old top80 c50 q0.95 baseline; superseded by r1-h1 per user decision 2027-01-02"
+        }
       }
     }
   },
