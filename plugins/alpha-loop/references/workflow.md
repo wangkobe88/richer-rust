@@ -11,7 +11,10 @@
 alpha-loop-runs/<runId>/
   state.json                 # Lead 维护：阶段、baseline、候选、结论、下一步
   findings/
-    badcases-<id>.json/.md   # Bad Case 分析报告
+    bad-buy-<id>.json/.md       # 买错了/买到差票
+    missed-good-<id>.json/.md   # 没买上好票/漏买
+    sold-early-<id>.json/.md    # 卖早了/卖飞
+    sold-late-<id>.json/.md     # 卖晚了/回吐
   proposals/
     factor-<id>.json/.md     # 因子方案/规格
     sell-<id>.json/.md       # 卖出策略方案
@@ -37,14 +40,17 @@ alpha-loop-runs/<runId>/
 
 | Agent | 职责 | 输入 | 输出 |
 |---|---|---|---|
-| `alpha-lead` | 主动编排、状态机、分派、验收、归档、升级 Boss | Boss 需求、state、各 Agent 报告 | `state.json`、`reports/final.md`、决策记录 |
-| `alpha-badcase-analyst` | 从训练集/回测/交易中抽取严重亏损 Bad Case；读因子、模型输出、ticks；判断因子缺口 vs 卖出问题 vs 必须成本 | 数据路径、baseline、问题约束 | `findings/badcases-*` |
-| `alpha-factor-architect` | 基于 Bad Case 提出因子修改/新因子方案；先查现有 FA 因子能否复用/组合 | badcase 报告、代码、因子清单 | `proposals/factor-*` |
+| `alpha-lead` | 主动编排、状态机、分派、四类问题汇总 triage、验收、归档、升级 Boss | Boss 需求、state、各 Agent 报告 | `state.json`、`reports/final.md`、决策记录 |
+| `alpha-bad-buy-analyst` | **四类之一（买错了/差票）**：已买入劣质票的事前可识别特征/因子/模型/门层缺口；区分卖晚/卖早/不可避成本 | 数据路径、baseline、问题约束 | `findings/bad-buy-*` |
+| `alpha-missed-good-analyst` | **四类之一（没买上好票）**：形态健康且大涨的好票为何没买/少赚；覆盖/触发/模型分/门层/去抖/执行全链路 | 好票定义、窗口、baseline | `findings/missed-good-*` |
+| `alpha-sold-early-analyst` | **四类之一（卖早了）**：卖后继续上涨/部分卖过早/错失右尾；逐腿与卖后路径反事实 | 退出记录、ticks、卖侧定义 | `findings/sold-early-*` |
+| `alpha-sold-late-analyst` | **四类之一（卖晚了）**：回吐/亏损拖长/止损与确认窗慢/卖门阻拦；逐腿归因 | 退出记录、ticks、卖侧定义 | `findings/sold-late-*` |
+| `alpha-factor-architect` | 基于买侧 findings（bad-buy/missed-good）提出因子修改/新因子方案；先查现有 FA 因子复用/组合 | 买侧 findings、代码、因子清单 | `proposals/factor-*` |
 | `alpha-factor-dev` | 在隔离工作树实现因子/特征工程代码与零 DB 单测；返回 patch/commit；不改 main、不操作实盘 | 通过 pre 审查的 factor 规格 | `impl/*`、代码分支/补丁、测试结果 |
-| `alpha-ml-trainer` | 重建标签（如需要）、特征重选、模型训练/测试/阈值评估；比较 baseline | accepted 因子/标签变化、脚本路径 | `train/*`、新模型文件与指标 |
-| `alpha-backtest-runner` | 182 上跑引擎 A/B（5 窗）、完整性闸门、统计汇总；不删实验、不复用有数据行强跑 | 候选策略包/模型/卖侧变体 | `ab/*` |
-| `alpha-sell-analyst` | 卖侧诊断与候选（退出腿、确认窗、cards/cooldown、止盈止损等）；A/B 验证；买卖联动 | badcase 卖出线索、新买侧结果、baseline 卖腿 | `proposals/sell-*`、`ab/*` |
-| `alpha-skeptic` | 强制审查：机制/前视/标签泄漏/口径/样本/多重检验/过拟合；pre 与 post 两级裁决 | 任何候选/结果 | `reviews/*`（approve/revise/reject） |
+| `alpha-ml-trainer` | 按滚动训练窗协议重建标签/数据集（如需要）、特征重选、训练/测试/阈值评估、窗口长度敏感性；比较 baseline | accepted 因子/标签变化、rollingWindowPolicy | `train/*`、新模型文件与指标 |
+| `alpha-backtest-runner` | 182 上跑引擎 A/B（滚动新窗 + old4/fwd 对照）、完整性闸门、统计汇总；不删实验、不复用有数据行强跑 | 候选策略包/模型/卖侧变体 | `ab/*` |
+| `alpha-sell-analyst` | **卖侧候选设计**：消费 sold-early/sold-late findings，处理早卖/晚卖冲突，产出单变量卖腿/卖门/cards/cooldown 候选；买卖联动 | sold-early/sold-late findings、新买侧结果、baseline 卖腿 | `proposals/sell-*`、`ab/*` |
+| `alpha-skeptic` | 强制审查：机制/前视/标签泄漏/口径/样本/多重检验/过拟合/滚动窗合规；pre 与 post 两级裁决 | 任何候选/结果 | `reviews/*`（approve/revise/reject） |
 
 原生 `SendMessage`/`ListAgents` 可用时优先直接交互；同时所有结论落文件，防止上下文丢失。无法直接通信时由 Lead 顺序派发并在 `state.json` 记进度。
 
@@ -59,22 +65,38 @@ alpha-loop-runs/<runId>/
    - 记录到 `state.json.baselineCheck`。
 3. 若用户提供新需求或新 baseline，更新 state 后开始。
 
-### Phase 1：Bad Case 观察与归因
+### Phase 1：四类问题 Case 观察与归因（并行，强制全覆盖）
 
-- 数据来源（按问题需要组合）：
-  - `/home/ubuntu/ml-new-split/sellv2/<win>/rows.jsonl.gz + features.f32.gz + meta.json`（13 窗训练/测试集的标签、早期帧、真实 FA 特征）；
-  - 回测/虚拟实验的 `trades`、`strategy_signals`（DB 只读；182 上用 `dbManager.getClient()` / service key；本地不得做全表聚合）；
-  - tick cache `/home/ubuntu/richer-ml-engine/data/tick-cache/backtest/<win>/`；
-  - baseline 回测日志/交易明细（`/home/ubuntu/ml-new-split/ab_logs/...`、DB 按 experiment_id）。
-- 先定义 Bad Case：按**税后/扣费后回合 pnl** 排序严重亏损票；可单票深挖，也可全量扫描找共性（按退出原因、买入时段、rejoin、税档、盘型、盈亏分布、模型分数分桶）。
-- 每个 Case 必须回答：
-  1. 买入点火时刻（fire tick）的模型输出 `mlEarlyScore`、排名/阈值、模型 top 特征读数；
-  2. 因子快照（trendFactors/门层因子）中哪些键能/不能区分该票与同窗赢家；读数是否缺失/异常/恒定；
-  3. 买入后 ticks 路径与卖出触发腿：亏损来自因子选错票、卖出太晚/回吐、还是费用/税/滑点/流动性不可避成本；
-  4. 若是因子缺口：当前因子无法表征什么性质？是否能用现有键组合/修正计算，还是需要新因子？给出 as-of 证据与样本数；
-  5. 卖出线索单独标注（交给 `alpha-sell-analyst`），不要与因子缺口混为一个结论。
-- 输出 `findings/badcases-<id>.json`（含 cases[]、共性统计、候选 hypothesis[]、factorGaps[]、sellFlags[]、sampleWindows）与可读 `.md`。
-- 纪律：禁止把事后观察到的最优路径当规则；区分「事后更优」与「事前可算」；统计必须报告窗口/票数/正负分布，避免单票叙事。
+**每一轮 Phase 1 必须并行派发四个 Case-class Agent（不再只扫损失票）**；每个 Agent 独立输出自己的 findings 文件，Lead 汇总去重并处理跨类冲突/交接。四类问题定义：
+
+1. **`bad_buy` — 买错了/买到差票**（`alpha-bad-buy-analyst`）：
+   - 已买入票中买点时刻就存在可事前识别劣质性质、后续走坏导致亏损（非卖晚/非卖早/非不可避成本）；
+   - 必须还原 fire tick 的 `mlEarlyScore`/阈值/排名、FA 因子与门层；给同窗赢家对照与事前可算的因子/模型/门/阈值缺口。
+2. **`missed_good` — 没买上好票/漏买**（`alpha-missed-good-analyst`）：
+   - 票本身形态健康（不是暴跌/洗盘/死盘）且涨幅显著，但策略未买入或明显少赚；
+   - 全链路定位：是否进 universe/preFilter、买腿条件是否触发、模型分是否达阈值、门层/税率/信号冷却是否拦、去抖/确认/执行是否漏单；
+   - 区分 `strict_missed`（零买入）与 `under_captured`（买晚/卖飞转 sold-early）；好票定义只做选案，不做事前规则。
+3. **`sold_early` — 卖早了/卖飞/部分卖过早**（`alpha-sold-early-analyst`）：
+   - 卖出后价格继续显著上涨/更高峰值；区分全清早卖、部分卖卡过早、止盈/止损/RSI/断流/famousSellTopExit 等逐腿原因；
+   - 必须给卖后路径反事实与「事前可判据下延迟卖出是否仍安全」的风控分析；合理风控不得误判为卖早。
+4. **`sold_late` — 卖晚了/回吐/亏损拖长**（`alpha-sold-late-analyst`）：
+   - 持仓峰值利润回吐、亏损扩大、硬止损/断流/下跌止损/确认窗/冷却/卖门/优先级导致离场过晚；
+   - 与 `bad_buy` 明确切分（买点即差且无可保本窗口→转 bad_buy）；给逐腿未触发/被拦/确认窗慢的证据。
+
+**数据来源（按问题需要组合）**：
+- `/home/ubuntu/ml-new-split/sellv2/<win>/rows.jsonl.gz + features.f32.gz + meta.json`（13 窗训练/测试集的标签、早期帧、真实 FA 特征；新滚动窗按 rolling policy 生成）；
+- 回测/虚拟实验的 `trades`、`strategy_signals`（DB 只读；182 上用 service key；本地不得做全表聚合）；
+- tick cache `/home/ubuntu/richer-ml-engine/data/tick-cache/backtest/<win>/`、`wss_events`/`wss_price_ticks`（小窗/单票可读，重活 182）；
+- baseline 回测日志/交易明细（`/home/ubuntu/ml-new-split/ab_logs/...`、DB 按 experiment_id）。
+
+**每个 Case 必须回答**：
+1. fire tick 时刻的模型输出 `mlEarlyScore`、排名/阈值、因子快照与门层结论；
+2. 哪些现有键能/不能区分该 Case 与同窗对照/赢家；读数是否缺失异常；
+3. 路径与退出腿是买点选错、卖早了、卖晚了还是费用/滑点/流动性不可避成本；
+4. 若是因子/模型/门层/卖侧缺口：给出机制、样本量、窗口、as-of 证据与预期改进方向；
+5. Lead 汇总：四类各自 case 数/潜在净额/共性排序、跨类冲突（如放宽漏买 vs 拦坏票；延迟卖 vs 回吐保护）、需交接项（sold-early/late→sell-analyst；bad-buy/missed-good→factor-architect/trainer；卖出线索→sell-analyst）。
+
+**纪律**：禁止把事后观察到的最优路径当规则；区分「事后更优」与「事前可算」；统计必须报告窗口/票数/正负分布，避免单票叙事；四类报告每轮必须齐全（可写「该类本轮无显著案例」但必须给扫描口径与零结果证据）。
 
 ### Phase 2：因子方案与预审
 
@@ -99,7 +121,26 @@ alpha-loop-runs/<runId>/
 
 ### Phase 4：标签、特征选择、模型训练/测试
 
-- 若卖出策略/执行价/标签口径变化，先重建标签（182，`richer-cli ml-dataset`；需 `BACKTEST_TICK_CACHE_FROZEN=1`；13 窗：train9 + old4；注意 `config.executionModel.enabled/delayBlocks`、`taxFilter.maxRoundTripBps=600`、`positionManagement.perCardBNB=0.001`；新窗口 clone 自基线并保留旧实验行）。
+#### Phase 4A：滚动训练窗与测试集协议（2027-01-02 用户裁定，强制）
+
+- **背景**：固定 train9（~19 天）离近窗越来越远，近窗效果衰减；训练窗需随新数据向前滑动，最老窗滑出。
+- **窗口单位**：统一 48h 窗口（延续现有 `sellv2` 窗口边界，尽量 UTC 整点/对齐现有 T0 等）；窗口内所有样本带明确起止时间。
+- **默认训练窗长**：**L = 6 个连续 48h 窗（约 12 天）**，且要求 ≥ `minTrainProcessedTokens=50000`（processed tokens；见 `config.rollingWindowPolicy`）；若不足则向前多取窗并记录；若过多（>8 窗）不自动膨胀，除非 walk-forward 证明需要。
+- **滑动节奏**：每完成一个新的 48h 窗，追加到训练集尾部并滑出最老窗（步长 1 窗；若计算资源紧张可按周=3 窗批量重训，但窗口长度/顺序不变）。
+- **测试集口径（两层）**：
+  1. **严格 forward OOS（主评估）**：训练截点之后的最新完整窗（训练中从未出现的未来窗），不参与任何特征选择/阈值/模型选择/策略包调参；每次评估前冻结特征、模型、阈值、策略包。
+  2. **滑出旧窗（历史退窗验证）**：刚滑出训练集的旧窗可作为诊断/区间验证，但因历史上参与过特征/模型选择，必须标注 `selection_history_exposed`，**不得称独立 OOS**；用于观察窗口长度/漂移，不用于最终接收依据。
+- **窗口长度 L 的方案选择**：不能拍脑袋或看测试窗挑 L。用 **rolling-origin walk-forward** 在已有历史上比较 L∈{4,6,8} 窗（约 8/12/16 天）：
+  - 对每个可用测试窗 w，用其之前紧邻 L 窗训练（严格过去）、窗内 OOF 选阈值/特征、在 w 上记同票数指标（胜率/税后 ROI/均值/中位/净额/逐窗方向）；
+  - 预注册选择规则（如最小化跨窗胜率/ROI 方差与均值加权，且每窗样本量足够）后冻结 L，不能反复试 L 直到某窗最好；
+  - 当前推荐初值 L=6（~12 天，~6 万 processed tokens），L=4 偏短（~4.8 万）仅作备选，L=8 偏旧但可作对照；待新滚动窗积累后复核。
+- **Purge/边界**：训练/测试窗之间至少 1h purge，或剔除跨边界 token/标签未在边界前结算的 token；继承现有去重/无前视审计。
+- **数据集构建**：新窗用与 baseline 一致的 sell legs/执行模型/税过滤/params（`build_sellv2_datasets.cjs` 中的 PACK_ID/ML_MODEL/窗口表要按当前 baseline 更新；新窗实验行 clone 自当前 baseline，保留旧行、不覆盖有数据行；`BACKTEST_TICK_CACHE_FROZEN=1`）；每个 `train/*.json` 记录 `windowSet:{train,strictForward,historicalSlidOut,old4}` 与每窗时间/行数/token 数。
+- **当前过渡**：现有 `sellv2` 最新窗为 T0（止于 2026-12-31T08:00Z）；先按 48h 边界补齐 2026-12-31T08:00Z 之后的新窗数据，再执行第一次滚动重训；历史 `old4` + `fwd8a13` 继续作回归对照，但新决策主对照逐渐转向滚动新窗。
+
+#### Phase 4B：原有标签/训练流程
+
+- 若卖出策略/执行价/标签口径变化，先重建标签（182，`richer-cli ml-dataset`；需 `BACKTEST_TICK_CACHE_FROZEN=1`；旧 13 窗保持可复现，新窗进入滚动集合；注意 `config.executionModel.enabled/delayBlocks`、`taxFilter.maxRoundTripBps=600`、`positionManagement.perCardBNB=0.001`；新窗口 clone 自基线并保留旧实验行）。
 - 若只改买入特征/因子：特征矩阵需重新生成（如新因子加入后 ml-dataset 新数据集特征列包含该键），再特征重选 + 训练。
 - 训练/测试协议以当前 `scripts_tax/ml_early_tax_sweep.py` 为准：
   - train 9 窗、test old4 4 窗、`--gross-labels --no-tax-features --exclude-train-tax-above-bps 600 --test-tax-above-bps 600`（如新方案有税率特征需单独说明）；
@@ -116,11 +157,11 @@ alpha-loop-runs/<runId>/
 
 ### Phase 5：引擎 A/B
 
-- 用 `alpha-backtest-runner` 在 182 上对新模型/策略包/卖腿变体跑 old4 4 窗 + fwd8a13（必要时追加未见窗口）：
+- 用 `alpha-backtest-runner` 在 182 上对新模型/策略包/卖腿变体跑 **滚动协议新窗（严格 forward OOS，主评估）+ old4 4 窗/fwd8a13（历史回归对照）**（必要时追加未见窗口）：
   - 克隆新实验行（保留所有旧行，**绝不删除有数据实验行**；不要对已有数据实验强跑污染）；
   - config 固定：`strategyId=<候选包>`、`mlModel={name,path,sha256,version}`、`executionModel={enabled:true,delayBlocks:1,buyImpactBps:0,sellImpactBps:0}`（如做冲击测试单独标明）、`taxFilter={maxRoundTripBps:600}`、`positionManagement={perCardBNB:0.001}`；
   - 回测完整性：日志 `[ERROR]` / `落库失败` / `因子门异常` 均必须为 0；
-  - 报告每窗 token 数/胜率/净额/ROI/花费 + old4 汇总 + fwd8a13；如有可能给出逐票变化（改善/恶化数量、最大贡献/拖累）；
+  - 报告每窗 token 数/胜率/净额/ROI/花费 + 滚动新窗逐窗 + old4 汇总 + fwd8a13；如有可能给出逐票变化（改善/恶化数量、最大贡献/拖累）；
   - 与 baseline 同窗同口径对比；记录 `ab/<id>.json`。
 - 接受/拒绝候选（Lead + skeptic post）：
   - 主列：胜率 + 税后 ROI（用户口径）；同时看净额/交易频次；
@@ -131,15 +172,15 @@ alpha-loop-runs/<runId>/
 
 ### Phase 6：卖出侧迭代与买卖联动
 
-- 触发：Bad Case 归因为卖太晚/回吐/止损过紧/早卖截断右尾/部分卡策略；或买入侧大改（阈值收紧、持仓更久、新因子使入选票分布变化）后卖侧标签/卖腿需重新校准。
-- `alpha-sell-analyst` 可使用已有分析脚本与 T575 产物（`/home/ubuntu/ml-new-split/ab_logs/sell_iter/`、策略包库、`sell_iter_run_variant.cjs`）；优先策略包层改动（条件/阈值/优先级/cards/cooldown/sellDebounce），其次才引擎代码（需单测）。
+- 触发：每轮 Phase 1 的 `sold_early`（卖早/卖飞/部分卡过早）与 `sold_late`（卖晚/回吐/止损/确认窗/卖门）findings，或买入侧大改（阈值收紧、持仓更久、新因子使入选票分布变化）后卖侧标签/卖腿需重新校准。
+- `alpha-sold-early-analyst` 与 `alpha-sold-late-analyst` 先各自逐腿定位；`alpha-sell-analyst` 汇总两边发现、显式处理早卖 vs 回吐冲突（单变量候选，双侧反事实），可使用已有分析脚本与 T575 产物（`/home/ubuntu/ml-new-split/ab_logs/sell_iter/`、策略包库、`sell_iter_run_variant.cjs`）；优先策略包层改动（条件/阈值/优先级/cards/cooldown/sellDebounce/卖门 policy），其次才引擎代码（需单测）。
 - 卖侧 A/B 同样五窗 + 完整性 0；接受标准同上。若卖出策略变更显著改变标签（退出价/时间），回到 Phase 4 重新生成标签并重训买模型，直到买卖联合收敛。
 - 当前已知约束：`ml-dataset` 卖腿模拟按首次卖信号全清、不模拟 cards 部分卖（sellv3 与 sellv2 逐位一致）；如要把 RSI cards1 等部分卖精确纳入标签，需实现 cards 账本模拟并做旧口径回归对照。
 
 ### Phase 7：收口、归档与持续迭代
 
 - Lead 写 `decisions/<id>.json`、`reports/final.md`、更新 `state.json`；如同步文档，更新 `docs/ML买点早期机会探索-*.md`、`docs/交易策略改进与Case台账.md`。
-- 只有在：KPI 达标 / 明确瓶颈 / 需要 Boss 权限动作 / 达 maxIterations 时停止并汇报；否则自动进入下一轮（新 Bad Case / 新假设 / 新卖侧或买侧候选）。
+- 只有在：KPI 达标 / 明确瓶颈 / 需要 Boss 权限动作 / 达 maxIterations 时停止并汇报；否则自动进入下一轮。**单个候选 reject 或某类问题（如 r1 的 bad_buy）改善都不是停止理由**：下一轮重新四类并行扫描，检查新引入/暴露的 missed_good / sold_early / sold_late / 剩余 bad_buy，并继续提出候选。
 - 任何结论不得修改/删除历史实验行；新虚拟实验启动前先优雅停止旧虚拟实验并保留行；实盘永不自动开启。
 
 ## 3. 铁律（所有 Agent 必读）
@@ -176,12 +217,12 @@ alpha-loop-runs/<runId>/
 - 引擎 A/B 可复用 `/home/ubuntu/ml-new-split/scripts_tax/sell_iter_run_variant.cjs --packId <id> --tag <tag> --modelName ... --modelPath ... --modelSha ... --modelVersion ... --concurrency 2`（克隆 g01~g04 + fwd8a13 新行，返回 summary）。
 - 实验查询/克隆工具：`richer-cli clone-experiment`、`richer-cli backtest`（新行用 `--force`；旧有数据行禁止强跑）、DB 查询通过 182 `/home/ubuntu/richer-rust` 的 dotenv/service key。
 
-## 5. 当前 baseline（2027-01-01 用户裁定；后续以 state.json/文档为准）
+## 5. 当前 baseline（2027-01-02 用户裁定 r1 上线；后续以 state.json/文档为准）
 
-- 策略包：`4bd55902-96c9-4350-a42e-698c2f08a278`（`trading-ml-sellv2-old-c50-q95-rsi1-20270101`）
-- 模型：`c50_base_sellv2_oldtop80`（sha `2e764069…`），买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 3.3739761114120483 AND taxRoundTripBps <= 600`
+- 策略包：`a1f05162-3d3d-4c24-94fa-ce9e3478bb12`（`trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102`，买腿阈值 4.212184429168701；卖 10 腿与基线 `4bd55902` 相同）
+- 模型：`c50_base_sellv2_r1_h1_feataug`（sha `da2a774b…1cca466`，96 特征 c50），买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600`
 - 卖侧：P1+C2+SF-C2 组合 + RSI 三早卖腿 `cards:1 / cooldown 10s`；不限制 token type
-- 回测：old4 335 票 / 胜 38.81% / 净 +0.13119 BNB / ROI 9.54%；fwd8a13 33 票 / 胜 30.3% / 净 +0.007343 / ROI 5.42%（5 窗税后，next-block 执行价）
-- 虚拟实验：`31d3b34c-dbbc-49b5-81cb-8100758caae1`（running，只虚拟，未开实盘）
-- 训练/测试数据：`sellv2` 13 窗（新卖侧标签），旧 top80 特征仍在引擎 A/B 中优于新选 top80
-- 文档：`docs/ML买点早期机会探索-20261230.md`、`docs/交易策略改进与Case台账.md`（T575）
+- 历史回测对照（r1 模型，2027-01-02 跑批）：old4/fwd 见 `alpha-loop-runs`/T583 记录；31d3 同窗诊断回测 `115b39dc` 28 票 / 胜 39.29% / 净 +0.002775 BNB / ROI 2.40%（基线 old c50 `68ef4527` 21/28.57%/+0.000279/0.32%）
+- 虚拟实验：`d2113204-50e4-4bdd-989f-e336c5c95e4d`（running，只虚拟，未开实盘）；旧实验均已优雅停止保留行
+- 训练/测试数据：现有 `sellv2` 13 窗（历史 train9/old4 仍可复现）；新评估按 Phase 4A 滚动窗协议（默认 L=6 个 48h 窗≈12 天，新窗严格 forward OOS，滑出窗仅历史退窗诊断）
+- 文档：`docs/ML买点早期机会探索-20261230.md`、`docs/交易策略改进与Case台账.md`（最新 T583）

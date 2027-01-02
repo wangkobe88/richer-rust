@@ -15738,3 +15738,37 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **实验配置**：新诊断策略包 `trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102`（id `a1f05162-3d3d-4c24-94fa-ce9e3478bb12`，仅把 buy leg condition 的 `mlEarlyScore` 阈值 3.3739761114120483→4.212184429168701，卖 10 腿/其它同基线 `4bd55902`）；从 `68ef4527` 克隆回测实验 `115b39dc-2fe1-4912-8c35-dceac5f214be`（`bt-r1h1-31d3win-20270102`），config.mlModel 改为 r1 模型（name `c50_base_sellv2_r1_h1_feataug` / version `T575-alpha-r1-h1-feataug`），窗口/taxFilter 600/executionModel/perCardBNB 同基线；182 代码 HEAD `8146a6a`，回测日志 `/home/ubuntu/ml-new-split/ab_logs/bt-r1h1-31d3win-20270102.log`，启动确认 `ML 模型已加载 ... features=96 trees=115`。
 - **结果（同窗回测）**：r1 `115b39dc` **28 票 / 胜 11 / 胜率 39.29% / 净 +0.00277524 BNB / 花费 0.11566 / ROI 2.40%**；基线 `68ef4527` 21 票 / 胜 6 / 28.57% / 净 +0.00027890 / 花费 0.08656 / ROI 0.32%。完整性三条 0/0/0。
 - **逐票对比**：共同 17 票（r1 净 +0.00256656 / 胜 6 vs 基线 +0.00257374 / 胜 6，几乎相同）；r1 独有 11 票净 +0.00020868（5 胜，最大贡献钻石卡牌 +0.002455，其余多为小额亏损）；基线独有 4 票全负（净 -0.00229484：WAR -0.001604 / 绵羊羊 -0.000340 / 燃烧羊王 -0.000190 / 雪球卡牌 -0.000160）。差异主要来自 r1 避开 4 个基线亏损票、并多买 1 个赢家（钻石卡牌）；单窗样本小、r1 已因 train9/old4 Stage-1 FAIL 不晋升，**仅作诊断留档，不改基线/虚拟/实盘**。
+
+## T583 2027-01-02 用户裁定：上线 Alpha Loop r1-h1 模型（96 特征 c50 q0.95）为新基线
+
+- **决策**：用户认为 r1 的 OOS 胜率/均值/中位数提升足够大，且 31d3 同窗回测改善，此前 OOS 收益率损失可能是随机，因此推翻 r1 Stage-1 FAIL 的拒绝结论，**上 r1 为当前基线**（只虚拟，未开实盘）。
+- **模型/策略**：模型 `c50_base_sellv2_r1_h1_feataug`（`/home/ubuntu/ml-new-split/models_sellv2_r1_h1_feataug/c50_base.json`，sha `da2a774b…1cca466`，96 特征/115 树，q0.95 阈值 `4.212184429168701`）；策略包 `a1f05162-3d3d-4c24-94fa-ce9e3478bb12`（`trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102`，买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600`，卖 10 腿同旧基线 `4bd55902`）；包描述已更新为 production baseline。
+- **验证证据**：
+  - Stage-1 old4 TEST q0.95：r1 464 票 / mean 11.96% / 中位 2.062% / 胜 58.405%；旧 c50 335 票 / mean 13.95% / 中位 2.24% / 胜 57.91%；同召回 334 vs 335 票下 r1 mean 13.78% / 中位 3.99% / 胜 63.47%，说明胜率与中位数提升、均值略低。
+  - 31d3 时间段同窗回测：r1 `115b39dc` 28 票 / 胜 11 / 39.29% / 净 +0.002775 BNB / ROI 2.40% vs 旧 c50 `68ef4527` 21 票 / 胜 6 / 28.57% / +0.000279 / 0.32%；共同 17 票表现几乎一致，差异来自 r1 避开 4 个基线亏损票 + 新抓到钻石卡牌。
+  - 引擎回归（r1，old4+fwd8a13，完整性 0/0/0）：old4 `g01 50ec62b8 / g02 00f6cf13 / g03 b0331d4c / g04 2de4f0ee` 合计 **464 票 / 胜 180 / 38.79% / 净 +0.140550 BNB / 花费 1.90628 / ROI 7.37%**（逐窗 g01 81票/39.51%/+0.013667/4.12%；g02 150/31.33/+0.032816/5.33%；g03 63/42.86/+0.029591/11.42%；g04 170/43.53/+0.064476/9.21%；票数与 Stage-1 old4 TEST 464 完全一致）；fwd8a13 `0299583e` **45 票 / 胜 17 / 37.78% / 净 +0.016596 BNB / ROI 8.97%** vs 旧基线 33/30.3/+0.007343/5.42%。
+  - 代码前提：collector flap 创建交易税率事件修复 `8146a6a` 已在 182 生效；r1 模型训练使用 sellv2 卖侧标签，与当前卖腿一致。
+- **部署**：旧虚拟 `31d3b34c`、taxfix 虚拟 `4f1487fb` 均已优雅停止保留行；新虚拟 `d2113204-50e4-4bdd-989f-e336c5c95e4d`（`virtual-ml-early-r1h1-c50q95-rsi1-20270102`，PID 3003485，日志 `/home/ubuntu/ml-new-split/logs/virtual-ml-early-r1h1-c50q95-rsi1.log`，启动摘要确认 r1 模型/包，ERROR 0）运行中。未开实盘、未删任何实验行。
+- **插件同步**：`plugins/alpha-loop/config.default.json` baseline 更新为 r1（model/pack/virtual/metrics），旧 c50 留 `previousBaseline` 记录；README/SKILL/workflow baseline 同步更新。
+
+## T584 2027-01-02 滚动训练窗与测试集方案（用户要求训练数据窗向近窗滑动）
+
+- **现状数据**：`sellv2` 13 窗（2 天为主，非严格等长）：g01 12-05T03:19~12-06T16:06（120,910 行/3,575 processed）、g02 12-06~12-08（217,611/6,470）、g03 12-10T00:25~14:40（89,064/3,263）、g04 12-10~12-12（376,941/8,640）、g05 12-12~12-14（400,629/10,727）、g06 12-14~12-16（634,357/10,423）、w3 12-16~12-18（433,964/9,243）、w2 12-18~12-20（361,441/6,401）、w1 12-20~12-22（430,188/8,749）、w0 12-23~12-25（621,321/11,678）、wp1 12-25~12-27（425,141/4,672）、g13-trunc 12-27~12-29（676,460/12,649）、T0 12-29~12-31T08:00（608,184/19,282）。旧 train9=12-12T14:40~12-31T08:00 共 18.7 天 / 93,824 processed tokens，离最新近窗越来越远。
+- **推荐方案（默认）**：
+  - **窗口单位 48h**（UTC 对齐/延续现有边界），固定长度滚动；**默认训练窗长 L=6 个连续 48h 窗（≈12.7 天，约 63,431 processed tokens，≥50k 门槛）**；每次新窗完成滑入、最老窗滑出（步长 1 窗；资源紧张可 3 窗/周批量重训，窗口长度不变）。
+  - 窗口长度候选对比（基于现有 train9 尾部）：L=4（w0/wp1/g13/T0，8.3 天，48,281 票 processed，低于 50k 门槛）偏短；L=6（w2..T0，12.7 天，63,431）为默认；L=8（g06..T0，16.7 天，83,097）偏旧作对照。**不拍脑袋选 L**：用 rolling-origin walk-forward 对 L∈{4,6,8} 预注册比较（对每个 held-out 窗只用其之前 L 窗训练 + OOF 选阈值/特征，在窗上报同票数指标），按跨窗稳定性与均值规则预注册选 L；禁止事后看测试窗挑 L。
+  - **测试集两层**：① 严格 forward OOS=训练截点之后的最新完整窗（未参与任何特征/阈值/模型/策略包选择，冻结评估）为主；② 滑出训练集的旧窗只作 `historical_slid_out` 二次验证，明确披露 selection-history，不得称独立 OOS；用于观察窗口长度/漂移，不作最终接收依据。
+  - **Purge**：训练/测试窗之间至少 1h 边界隔离或剔除跨边界/标签跨界 token；训练窗内做特征选择与 OOF 阈值，测试窗零调参。
+  - **过渡执行**：现有 sellv2 最新 T0 止于 2026-12-31T08:00Z；下一个 48h 窗截至 2027-01-02T08:00Z（含 fwd8a13/31d3 区间）尚未收完；收完后用当前基线包/模型参数构建新窗数据集（更新 `scripts_tax/build_sellv2_datasets.cjs` 中 PACK_ID/ML_MODEL/窗口表、`BACKTEST_TICK_CACHE_FROZEN=1`），再用最近 6 个完整窗执行首次滚动重训；旧 `old4`+`fwd8a13` 保留回归对照。
+- **落地**：`plugins/alpha-loop/config.default.json` 新增 `rollingWindowPolicy`（windowHours/defaultTrainWindowCount=6/minTrainProcessedTokens=50000/candidateWindowCounts/purgeSec/strictForwardTest/historicalSlidOutRole/transitionNote）；workflow Phase 4A、alpha-ml-trainer、alpha-skeptic、README/SKILL 强制写入滚动训练窗与泄漏审查。
+
+## T585 2027-01-02 Agent Team 2.0：四类问题并行扫描 + 持续迭代编排（用户裁定）
+
+- **四类问题与专职 Agent**（每轮 Phase 1 必须四类并行全覆盖，不只扫损失 Bad Case）：
+  - `alpha-bad-buy-analyst`（买错了/买到差票）→ `findings/bad-buy-*`：买点时刻可事前识别劣质性质；区分卖晚/卖早/不可避成本。
+  - `alpha-missed-good-analyst`（没买上好票/漏买）→ `findings/missed-good-*`：形态健康+涨幅大但未买/少赚；全链路定位 universe/preFilter/触发/模型分/门层/冷却/去抖/执行；区分 strict_missed 与 under_captured（转卖早）。
+  - `alpha-sold-early-analyst`（卖早了/卖飞）→ `findings/sold-early-*`：卖出后继续涨/部分卖过早；逐腿 + 卖后路径反事实，区分合理风控与真卖早。
+  - `alpha-sold-late-analyst`（卖晚了/回吐）→ `findings/sold-late-*`：峰值回吐/亏损拖长；止损/断流/确认窗/冷却/卖门/优先级逐腿归因，与 bad_buy 切分。
+- **编排**：Lead 每轮并行派发四类 Case Agent → 汇总 triage（共性/跨类冲突：放宽漏买 vs 拦差票、延迟卖 vs 回吐保护）→ 买侧走 factor-architect/factor-dev/trainer；卖侧由 `alpha-sell-analyst` 汇总 sold-early/late + 卖飞线索产出单变量卖侧候选 → skeptic pre → 实现/训练/引擎 A/B（滚动新窗 + old4/fwd）→ skeptic post → accept/reject；旧 `alpha-badcase-analyst` 移除（由四类专职替代）。
+- **不停止规则**：config 增 `problemClasses`、`iterationPolicy`（phase1AllClassesEveryRound / requireFourClassReports / doNotStopAfterSingleReject / r1Lesson）；单个候选 reject 或某类问题改善（如 r1 改善 bad_buy）不是停止理由，下一轮必须重新四类扫描检查新暴露的 missed_good/sold_early/sold_late/剩余 bad_buy 并继续候选；仅 KPI 达标/确认瓶颈/需 Boss 权限/达 maxIterations 才停止。
+- **落地**：新增四个 agent 文件、重写 alpha-lead、更新 alpha-sell-analyst（卖侧候选设计角色）、alpha-factor-architect、alpha-ml-trainer、alpha-skeptic、README/SKILL/workflow/config；插件版本 `0.1.0→0.2.0`。下一轮将从 r1 新基线开始，按滚动训练窗与四类扫描继续迭代。

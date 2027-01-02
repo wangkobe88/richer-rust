@@ -30,7 +30,20 @@
     "forwardWindow": "fwd8a13",
     "featureFileOldTop80": "/home/ubuntu/ml-new-split/top80_exec_features.json",
     "featureFileSellv2Selected": "/home/ubuntu/ml-new-split/top80_sellv2_features.json",
-    "taxProfiles": "/home/ubuntu/ml-new-split/tax_profiles_datasets.json"
+    "taxProfiles": "/home/ubuntu/ml-new-split/tax_profiles_datasets.json",
+    "trainWindowsNote": "历史 r1 训练集 train9（旧固定窗）；新迭代按 rollingWindowPolicy 滚动，trainWindows 字段保留作旧口径复现",
+    "legacyTrain9": [
+      "w3",
+      "w2",
+      "w1",
+      "w0",
+      "wp1",
+      "g05",
+      "g06",
+      "g13-trunc",
+      "T0"
+    ],
+    "testWindowsNote": "历史 old4（g01~g04）保留作回归对照"
   },
   "scripts182": {
     "labelRecompute": "/home/ubuntu/ml-new-split/scripts_tax/recompute_exec_labels.py",
@@ -40,18 +53,18 @@
     "abVariantRunner": "/home/ubuntu/ml-new-split/scripts_tax/sell_iter_run_variant.cjs"
   },
   "baseline": {
-    "asOf": "2027-01-01",
+    "asOf": "2027-01-02",
     "model": {
-      "name": "c50_base_sellv2_oldtop80",
-      "path": "/home/ubuntu/ml-new-split/models_sellv2_oldfeat/c50_base.json",
-      "sha256": "2e764069e7f49f37b22638e37bb236462841968e15ec68e71bdf04de5280806c",
-      "version": "T575-sellv2-oldtop-c50-q95-rsi1",
-      "threshold": 3.3739761114120483,
-      "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 3.3739761114120483 AND taxRoundTripBps <= 600"
+      "name": "c50_base_sellv2_r1_h1_feataug",
+      "path": "/home/ubuntu/ml-new-split/models_sellv2_r1_h1_feataug/c50_base.json",
+      "sha256": "da2a774b2296cea878f037133025408ec5182db610c7fc182b45f01471cca466",
+      "version": "T575-alpha-r1-h1-feataug",
+      "threshold": 4.212184429168701,
+      "buyCondition": "tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600"
     },
-    "packId": "4bd55902-96c9-4350-a42e-698c2f08a278",
-    "packName": "trading-ml-sellv2-old-c50-q95-rsi1-20270101",
-    "virtualExperimentId": "31d3b34c-dbbc-49b5-81cb-8100758caae1",
+    "packId": "a1f05162-3d3d-4c24-94fa-ce9e3478bb12",
+    "packName": "trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102",
+    "virtualExperimentId": "d2113204-50e4-4bdd-989f-e336c5c95e4d",
     "executionModel": {
       "enabled": true,
       "delayBlocks": 1,
@@ -67,17 +80,82 @@
     },
     "metrics": {
       "old4": {
-        "tokens": 335,
-        "winRatePct": 38.81,
-        "netBnb": 0.131186,
-        "roiPct": 9.54
+        "source": "engine backtest old4 4 windows (r1 baseline; T583)",
+        "tokens": 464,
+        "profitCount": 180,
+        "winRatePct": 38.79,
+        "netBnb": 0.140549728,
+        "totalSpent": 1.90628,
+        "roiPct": 7.37,
+        "windows": {
+          "g01": {
+            "experimentId": "50ec62b8-52af-4812-9317-d7aa25284685",
+            "tokens": 81,
+            "profitCount": 32,
+            "winRatePct": 39.51,
+            "netBnb": 0.013667185,
+            "roiPct": 4.12
+          },
+          "g02": {
+            "experimentId": "00f6cf13-5def-4465-92e0-0fb9fdd34e76",
+            "tokens": 150,
+            "profitCount": 47,
+            "winRatePct": 31.33,
+            "netBnb": 0.032815597,
+            "roiPct": 5.33
+          },
+          "g03": {
+            "experimentId": "b0331d4c-69de-48b3-b784-5cf5bc82ae0d",
+            "tokens": 63,
+            "profitCount": 27,
+            "winRatePct": 42.86,
+            "netBnb": 0.029590743,
+            "roiPct": 11.42
+          },
+          "g04": {
+            "experimentId": "2de4f0ee-9093-4b80-b9b5-8ff3dc3d01f7",
+            "tokens": 170,
+            "profitCount": 74,
+            "winRatePct": 43.53,
+            "netBnb": 0.064476202,
+            "roiPct": 9.21
+          }
+        }
       },
       "fwd8a13": {
-        "tokens": 33,
-        "winRatePct": 30.3,
-        "netBnb": 0.007343,
-        "roiPct": 5.42
+        "experimentId": "0299583e-b29a-4cab-ae03-27766a2f6c4d",
+        "tokens": 45,
+        "winRatePct": 37.78,
+        "netBnb": 0.016596329,
+        "roiPct": 8.97
+      },
+      "diag31d3": {
+        "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
+        "tokens": 28,
+        "winRatePct": 39.29,
+        "netBnb": 0.002775239,
+        "roiPct": 2.4,
+        "comparisonOldC50": {
+          "experimentId": "68ef4527-5ac9-410c-9112-ace4c933ab6d",
+          "tokens": 21,
+          "winRatePct": 28.57,
+          "netBnb": 0.000278896,
+          "roiPct": 0.32
+        }
+      },
+      "old4Stage1Test": {
+        "tokens": 464,
+        "meanPct": 11.9565,
+        "medianPct": 2.062,
+        "winRatePct": 58.405,
+        "sumPct": 5547.81
       }
+    },
+    "previousBaseline": {
+      "model": "c50_base_sellv2_oldtop80",
+      "sha256": "2e764069e7f49f37b22638e37bb236462841968e15ec68e71bdf04de5280806c",
+      "packId": "4bd55902-96c9-4350-a42e-698c2f08a278",
+      "note": "T575 old top80 c50 q0.95 baseline; superseded by r1-h1 per user decision 2027-01-02"
     }
   },
   "acceptance": {
@@ -116,7 +194,17 @@
       ],
       "requireSameBaseline": "baseline 模型 sha/策略包/窗口/税后与 next-block 口径固定，任何跨模型比较必须同测试集、同口径、同票数对齐",
       "independentOOSDefinition": "只有窗口不在 train9 训练集合且不在候选选择/调参集，才可称独立 OOS/forward；g05/g06/g13-trunc/T0 属 train9（仅非 old4），不能称独立 OOS；w450 真 forward 但样本/触发少，只能低功效方向参考。"
-    }
+    },
+    "primaryTestMode": "rolling_forward",
+    "legacyRegressionWindows": [
+      "g01",
+      "g02",
+      "g03",
+      "g04",
+      "fwd8a13"
+    ],
+    "requireRollingForwardWindows": 1,
+    "rollingNote": "新滚动窗严格 forward OOS 为主评估；old4/fwd8a13 保留历史回归对照；滑出旧窗只作 selection_history_exposed 诊断，不称独立 OOS"
   },
   "limits": {
     "maxIterationsPerRun": 8,
@@ -124,5 +212,62 @@
     "maxConcurrentDatasetJobs": 4,
     "noLiveWithoutUserApproval": true,
     "noDeleteExperiments": true
+  },
+  "rollingWindowPolicy": {
+    "asOf": "2027-01-02",
+    "windowHours": 48,
+    "defaultTrainWindowCount": 6,
+    "recommendedTrainDaysApprox": 12,
+    "minTrainProcessedTokens": 50000,
+    "candidateWindowCounts": [
+      4,
+      6,
+      8
+    ],
+    "slideStepWindows": 1,
+    "retrainCadence": "每完成一个新的 48h 完整窗滑入一次训练集并滑出最老窗（算力紧张可每3窗=周批量重训，窗口长度和顺序不变）",
+    "purgeSec": 3600,
+    "strictForwardTest": "训练截点之后的最新完整窗口（未参与任何特征/阈值/模型/策略包选择）；评估前冻结模型/阈值/特征/包",
+    "historicalSlidOutRole": "滑出训练的旧窗只作历史退窗诊断，必须标注 selection_history_exposed，不得称为独立 OOS；用于观察窗口长度/漂移，不用于最终接收",
+    "windowCountSelectionRule": "L∈{4,6,8} 用 rolling-origin walk-forward 预注册比较（每个 held-out 窗只用其之前 L 窗训练 + OOF 选阈值），禁止事后看测试窗挑 L；默认初值 L=6",
+    "transitionNote": "现有 sellv2 最新窗 T0 止于 2026-12-31T08:00Z；先补 2026-12-31T08:00Z 之后的 48h 新窗数据再执行首次滚动重训；old4+fwd8a13 保留历史回归对照",
+    "datasetBuilderNote": "scripts_tax/build_sellv2_datasets.cjs 中 PACK_ID/ML_MODEL/窗口表须按当前 baseline 更新；新窗实验行 clone 当前基线并保留旧行；使用 BACKTEST_TICK_CACHE_FROZEN=1"
+  },
+  "problemClasses": {
+    "bad_buy": {
+      "label": "买错了/买到差票",
+      "agent": "alpha-bad-buy-analyst",
+      "output": "findings/bad-buy-*",
+      "definition": "已买入票中买点时刻就存在可事前识别劣质性质、后续走坏导致亏损（非卖晚/卖早/不可避成本）"
+    },
+    "missed_good": {
+      "label": "没买上好票/漏买",
+      "agent": "alpha-missed-good-analyst",
+      "output": "findings/missed-good-*",
+      "definition": "票形态健康（非暴跌/洗盘/死盘）且涨幅显著，但未买入或明显少赚；全链路定位 universe/触发/模型分/门层/延迟/执行"
+    },
+    "sold_early": {
+      "label": "卖早了/卖飞",
+      "agent": "alpha-sold-early-analyst",
+      "output": "findings/sold-early-*",
+      "definition": "卖出后继续显著上涨/部分卖卡过早/错失右尾；逐腿与卖后路径反事实，区分合理风控与真卖早"
+    },
+    "sold_late": {
+      "label": "卖晚了/回吐/亏损拖长",
+      "agent": "alpha-sold-late-analyst",
+      "output": "findings/sold-late-*",
+      "definition": "持仓峰值利润回吐、亏损扩大、止损/断流/确认窗/冷却/卖门/优先级导致离场过晚；与 bad_buy 切分"
+    }
+  },
+  "iterationPolicy": {
+    "phase1AllClassesEveryRound": true,
+    "doNotStopAfterSingleReject": true,
+    "requireFourClassReports": [
+      "bad_buy",
+      "missed_good",
+      "sold_early",
+      "sold_late"
+    ],
+    "r1Lesson": "r1 改善 bad_buy 后仍必须继续扫描 missed_good/sold_early/sold_late/剩余 bad_buy 并进入下一轮，不得停止"
   }
 }

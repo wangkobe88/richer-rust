@@ -1,6 +1,6 @@
 ---
 name: improve
-description: 交易策略算法持续改进闭环（Alpha Loop · Agent Team）。从训练集/回测 Bad Case（严重亏损票）出发，阅读买入点位因子、模型输出与 ticks，判断当前因子表征缺口并设计/实现因子修改或新因子；走标签/特征重选→XGBoost 训练/测试→引擎五窗 A/B→怀疑者审查的完整闭环，按税后 ROI+胜率接受/拒绝；若发现卖出问题或买入侧改动较大，联动发起卖出策略迭代并重新校准标签。支持多轮持续迭代直到瓶颈。当用户要求“交易策略算法改进 / Alpha Loop / alpha-loop / 持续改进买卖策略 / Bad Case 因子迭代 / 因子研究与重训回测闭环”时使用。
+description: 交易策略算法持续改进闭环（Alpha Loop · Agent Team 2.0）。每轮并行扫描四类问题（买错差票/没买上好票/卖早了/卖晚了），逐案或全量归因；走滚动训练窗（默认最近 12 天 48h 窗）→标签/特征重选→XGBoost 训练/测试→引擎 A/B→怀疑者审查闭环，按税后 ROI+胜率+同票数对齐接受/拒绝；卖出问题联动卖侧迭代；单个候选 reject 不停止，持续多轮迭代到瓶颈。当用户要求“交易策略算法改进 / Alpha Loop / alpha-loop / 持续改进买卖策略 / Bad Case 因子迭代 / 四类问题分析 / 因子研究与重训回测闭环”时使用。
 argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--scope all|single] [--case <win>:<token>] [--max-iterations N]"
 ---
 
@@ -13,7 +13,7 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 1. 读插件配置与流程：
    - `plugins/alpha-loop/config.default.json`
    - `plugins/alpha-loop/references/workflow.md`
-   - 最新基线文档：`docs/ML买点早期机会探索-20261230.md`、`docs/交易策略改进与Case台账.md`（当前 T575）
+   - 最新基线文档：`docs/ML买点早期机会探索-20261230.md`、`docs/交易策略改进与Case台账.md`（当前 T583）
 2. 确定 `runId`（缺省 `YYYYMMDD-HHMMSS-alpha` 或用户给的 `--run-id`），创建 `alpha-loop-runs/<runId>/` 子目录：
    ```
    alpha-loop-runs/<runId>/{findings,proposals,reviews,impl,train,ab,decisions,reports}
@@ -22,7 +22,7 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 3. 用 **Agent 工具** 启动团队 Lead：`subagent_type` 使用本插件提供的 `alpha-loop:alpha-lead`（或当前可用列表中的对应插件命名空间 agent），prompt 明确：
    - runId、runDir、本次 `--request`/`--scope`/`--case`/`--max-iterations`；
    - 必读文件与当前 baseline（模型/策略包/virtual/old4+fwd 指标见 config）；
-   - 授权：自主完成 Bad Case 分析→因子方案→skeptic pre→实现→训练测试→引擎 A/B→skeptic post→accept/reject 与多轮迭代；所有结论写入 runDir；不得删除实验行、不得开实盘；涉及改 main/切换虚拟实验/部署/实盘/删数据必须先向你 escalation。
+   - 授权：自主完成四类 Case 分析（bad_buy/missed_good/sold_early/sold_late）→因子/卖侧方案→skeptic pre→实现→滚动窗训练测试→引擎 A/B→skeptic post→accept/reject 与多轮迭代；所有结论写入 runDir；不得删除实验行、不得开实盘；涉及改 main/切换虚拟实验/部署/实盘/删数据必须先向你 escalation。
 4. 若 `alpha-loop:alpha-lead` 未出现在可用 agent 列表，说明插件尚未被本会话加载：告知用户重载/重启 Claude Code 插件后重试本 skill；不要静默用不完整流程替代。若当前环境无法使用插件 agent 但用户要求立即推进，可临时以 Agent(subagent_type: "general-purpose") 加载 `plugins/alpha-loop/agents/alpha-lead.md` 的角色指令并严格按同一 runDir/流程执行。
 5. Lead 运行期间，你保持响应其消息/文件 escalation；只有以下事项需要你（Boss）批准/上报用户：
    - 修改 main、提交/推送代码、重建并部署主二进制；
@@ -33,22 +33,25 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 
 ## 团队角色（详见 README/agents）
 
-- `alpha-lead`：主动编排与状态机
-- `alpha-badcase-analyst`：Bad Case 因子/模型/tick/卖出归因
-- `alpha-factor-architect`：因子复用/修改/新因子规格
+- `alpha-lead`：主动编排、四类汇总 triage 与状态机
+- `alpha-bad-buy-analyst`：买错了/买到差票 Case 分析
+- `alpha-missed-good-analyst`：没买上好票/漏买 Case 分析
+- `alpha-sold-early-analyst`：卖早了/卖飞 Case 分析
+- `alpha-sold-late-analyst`：卖晚了/回吐 Case 分析
+- `alpha-factor-architect`：因子复用/修改/新因子规格（消费买侧 findings）
 - `alpha-factor-dev`：隔离实现 + 零 DB 单测
-- `alpha-ml-trainer`：标签/特征/训练/测试/阈值与 baseline 对照
-- `alpha-backtest-runner`：182 五窗引擎 A/B + 完整性闸门
-- `alpha-sell-analyst`：卖侧诊断/迭代/买卖联动
-- `alpha-skeptic`：强制 pre/post 审查
+- `alpha-ml-trainer`：滚动训练窗/标签/特征/训练/测试/阈值与 baseline 对照
+- `alpha-backtest-runner`：182 引擎 A/B（滚动新窗 + old4/fwd）+ 完整性闸门
+- `alpha-sell-analyst`：卖侧候选设计（消费 sold-early/late、处理冲突、买卖联动）
+- `alpha-skeptic`：强制 pre/post 审查（含滚动窗合规）
 
-## 当前基线（2027-01-01，后续以 state.json 为准）
+## 当前基线（2027-01-02 用户裁定上 r1，后续以 state.json 为准）
 
-- 模型：`c50_base_sellv2_oldtop80`（sha `2e764069…`），买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 3.3739761114120483 AND taxRoundTripBps <= 600`
-- 策略包：`4bd55902-96c9-4350-a42e-698c2f08a278`（P1+C2+SF-C2 + RSI cards1/cd10）
-- 回测：old4 335 票 / 胜 38.81% / 净 +0.13119 BNB / ROI 9.54%；fwd8a13 33 票 / 胜 30.3% / 净 +0.007343 / ROI 5.42%（税后，next-block）
-- 虚拟实验：`31d3b34c-dbbc-49b5-81cb-8100758caae1` running；实盘未开
-- 训练/测试数据：182 `/home/ubuntu/ml-new-split/sellv2/<win>/`（13 窗）；脚本见 config.scripts182
+- 模型：`c50_base_sellv2_r1_h1_feataug`（sha `da2a774b…1cca466`，96 特征 c50），买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 4.212184429168701 AND taxRoundTripBps <= 600`
+- 策略包：`a1f05162-3d3d-4c24-94fa-ce9e3478bb12`（`trading-ml-sellv2-r1h1-c50-q95-rsi1-20270102`；卖 10 腿同旧基线 `4bd55902`）
+- 虚拟实验：`d2113204-50e4-4bdd-989f-e336c5c95e4d`（`virtual-ml-early-r1h1-c50q95-rsi1-20270102`，running；旧虚拟已停止保留行）；实盘未开
+- 历史对照：旧基线 `4bd55902`/`c50_base_sellv2_oldtop80` 留档；r1 31d3 同窗诊断回测 `115b39dc` 28票/胜39.29%/+0.002775 BNB/ROI 2.40% vs 旧基线 21票/28.57%/+0.000279/0.32%
+- 训练/测试数据：182 `/home/ubuntu/ml-new-split/sellv2/<win>/`（历史 13 窗）+ 滚动训练窗协议（默认最近 6 个 48h 窗≈12 天；新窗严格 forward OOS；滑出旧窗仅历史退窗诊断，非独立 OOS；L∈{4,6,8} 用 rolling-origin walk-forward 预注册选择）；脚本见 config.scripts182
 
 ## 运行纪律（摘要；全文见 workflow.md）
 
@@ -56,3 +59,4 @@ argument-hint: "[--run-id <id>] [--resume] [--request <Boss 需求文本>] [--sc
 - 绝不删除有数据实验行；不开 live；不覆写有数据回测行；新候选建新实验行。
 - as-of/无泄漏；税后口径；引擎 A/B 完整性 `[ERROR]`/`落库失败`/`因子门异常` 必为 0。
 - 改进必须过 `alpha-skeptic` pre/post；接受以用户主列（胜率+税后 ROI）优先并同时报净额/票数/逐窗；**所有候选必须与 baseline 同票数/同召回对齐后再对比（禁止不同票数原始 q 分位直接下结论；阈值需 OOF/预注册可复现，TEST 事后卡阈值仅作诊断标注）**；reject 留档。
+- **每轮四类问题并行扫描**（bad_buy/missed_good/sold_early/sold_late），单个候选 reject 或某类改善不停止；**训练窗按滚动协议往近窗滑动**（默认 6 个 48h 窗≈12 天；新窗严格 forward；滑出旧窗仅历史退窗验证）。
