@@ -15918,3 +15918,12 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **明确不做**：两周内重写 ml-dataset 4卡/重跑13窗；税费/加权/右尾/特征混一个版本；用 old4 选冠军（只做回归红线）；双头/分类头/K折集成/60~300s 慢热腿；虚拟-回测未清前凭几十票频繁换模型。
 - **极简验证协议**：old4 剥离只做回归；剩余窗取最新 3~4 个做滚动前瞻（每测试窗只用之前 L=6 窗训练），验收前瞻 3 窗≥2 窗正/4 窗≥3 窗+总净额/ROI 优于基线+去 Top2 不反转；上线前按现行 L=6 含最新窗全量重训。
 - **状态**：仅评审存档，未执行改动；待用户点头后按「先正确性修复、再效果#1/#2 单变量」推进。
+
+## T594 2027-01-02 533 特征体检清理 + 特征增删 3 折滚动前瞻 A/B
+
+- **533 体检**（6 训练窗 3,244,176 行）：死特征 **144/533（27%）**（全 NaN 123：cheat* 55、entry/position/exit 45、market* 14、gmgnEntry* 4、narrative* 4、platform 等；恒定值 21）；当前 96 特征与死特征交集 0；另重复键 `sinceLaunchTrades==tradeCount`、`buyVolumeBnb==lifetimeBuyVolumeBnb`、`fdv==marketCap`、`collectionPrice==firstPrice==launchPrice`、`rsiLifeBearDiv==rsiLifeBullDiv`。仅清理 ML 候选池（FA 键不动）→ **533→376 有效候选**，产物 182 `/home/ubuntu/ml-new-split/feature_candidates_clean.json`。
+- **滚动前瞻 A/B**（182脚本 `feature_roll_exp.py`，3 折：F1 g13-trunc / F2 T0 / F3 N1，各用前 6 窗训练+age≤60+tax≤600+96base/c50/4折token OOF/q0.95；未用 old4；net=扣协议费+税代理）：
+  - 主口径 q0.95 聚合：base 921票/+4.44%/胜54.0%/net-1.16%/sum-1068.9；drop2 846/+3.92/55.9/-1.42/-1201.5；add_since 884/+4.52/55.1/-0.87/-765.3；combo 880/+4.70/55.3/-0.80/-701.2；add_context 938/+2.44/52.9/-2.74/-2573.9；add_platform 1001/+3.64/55.2/-1.71/-1712.1。
+  - matched 同票数诊断（每折对齐 base 票数 327/378/216）：base 921/+4.41/54.0/net-1.19/-1092.6；drop2 921/+4.58/55.9/-0.76/-699.2（Δpp +1.06/-0.47/+1.05，2/3 窗正）；add_since 921/+4.69/54.9/-0.75/-690.8（Δpp +2.61/-1.13/-0.12，1/3 窗正）；combo 922/+4.57/54.9/-0.89/-821.2；context 931/+2.27/52.8/-2.91/-2707.5；platform 932/+3.79/55.2/-1.54/-1439.1。
+  - OOF q0.95：base 9.66/61.1/+3.18；drop2 10.10/61.3/+3.63；add_since 9.47/60.8/+3.01；combo 9.95/61.4/+3.37；context 10.14/61.5/+3.62；platform 9.94/61.3/+3.48（OOF 改善不迁移到前瞻）。
+- **结论**：无任何特征增改稳定优于 base，不改变基线/虚拟。drop2 仅作为工程去污染+简化备选（规避全局 `wallet_first_seen_ms` 污染，matched 2/3 窗微正，需更多前瞻验证）；add_context/add_platform 否定；add_sinceLaunchTrades 不稳定的单窗增益（1/3 窗）。**更重要发现**：base 及所有变体在最近 3 个前瞻窗（12-27~01-02，921 票）净代理均为负（gross +4.44% vs net -1.16%，成本吞 5.6pp）→ 下一步优先做决策层扣税费/税率门控（Google AI 第二轮建议 #1），特征工程不是第一杠杆。证据存档 182 `/home/ubuntu/ml-new-split/feature_roll_exp_{res,summary}.json`、本地 findings 同步。
