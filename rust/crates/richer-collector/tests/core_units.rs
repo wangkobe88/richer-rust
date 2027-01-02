@@ -58,12 +58,19 @@ fn topic0_keccak_matches_ethers_constants() {
             "TokenSold" => assert_eq!(computed, FL_TOKEN_SOLD_TOPIC0),
             "LaunchedToDEX" => assert_eq!(computed, FL_LAUNCHED_TO_DEX_TOPIC0),
             "TokenQuoteSet" => assert_eq!(computed, FL_TOKEN_QUOTE_SET_TOPIC0),
+            "TokenVersionSet" => assert_eq!(computed, FL_TOKEN_VERSION_SET_TOPIC0),
             _ => panic!("unknown"),
         }
         assert_eq!(fl_topic0_lookup(&computed).map(fl_event_name), Some(*name));
     }
-    assert_eq!(fl_whitelist_topics().len(), 5);
+    assert_eq!(fl_whitelist_topics().len(), 7);
     assert_eq!(fm_whitelist_topics().len(), 5);
+    assert_eq!(
+        fl_topic0_lookup(FL_TOKEN_TAX_SET_TOPIC0).map(fl_event_name),
+        Some("TokenTaxSet")
+    );
+    assert!(fl_whitelist_topics().contains(&FL_TOKEN_TAX_SET_TOPIC0.to_string()));
+    assert!(fl_whitelist_topics().contains(&FL_TOKEN_VERSION_SET_TOPIC0.to_string()));
 }
 
 #[test]

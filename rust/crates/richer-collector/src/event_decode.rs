@@ -60,6 +60,9 @@ pub const FL_LAUNCH_TYPES: [AbiType; 4] = [
     AbiType::Uint256,
 ];
 pub const FL_QUOTE_SET_TYPES: [AbiType; 2] = [AbiType::Address, AbiType::Address];
+pub const FL_TOKEN_VERSION_SET_TYPES: [AbiType; 2] = [AbiType::Address, AbiType::Uint256];
+pub const FL_TOKEN_TAX_SET_TYPES: [AbiType; 3] =
+    [AbiType::Address, AbiType::Uint256, AbiType::Uint256];
 
 fn lower(s: &str) -> String {
     s.to_lowercase()
@@ -175,6 +178,37 @@ pub fn decode_fl_launch(data: &str) -> Result<FlLaunchDecoded, String> {
 pub fn decode_fl_quote_set(data: &str) -> Result<(String, String), String> {
     let d = abi_decode(&FL_QUOTE_SET_TYPES, data)?;
     Ok((want_addr(&d[0])?, want_addr(&d[1])?))
+}
+
+/// Portal `TokenVersionSet(address token, uint8 version)`.
+pub fn decode_fl_token_version_set(data: &str) -> Result<(String, u64), String> {
+    let d = abi_decode(&FL_TOKEN_VERSION_SET_TYPES, data)?;
+    let token = want_addr(&d[0])?;
+    let v = want_uint(&d[1])?;
+    let version = v
+        .parse::<u64>()
+        .map_err(|_| format!("TokenVersionSet 版本号超出 u64: {v}"))?;
+    Ok((token, version))
+}
+
+/// Portal creation-tx tax event: `(token, buyTaxRate, sellTaxRate)` in bps.
+pub fn decode_fl_token_tax_set(data: &str) -> Result<(String, i64, i64), String> {
+    let d = abi_decode(&FL_TOKEN_TAX_SET_TYPES, data)?;
+    let token = want_addr(&d[0])?;
+    let buy_s = want_uint(&d[1])?;
+    let sell_s = want_uint(&d[2])?;
+    let buy = buy_s
+        .parse::<i64>()
+        .map_err(|_| format!("TokenTaxSet buyTaxRate 超出 i64: {buy_s}"))?;
+    let sell = sell_s
+        .parse::<i64>()
+        .map_err(|_| format!("TokenTaxSet sellTaxRate 超出 i64: {sell_s}"))?;
+    if !(0..=10_000).contains(&buy) || !(0..=10_000).contains(&sell) {
+        return Err(format!(
+            "TokenTaxSet 税率越界（期望 bps 0..=10000）: buy={buy} sell={sell}"
+        ));
+    }
+    Ok((token, buy, sell))
 }
 
 /// Decode token address for FL blind-window stash check (trade/launch).

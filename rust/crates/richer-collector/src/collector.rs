@@ -18,9 +18,9 @@ use crate::config::{
     QUOTE_SET_BACKFILL_CHUNK, WBNB_BSC, ZERO_ADDRESS,
 };
 use crate::event_decode::{
-    decode_fl_launch, decode_fl_quote_set, decode_fl_trade, decode_fm_liq, decode_fm_trade,
-    decode_fm_trade_stop, decode_stash_token, parse_fl_token_created_info,
-    parse_fm_token_create_info,
+    decode_fl_launch, decode_fl_quote_set, decode_fl_token_tax_set, decode_fl_token_version_set,
+    decode_fl_trade, decode_fm_liq, decode_fm_trade, decode_fm_trade_stop, decode_stash_token,
+    parse_fl_token_created_info, parse_fm_token_create_info,
 };
 use crate::quote_map::QuoteMapStreamMsg;
 use crate::quote_rate::{
@@ -43,7 +43,7 @@ use crate::token_create_backfill::{backfill_missed_token_creates_with, BackfillO
 use crate::topic0::{
     fl_event_name, fl_topic0_lookup, fl_whitelist_topics, fm_event_name, fm_topic0_lookup,
     fm_whitelist_topics, FlEvent, FmEvent, FL_TOKEN_QUOTE_SET_TOPIC0, FL_TOKEN_CREATED_TOPIC0,
-    FM_TOKEN_CREATE_TOPIC0,
+    FL_TOKEN_TAX_SET_TOPIC0, FM_TOKEN_CREATE_TOPIC0,
 };
 use crate::types::{
     f64_json, format_ether_f64, format_ether_str, iso_from_ms, js_max2, js_num_to_string,
@@ -362,7 +362,10 @@ struct PendingTaxProfile {
     deferred_key: String,
     token: String,
     platform: String,
+    retries: u32,
 }
+
+const TAX_PROFILE_ASYNC_MAX_RETRIES: u32 = 3;
 
 struct PendingTm2Info {
     deferred_key: String,
@@ -1995,6 +1998,25 @@ impl Collector {
                 self.finish_fl_trade_final(trade, None, None, resolver);
                 Ok(())
             }
+            FlEvent::TokenVersionSet => {
+                let (token, version) = decode_fl_token_version_set(data)?;
+                // 7/9/10 are taxless token versions (all DB rows 0/0; versions
+                // 6/8 emit TokenTaxSet); apply sync before the first trade tick
+                // so tax filter never rejects while async RPC is in flight.
+                if matches!(version, 7 | 9 | 10)
+                    && self.session_created_tokens.contains(&token)
+                {
+                    self.apply_flap_taxless_version(&token, version);
+                }
+                Ok(())
+            }
+            FlEvent::TokenTaxSet => {
+                let (token, buy_bps, sell_bps) = decode_fl_token_tax_set(data)?;
+                // Same-tx Portal event: exact launch buy/sell tax in bps,
+                // arriving before the first trade tick (no async RPC race).
+                self.apply_flap_tax_event(&token, buy_bps, sell_bps);
+                Ok(())
+            }
             FlEvent::TokenQuoteSet => {
                 let (token, quote_token) = decode_fl_quote_set(data)?;
                 self.stats.quote_set_events += 1;
@@ -2139,6 +2161,60 @@ impl Collector {
         }
     }
 
+    fn remove_pending_tax_profile(&mut self, token: &str) {
+        let tl = token.to_lowercase();
+        self.pending_tax_profiles
+            .retain(|p| p.token.to_lowercase() != tl);
+    }
+
+    fn apply_flap_tax_event(&mut self, token: &str, buy_bps: i64, sell_bps: i64) {
+        let prof = crate::tax_profile::LiveTokenTaxProfile {
+            buy_tax_bps: buy_bps,
+            sell_tax_bps: sell_bps,
+            is_tax_token: buy_bps > 0 || sell_bps > 0,
+            protocol_fee_bps: Some(crate::tax_profile::FLAP_PROTOCOL_FEE_BPS),
+            raw_version: None,
+            creator_type: None,
+            template: None,
+            x_mode: Some(false),
+            lp_fee_profile: None,
+            dex_id: None,
+            quote_token: None,
+            raw: json!({
+                "source": "portal_tax_event",
+                "topic0": FL_TOKEN_TAX_SET_TOPIC0,
+                "buyTaxRate": buy_bps,
+                "sellTaxRate": sell_bps,
+            }),
+        };
+        self.apply_token_tax_profile(token, Platform::Flap.as_str(), prof);
+        self.remove_pending_tax_profile(token);
+    }
+
+    fn apply_flap_taxless_version(&mut self, token: &str, version: u64) {
+        let prof = crate::tax_profile::LiveTokenTaxProfile {
+            buy_tax_bps: 0,
+            sell_tax_bps: 0,
+            is_tax_token: false,
+            protocol_fee_bps: Some(crate::tax_profile::FLAP_PROTOCOL_FEE_BPS),
+            raw_version: Some(version.to_string()),
+            creator_type: None,
+            template: None,
+            x_mode: Some(false),
+            lp_fee_profile: None,
+            dex_id: None,
+            quote_token: None,
+            raw: json!({
+                "source": "portal_version_event",
+                "tokenVersion": version,
+                "buyTaxRate": 0,
+                "sellTaxRate": 0,
+            }),
+        };
+        self.apply_token_tax_profile(token, Platform::Flap.as_str(), prof);
+        self.remove_pending_tax_profile(token);
+    }
+
     fn handle_token_create(&mut self, info: &Value) {
         let token = if truthy(info.get("token")) {
             js_string_of(info.get("token"))
@@ -2197,6 +2273,7 @@ impl Collector {
                     deferred_key: key,
                     token: token.clone(),
                     platform: platform_str.to_string(),
+                    retries: 0,
                 });
             } else if let Ok(prof) = self.rpc.fetch_token_tax_profile(platform_str, &token) {
                 self.apply_token_tax_profile(&token, platform_str, prof);
@@ -3349,8 +3426,35 @@ impl Collector {
                     .position(|p| p.deferred_key == key)
                 {
                     let pending = self.pending_tax_profiles.remove(pos);
-                    if let Ok(prof) = res {
-                        self.apply_token_tax_profile(&pending.token, &pending.platform, prof);
+                    match res {
+                        Ok(prof) => {
+                            self.apply_token_tax_profile(&pending.token, &pending.platform, prof);
+                        }
+                        Err(msg) => {
+                            if pending.retries < TAX_PROFILE_ASYNC_MAX_RETRIES {
+                                if let Some(next_key) = self
+                                    .rpc
+                                    .enqueue_token_tax_profile(&pending.platform, &pending.token)
+                                {
+                                    self.pending_tax_profiles.push(PendingTaxProfile {
+                                        deferred_key: next_key,
+                                        token: pending.token,
+                                        platform: pending.platform,
+                                        retries: pending.retries + 1,
+                                    });
+                                } else {
+                                    self.log_warn(&format!(
+                                        "税率档案异步拉取失败且重试入队失败: token={} {}",
+                                        pending.token, msg
+                                    ));
+                                }
+                            } else {
+                                self.log_warn(&format!(
+                                    "税率档案异步拉取重试耗尽({}): token={} {}",
+                                    TAX_PROFILE_ASYNC_MAX_RETRIES, pending.token, msg
+                                ));
+                            }
+                        }
                     }
                 }
             }

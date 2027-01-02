@@ -266,10 +266,12 @@ fn subscribe_requests_match_production_config_and_whitelists() {
     let fl_obj = &fl_reqs[1].payload["params"][1];
     assert_eq!(fl_obj["address"], json!([FL_DEFAULT_PORTAL.to_lowercase()]));
     assert_eq!(fl_obj["topics"][0], json!(fl_whitelist_topics()));
-    assert_eq!(fl_whitelist_topics().len(), 5);
+    assert_eq!(fl_whitelist_topics().len(), 7);
     let fl_text = fl_reqs[1].text();
     assert!(fl_text.contains(FL_TOKEN_CREATED_TOPIC0));
     assert!(fl_text.contains(FL_TOKEN_QUOTE_SET_TOPIC0));
+    assert!(fl_text.contains(FL_TOKEN_VERSION_SET_TOPIC0));
+    assert!(fl_text.contains(FL_TOKEN_TAX_SET_TOPIC0));
     assert!(!fl_text.contains(FM_TOKEN_CREATE_TOPIC0));
     // No GMGN router-event subscription (id 3) is ever built.
     for r in reqs.iter().chain(fl_reqs.iter()) {

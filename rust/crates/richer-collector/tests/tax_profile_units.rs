@@ -1,10 +1,23 @@
 //! collector tax_profile 纯函数单测（零 DB 零网络）。
 
+use richer_collector::event_decode::{
+    decode_fl_token_tax_set, decode_fl_token_version_set,
+};
 use richer_collector::tax_profile::{
     hex_decode, normalize_fourmeme_tax_bps, parse_flap_v8, tax_snapshot_json, LiveTokenTaxProfile,
     ZERO_ADDRESS,
 };
 use serde_json::json;
+
+fn hex_of(words: &[Vec<u8>]) -> String {
+    let mut out = String::from("0x");
+    for w in words {
+        for b in w {
+            out.push_str(&format!("{:02x}", b));
+        }
+    }
+    out
+}
 
 fn word_u64(v: u64) -> Vec<u8> {
     let mut w = vec![0u8; 32];
@@ -97,4 +110,25 @@ fn fourmeme_units_and_template_bits() {
     );
     assert!(normalize_fourmeme_tax_bps(9, "101", Some("2")).is_err());
     assert!(normalize_fourmeme_tax_bps(7, "0", None).is_err());
+}
+
+#[test]
+fn flap_portal_tax_and_version_event_decode() {
+    let tok = "0x0000000000000000000000000000000000007777";
+    let version_data = hex_of(&[word_addr(tok), word_u64(9)]);
+    assert_eq!(
+        decode_fl_token_version_set(&version_data),
+        Ok((tok.to_string(), 9))
+    );
+    // asymmetric buy/sell rates are preserved in ABI word order
+    let tax_data = hex_of(&[word_addr(tok), word_u64(300), word_u64(500)]);
+    assert_eq!(
+        decode_fl_token_tax_set(&tax_data),
+        Ok((tok.to_string(), 300, 500))
+    );
+    // out-of-range bps rejected
+    let bad = hex_of(&[word_addr(tok), word_u64(10001), word_u64(0)]);
+    assert!(decode_fl_token_tax_set(&bad).is_err());
+    // short data rejected
+    assert!(decode_fl_token_version_set("0x00").is_err());
 }

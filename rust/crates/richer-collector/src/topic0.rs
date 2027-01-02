@@ -22,7 +22,7 @@ pub const FM_EVENT_SIGS: [(&str, &str); 5] = [
     ("TradeStop", "TradeStop(address)"),
 ];
 
-pub const FL_EVENT_SIGS: [(&str, &str); 5] = [
+pub const FL_EVENT_SIGS: [(&str, &str); 6] = [
     (
         "TokenCreated",
         "TokenCreated(uint256,address,uint256,address,string,string,string)",
@@ -40,6 +40,7 @@ pub const FL_EVENT_SIGS: [(&str, &str); 5] = [
         "LaunchedToDEX(address,address,uint256,uint256)",
     ),
     ("TokenQuoteSet", "TokenQuoteSet(address,address)"),
+    ("TokenVersionSet", "TokenVersionSet(address,uint8)"),
 ];
 
 pub const FL_TOKEN_SOLD_SIG: &str =
@@ -68,6 +69,15 @@ pub const FL_LAUNCHED_TO_DEX_TOPIC0: &str =
     "0x6e4f47630b8745b8cacbd44f42a8a33e7eea7cc08ef22fc7630f4f385784ff7d";
 pub const FL_TOKEN_QUOTE_SET_TOPIC0: &str =
     "0x3ceb902d3c555c21c3415b6aa839104b18e4825b2f8324011ff979089a507a8c";
+/// Portal `TokenVersionSet(address token, uint8 version)` — emitted in the same
+/// creation tx before tax events; versions 9/10 are taxless (0/0).
+pub const FL_TOKEN_VERSION_SET_TOPIC0: &str =
+    "0x37502bf23c59a12e1036e7580a8dc056803623dbcd0885abb882adfa069ac89e";
+/// Portal tax-rate event observed in creation txs (signature not in 4byte):
+/// data = `(address token, uint256 buyTaxRate, uint256 sellTaxRate)` in bps.
+/// Present for version-6 (tax-capable) creations; matches `getTokenV8Safe`.
+pub const FL_TOKEN_TAX_SET_TOPIC0: &str =
+    "0x46cc246a238d1ca0951a15200994903e2d56cbb0389e63f09d66412a787aa3c0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FmEvent {
@@ -85,6 +95,8 @@ pub enum FlEvent {
     TokenSold,
     LaunchedToDex,
     TokenQuoteSet,
+    TokenVersionSet,
+    TokenTaxSet,
 }
 
 /// FM `TOPIC0_MAP` in JS Map insertion order.
@@ -116,6 +128,8 @@ pub fn fl_topic0_lookup(topic0: &str) -> Option<FlEvent> {
         FL_TOKEN_SOLD_TOPIC0 => Some(FlEvent::TokenSold),
         FL_LAUNCHED_TO_DEX_TOPIC0 => Some(FlEvent::LaunchedToDex),
         FL_TOKEN_QUOTE_SET_TOPIC0 => Some(FlEvent::TokenQuoteSet),
+        FL_TOKEN_VERSION_SET_TOPIC0 => Some(FlEvent::TokenVersionSet),
+        FL_TOKEN_TAX_SET_TOPIC0 => Some(FlEvent::TokenTaxSet),
         _ => None,
     }
 }
@@ -132,6 +146,8 @@ pub fn fl_whitelist_topics() -> Vec<String> {
         FL_TOKEN_SOLD_TOPIC0.to_string(),
         FL_LAUNCHED_TO_DEX_TOPIC0.to_string(),
         FL_TOKEN_QUOTE_SET_TOPIC0.to_string(),
+        FL_TOKEN_VERSION_SET_TOPIC0.to_string(),
+        FL_TOKEN_TAX_SET_TOPIC0.to_string(),
     ]
 }
 
@@ -152,6 +168,8 @@ pub fn fl_event_name(e: FlEvent) -> &'static str {
         FlEvent::TokenSold => "TokenSold",
         FlEvent::LaunchedToDex => "LaunchedToDEX",
         FlEvent::TokenQuoteSet => "TokenQuoteSet",
+        FlEvent::TokenVersionSet => "TokenVersionSet",
+        FlEvent::TokenTaxSet => "TokenTaxSet",
     }
 }
 

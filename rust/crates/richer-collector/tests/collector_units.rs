@@ -263,7 +263,7 @@ fn lifecycle_subscriptions_and_gang_fail_fast() {
     assert_eq!(fe.c.sent_frames.len(), 2);
     let ff = &fe.c.sent_frames[1];
     assert_eq!(ff["params"][1]["address"], json!(["0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0"]));
-    assert_eq!(ff["params"][1]["topics"][0].as_array().unwrap().len(), 5);
+    assert_eq!(ff["params"][1]["topics"][0].as_array().unwrap().len(), 7);
     let fs = fe.c.get_stats();
     assert!(fs.get("unknownTopic0").is_some());
     assert!(fs.get("nonBnbQuoteTracked").is_some());
@@ -2151,4 +2151,200 @@ fn collector_runtime_dual_platform_dedupes_chain_subscriptions_and_shares_times(
     assert_eq!(runtime.collectors[1].stats.pending_logs_fallback_rpc, 0);
     assert_eq!(runtime.collectors[1].block_time_at(300), Some(1700000100));
     runtime.stop();
+}
+
+#[test]
+fn flap_tax_event_applies_sync_before_trade_and_drops_async_pending() {
+    let tok = "0x0000000000000000000000000000000000007777";
+    let mut sec = base_section(Platform::Flap);
+    sec["tickBuffer"]["flushThreshold"] = json!(1000);
+    let mut e = fl_env_with_section(sec);
+    e.rpc.borrow_mut().async_tax_enabled = true;
+    e.callbacks.borrow_mut().enable_token_create = true;
+    open_and_ack(&mut e.c, None, false);
+    send_head(&mut e.c, None, 100, 1700000000);
+    let cdata = fl_create_data(tok, "TAX", "1700000000", "42");
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_CREATED_TOPIC0,
+            &cdata,
+            100,
+            0,
+            "0xtax0",
+        ),
+    );
+    assert_eq!(e.rpc.borrow().async_tax_calls.len(), 1);
+    assert!(e.factor.borrow().tax_profiles.is_empty());
+
+    // Version 6 is tax-capable: no zero-tax inference, wait for tax event.
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_VERSION_SET_TOPIC0,
+            &fl_token_version_set_data(tok, "6"),
+            100,
+            1,
+            "0xtax1",
+        ),
+    );
+    assert!(e.factor.borrow().tax_profiles.is_empty());
+
+    // Same-tx Portal tax event: asymmetric [buy=200, sell=100].
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_TAX_SET_TOPIC0,
+            &fl_token_tax_set_data(tok, "200", "100"),
+            100,
+            2,
+            "0xtax2",
+        ),
+    );
+    {
+        let f = e.factor.borrow();
+        assert_eq!(f.tax_profiles.len(), 1);
+        assert_eq!(f.tax_profiles[0].0, tok);
+        assert_eq!(f.tax_profiles[0].1["buyTaxBps"].as_f64(), Some(200.0));
+        assert_eq!(f.tax_profiles[0].1["sellTaxBps"].as_f64(), Some(100.0));
+        assert_eq!(f.tax_profiles[0].1["taxRoundTripBps"].as_f64(), Some(300.0));
+        assert_eq!(f.tax_profiles[0].1["protocolFeeBps"].as_f64(), Some(100.0));
+    }
+
+    // Async RPC completion for the same token is ignored once event applied.
+    let stale = richer_collector::tax_profile::LiveTokenTaxProfile {
+        buy_tax_bps: 999,
+        sell_tax_bps: 999,
+        is_tax_token: true,
+        protocol_fee_bps: Some(100),
+        raw_version: Some("6".into()),
+        creator_type: None,
+        template: None,
+        x_mode: Some(false),
+        lp_fee_profile: None,
+        dex_id: None,
+        quote_token: None,
+        raw: json!({}),
+    };
+    e.rpc
+        .borrow_mut()
+        .async_tax_done
+        .push_back(("__test_async_tax_1".to_string(), Ok(stale)));
+    e.c.poll_async_rpc_results(None);
+    let f = e.factor.borrow();
+    assert_eq!(f.tax_profiles.len(), 1);
+    assert_eq!(f.tax_profiles[0].1["buyTaxBps"].as_f64(), Some(200.0));
+    assert_eq!(f.tax_profiles[0].1["sellTaxBps"].as_f64(), Some(100.0));
+}
+
+#[test]
+fn flap_taxless_version_9_applies_zero_tax_sync() {
+    let tok = "0xca52000000000000000000932bfeebd4d7f17777";
+    let mut sec = base_section(Platform::Flap);
+    sec["tickBuffer"]["flushThreshold"] = json!(1000);
+    let mut e = fl_env_with_section(sec);
+    e.rpc.borrow_mut().async_tax_enabled = true;
+    open_and_ack(&mut e.c, None, false);
+    send_head(&mut e.c, None, 100, 1700000000);
+    let cdata = fl_create_data(tok, "ZERO", "1700000000", "42");
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_CREATED_TOPIC0,
+            &cdata,
+            100,
+            0,
+            "0xzero0",
+        ),
+    );
+    assert_eq!(e.rpc.borrow().async_tax_calls.len(), 1);
+    assert!(e.factor.borrow().tax_profiles.is_empty());
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_VERSION_SET_TOPIC0,
+            &fl_token_version_set_data(tok, "9"),
+            100,
+            1,
+            "0xzero1",
+        ),
+    );
+    let f = e.factor.borrow();
+    assert_eq!(f.tax_profiles.len(), 1);
+    assert_eq!(f.tax_profiles[0].0, tok);
+    assert_eq!(f.tax_profiles[0].1["buyTaxBps"].as_f64(), Some(0.0));
+    assert_eq!(f.tax_profiles[0].1["sellTaxBps"].as_f64(), Some(0.0));
+    assert_eq!(f.tax_profiles[0].1["taxRoundTripBps"].as_f64(), Some(0.0));
+    assert_eq!(f.tax_profiles[0].1["isTaxToken"].as_f64(), Some(0.0));
+}
+
+#[test]
+fn flap_tax_async_failure_retries_then_applies() {
+    let tok = "0x0000000000000000000000000000000000008888";
+    let mut sec = base_section(Platform::Flap);
+    sec["tickBuffer"]["flushThreshold"] = json!(1000);
+    let mut e = fl_env_with_section(sec);
+    e.rpc.borrow_mut().async_tax_enabled = true;
+    open_and_ack(&mut e.c, None, false);
+    send_head(&mut e.c, None, 100, 1700000000);
+    let cdata = fl_create_data(tok, "RETRY", "1700000000", "42");
+    send_log(
+        &mut e.c,
+        None,
+        "0xlog",
+        log_json(
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            FL_TOKEN_CREATED_TOPIC0,
+            &cdata,
+            100,
+            0,
+            "0xretry0",
+        ),
+    );
+    assert_eq!(e.rpc.borrow().async_tax_calls.len(), 1);
+    e.rpc
+        .borrow_mut()
+        .async_tax_done
+        .push_back(("__test_async_tax_1".to_string(), Err("rpc timeout".into())));
+    e.c.poll_async_rpc_results(None);
+    assert_eq!(e.rpc.borrow().async_tax_calls.len(), 2, "retry enqueued");
+    assert!(e.factor.borrow().tax_profiles.is_empty());
+
+    let prof = richer_collector::tax_profile::LiveTokenTaxProfile {
+        buy_tax_bps: 300,
+        sell_tax_bps: 300,
+        is_tax_token: true,
+        protocol_fee_bps: Some(100),
+        raw_version: Some("6".into()),
+        creator_type: None,
+        template: None,
+        x_mode: Some(false),
+        lp_fee_profile: None,
+        dex_id: None,
+        quote_token: None,
+        raw: json!({}),
+    };
+    e.rpc
+        .borrow_mut()
+        .async_tax_done
+        .push_back(("__test_async_tax_2".to_string(), Ok(prof)));
+    e.c.poll_async_rpc_results(None);
+    let f = e.factor.borrow();
+    assert_eq!(f.tax_profiles.len(), 1);
+    assert_eq!(f.tax_profiles[0].1["taxRoundTripBps"].as_f64(), Some(600.0));
 }

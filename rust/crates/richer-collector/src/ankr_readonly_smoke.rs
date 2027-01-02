@@ -33,8 +33,9 @@ use serde_json::{json, Map, Value};
 use crate::collector::{host_of_url, mask_ws_url};
 use crate::config::{CollectorConfig, Platform};
 use crate::event_decode::{
-    decode_fl_launch, decode_fl_quote_set, decode_fl_trade, decode_fm_liq, decode_fm_trade,
-    decode_fm_trade_stop, parse_fl_token_created_fields, parse_fm_token_create_fields,
+    decode_fl_launch, decode_fl_quote_set, decode_fl_token_tax_set, decode_fl_token_version_set,
+    decode_fl_trade, decode_fm_liq, decode_fm_trade, decode_fm_trade_stop,
+    parse_fl_token_created_fields, parse_fm_token_create_fields,
 };
 use crate::sinks::{WsEvent, WsTransport};
 use crate::topic0::{
@@ -667,6 +668,10 @@ fn decode_event_token(platform: Platform, event_name: &str, data: &str) -> Resul
         }
         (Platform::Flap, "LaunchedToDEX") => decode_fl_launch(data).map(|d| d.token),
         (Platform::Flap, "TokenQuoteSet") => decode_fl_quote_set(data).map(|(t, _q)| t),
+        (Platform::Flap, "TokenVersionSet") => {
+            decode_fl_token_version_set(data).map(|(t, _v)| t)
+        }
+        (Platform::Flap, "TokenTaxSet") => decode_fl_token_tax_set(data).map(|(t, _b, _s)| t),
         _ => Err("unknown event".to_string()),
     }
 }

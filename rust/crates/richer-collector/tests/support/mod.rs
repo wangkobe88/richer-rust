@@ -882,6 +882,19 @@ pub fn fl_quote_set_data(token: &str, quote: &str) -> String {
     format!("0x{}{}", pad_addr_u(token), pad_addr_u(quote))
 }
 
+pub fn fl_token_version_set_data(token: &str, version: &str) -> String {
+    format!("0x{}{}", pad_addr_u(token), pad_u256(version))
+}
+
+pub fn fl_token_tax_set_data(token: &str, buy_bps: &str, sell_bps: &str) -> String {
+    format!(
+        "0x{}{}{}",
+        pad_addr_u(token),
+        pad_u256(buy_bps),
+        pad_u256(sell_bps)
+    )
+}
+
 /// Build a log JSON object.
 pub fn log_json(address: &str, topic0: &str, data: &str, bn: u64, li: u64, tx: &str) -> Value {
     serde_json::json!({
