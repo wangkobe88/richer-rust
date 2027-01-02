@@ -15716,3 +15716,11 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **准确口径**：它们不在 old4 测试集、也不在 r2 卖侧候选的阈值选择集（r2 选择基于 old4），可作为卖侧候选的「非 old4/train 窗同买入集配对验证」，但买模型对这些窗是 in-sample，**不是独立 OOS**；r4 的 w450（2027-01-01T01:00Z~16:00Z，64票/3触发）才是真 forward，但样本小仅低功效方向参考。
 - **证据含义修正**：r4 结论改为「r2 探针在 train9 四窗配对验证 Δnet -0.012543 / Δwin -1.078pp / 4/4 窗负；真 forward w450 方向亦负（Δnet -0.000179，3 触发）→ 不晋升」；不再称其被独立 OOS 证伪。真正的买/卖独立 OOS 仍需继续累积 forward 数据。
 - **已更新**：`plugins/alpha-loop/config.default.json`（independentOOSDefinition）、`references/workflow.md`、`agents/alpha-skeptic.md` 规定独立 OOS/forward 的严格定义与披露要求。
+
+## T580 2027-01-02 虚拟实验 31d3b34c 同策略同窗回测一致性核对
+
+- **口径**：虚拟 `31d3b34c-dbbc-49b5-81cb-8100758caae1` 窗口 `2027-01-01T14:07:23Z~2027-01-02T00:55:00Z`；新建回测 `68ef4527-5ac9-410c-9112-ace4c933ab6d`（`bt-match-31d3b34c-20270102`，克隆自同策略行 f4450f1a，配置逐项比对一致：strategyId `4bd55902`、mlModel `c50_base_sellv2_oldtop80` sha `2e764069…`、executionModel delay=1/impact=0、taxFilter 600、perCardBNB=0.001；无差异）。回测 12.5s 完成，完整性 0/0/0。
+- **结果**：虚拟 7 票 / 2 胜 5 负 / 胜 28.57% / 净 -0.00001367 BNB / ROI -0.0475%（花费 0.02876）；回测 21 票 / 6 胜 15 负 / 胜 28.57% / 净 +0.00027890 / ROI +0.3222%（花费 0.08656）。
+- **逐票**：虚拟 7 票全部在回测选中（common 7）；共同票买卖腿与胜负一致，仅少数成交时点/价格略差（如雷龙虚拟买晚 8s；绵羊羊 -0.000258 vs -0.000340；拿铁 +0.001024 vs +0.000843；嗨皮 -0.000320 vs -0.000255）。回测额外买 14 票（2027共建/Cz/FGENT/招财/JMBT/喜羊羊/羊头卡牌/旺柴卡牌/Razzy/burn201/PRICED/WAR/Happy2027/羊年快乐），合计净 +0.0004609；共同票执行差 +0.0001683 → 总差 +0.0002926。
+- **根因**：不是模型/策略不一致，而是**虚拟引擎税率档案异步加载竞态**——collector 新币创建后异步抓取 tax profile 并 upsert/注入 FA，延迟 0.3s~9min；虚拟 `handle_new_token` 仅在 token_create 时刻同步查一次 `token_tax_profiles`，若尚未落库则 `taxRoundTripBps=null`，`taxFilter` fail-closed 拒买且无重试；许多漏买票在首个触发时档案未到（如 2027共建 create 14:21:10 / tax first_seen 14:30:04 / 回测买 14:21:23；Cz 14:41:33 / tp 14:41:34.475 / 买 14:41:34.1），之后 60s 内不再触发即永久漏买；共同票如雷龙则等到 tax profile 到后 8s 才在下一触发买入。回测开场 `税率因子预载: 4181 个 token` 故无此竞态。
+- **结论/待办**：当前虚拟与回测在共同票上基本一致，但整体因 tax-profile 时序漏买 2/3 机会（对 live 同样 fail-closed 影响）；需修复引擎（缺 tax 时重试/按需加载/缓存，或在 tax 到达后允许重评）后才能宣称虚拟/live/回测一致。本轮未改代码/未动运行实验。
