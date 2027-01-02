@@ -15860,3 +15860,14 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **同票数对齐**：union50 最终模型 OOF q0.97 阈值 `4.434321718215924`（合集条件，包 `trading-ml-sellv2-union50-roll-c50-q97-rsi1-20270102` / `d69cc311-9ee3-4a46-929a-8cde3346433e`）：old4 标签 test 399 票（与基线最终模型 q0.95 old4 test 399 票同票数），mean +10.15% / 中位0.46% / 胜53.13% / sum4048.6 vs 基线 +13.11% / 1.87% / 57.64% / 5230.8，更低。
 - **old4 引擎回测**：union50 q0.97 435 票 / 胜32.64% / 净 +0.082398 BNB / 花费1.78282 / ROI4.62%；当前基线 398 票 / 35.93% / +0.125740 / 1.635696 / 7.69%。票数基本一致（+37 票，+9.3%）下 Δ净 −0.04334 BNB（−34.5%）、ΔROI −3.07pp、Δ胜率 −3.29pp；逐窗 g01 +0.00222 / g02 +0.00082 / g03 +0.02142 / g04 +0.05795（仅 g01 高于基线）。完整性 0/0/0。
 - **结论**：同票数对齐后 union50 训练模型+合集条件仍明显弱于当前基线（ROI/净额/胜率均低），不晋升、不切虚拟；回测实验行 `b9991adf…`/`8f655fba…`/`1df7968a…`/`88778464…` 保留；证据 `/home/ubuntu/ml-new-split/ab_logs/sell_iter/union50_q97/summary.json`。
+
+
+### T590 续五 2027-01-02 归因消融：更多训练帧为何反而折损效果（特征/分布/过拟合判断）
+
+- **因子现状**：当前 96 模型特征含 `tokenAgeSec`、`tradesPerSecSinceLaunch`、`tradedBlkCountSinceFirstBigBuy05/08`、`buyVolumeBnbSinceFirstBigBuy05`、`lifetimeBuyVolumeBnb`、`buyCount60s`、`uniqueTraderCount`、`actBuyBnb/actNetBnb`、`blockVol*` 等；**不含 `sinceLaunchTrades`**（仅在 533 FA 全键/买腿条件可求值），也不含 `tradeCount`/`tradedBlkCount`。特征集仍是 age≤60 分布选出的旧 96 键，union 训练后未重选。
+- **数据量**：训练行 379,985→616,894（+62.4%）但 token 34,083→34,709（仅 +1.8%），新增大多是同一批 token 的晚龄低成交帧（高度相关、独立信息少）。
+- **old4 同票数消融（标签代理，~399 票；脚本 182 `/tmp/mg_r6/new/ablation_union_vs_base.py`）**：
+  - age≤60 子集同票数：base 模型 399票 / mean+13.19% / 中位+1.87% / 胜57.9% / net+7.01%；union 模型 416票 / +12.77% / +0.53% / 52.9% / net+6.71%。
+  - union 子集同票数：base 模型 399票 / +11.74% / +0.89% / 54.4% / net+5.62%（age>60 占13.8%）；union 模型 400票 / +10.28% / +0.53% / 53.8% / net+4.55%（age>60 占25.0%）。
+  - union q0.95 时 union 模型选中票 age 中位 11.0s（base 模型同阈值 1.1s）。
+- **判断**：不是单纯过拟合；新增行非独立样本 + 晚龄帧分布稀释 + `sinceLaunchTrades` 未进模型特征（模型看不见门控变量、只靠年龄/速率代理）+ 合集条件引入晚龄低质票，共同导致。继续方向：把 `sinceLaunchTrades`/年龄交互加入特征并在 union 数据重选特征，或把晚龄慢热票做成独立小仓第二腿/独立模型头；不混进主模型。
