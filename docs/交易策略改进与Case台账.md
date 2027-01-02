@@ -15871,3 +15871,11 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - union 子集同票数：base 模型 399票 / +11.74% / +0.89% / 54.4% / net+5.62%（age>60 占13.8%）；union 模型 400票 / +10.28% / +0.53% / 53.8% / net+4.55%（age>60 占25.0%）。
   - union q0.95 时 union 模型选中票 age 中位 11.0s（base 模型同阈值 1.1s）。
 - **判断**：不是单纯过拟合；新增行非独立样本 + 晚龄帧分布稀释 + `sinceLaunchTrades` 未进模型特征（模型看不见门控变量、只靠年龄/速率代理）+ 合集条件引入晚龄低质票，共同导致。继续方向：把 `sinceLaunchTrades`/年龄交互加入特征并在 union 数据重选特征，或把晚龄慢热票做成独立小仓第二腿/独立模型头；不混进主模型。
+
+
+### T590 续六 2027-01-02 union50 重新选择特征（top96）重训：未改善反而更差
+
+- **方法**：union 训练集（L=6 含 N0，616,894行/34,709token）全 533 特征清洗保留377键（丢156），同 c50 clip[-50,50]/row 等权/4折 token OOF gain 选 top96；`sinceLaunchTrades` 排第163未入选；新集与旧96重叠59、新增37；模型 `/home/ubuntu/ml-new-split/models_union50_reselect96_roll_20270102/c50_base.json`（sha `367ef9b8…380d55`，93 trees）。
+- **old4 标签 test（union帧）**：q0.95 824票/+7.57%/胜51.5%/net+2.52%/age>60 33.5%；q0.97 306票/+7.31%/中位3.24%/胜58.5%/net+2.26%/age>60 46.1%；同票数 matched399 378票/+6.82%/中位3.24%/胜59.3%/net+1.78%/age>60 47.9%。
+- **对照**：当前基线 old4 test 399票/+13.11%/中位1.87%/胜57.64%/net+7.55%；此前 union50 旧96 q0.97 399票/+10.15%/胜53.13%/net+4.41%；base模型 on union matched399 +11.74%/胜54.4%/net+5.62%/age>60 13.8%。
+- **结论**：重选特征未修复且更差（同票数 mean 6.82 vs 10.15/13.11，age>60 占47.9%）；折损主因不是旧96不适配，而是 union 样本分布（晚龄低成交帧等权、行+62%而token+1.8%）把模型推向晚龄段。下一步：早期帧样本权重保护、显式 `sinceLaunchTrades`/年龄交互、或晚龄慢热票独立小仓第二腿/模型头；不再单纯重选特征。证据 182 `/home/ubuntu/ml-new-split/res_union50_reselect96_roll_20270102.json`。
