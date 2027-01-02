@@ -15781,3 +15781,14 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **验证口径**：最终模型包含最近窗后不得再将其冒充独立 OOS；上线前依据=候选模型（不含最近窗）的严格 forward OOS + 最终模型在 old4/fwd/既有滚动窗的回归对照 + 上线后虚拟/实盘前向监控（最终效果以线上为准）。
   - **滚动刷新**：每个新完成 48h 窗（或每 3 窗=周批量）按同一规则重训最终模型并重选阈值，保留旧版本 sha 可回滚；切换虚拟/实盘仍需 Boss 批准，绝不自启实盘。
 - **落地**：`plugins/alpha-loop/config.default.json` rollingWindowPolicy 新增 `iterationHoldoutRecent=true`、`finalModelMustIncludeLatestData=true`、`finalModelTrainingPolicy`、`finalModelValidationNote`、`finalModelRefreshCadence`；workflow Phase4A/Phase5/Phase7、alpha-lead、alpha-ml-trainer、alpha-skeptic、README、SKILL 全部写入；下一轮 run `alpha-loop-runs/20270102-alpha-r6/state.json` 同步更新。现有 r1 基线训练数据截止 2026-12-31T08:00Z（当时最新窗）；下一新窗收完后首次滚动重训将按本规则执行（最终上线版含最新完整窗）。
+
+## T587 2027-01-02 r1 违背「最终模型必须包含最近数据」→ 立即滚动重训最终模型并切换基线虚拟
+
+- **触发**：用户指出 r1 训练截止 2026-12-31T08:00Z，之后已有近 42h 新数据（fwd8a13/31d3/N0 区间），按 T586 原则最终上线模型必须包含最近数据，要求立即重训。
+- **N0 最新窗口数据集（182）**：窗口 `2026-12-31T08:00:00Z ~ 2027-01-02T01:50:00Z`（41.83h；最新数据到手时刻）；新建回测行 `29ad38ec-188b-4f3d-820f-49ebbcc1df15`（`bt-roll-N0-warm-20270102`）预热 tick 缓存（fourmeme 13,119 + flap 542,671 ticks）；`ml-dataset` frozen 生成 `/home/ubuntu/ml-new-split/sellv2/N0`（`--only-token 0x0..0xf` 16 分片并行 8 后合并校验）→ **395,772 行 / tokens_processed=8,575 / tokens_seen=17,011 / tax_skipped=8,436**，533 特征键齐全；税率档案合并 `tax_profiles_datasets_roll_20270102.json`（+8,575 token 行，全 ok）。
+- **滚动训练（L=6：`w1,w0,wp1,g13-trunc,T0,N0`，≈12.5 天）**：模型架构/特征集/超参沿用 r1（96 特征 = old top80 + 16，c50 clip [-50,50] d=6 mcw=30 eta=0.05，4 折 token 分组 seed42，gross labels，train tax≤600）；训练帧 379,985 / 34,083 tokens；测试 old4（只作回归对照）。
+  - 输出：`/home/ubuntu/ml-new-split/models_r1h1_roll_20270102/c50_base.json`（sha `94c40bc4…d568321f5`，base_score -2.541114，67 trees）；结果 `res_r1h1_roll_20270102.json`；训练日志 `roll_retrain_20270102.log`。
+  - c50 q0.95（OOF q95）：**threshold = 3.8956252098083484**；OOF 2088 票 / mean +8.93% / 中位 +2.68% / 胜 60.97% / 6/6 窗正（N0 211票/4.92%/55.9%；T0 347/5.99/56.2%；g13 336/8.23/60.1%；w0 551/11.24/66.4%；w1 342/12.03/63.7%；wp1 301/8.14/57.8%）；old4 TEST 399 票 / mean 13.11% / 中位 1.87% / 胜 57.64% / 4/4 窗正（仅为历史回归，非选择依据）。
+  - 对照旧 r1（未含最近数据）在 N0 窗口回测 `29ad38ec`：222 票 / 胜 72 / 32.43% / 净 +0.0083356 BNB / 花费 0.91278 / ROI 0.91%——近窗偏弱正是需要纳入最近数据的直接证据。
+- **部署**：新策略包 `trading-ml-sellv2-r1h1-roll-c50-q95-rsi1-20270102`（id `cfbff7f6-23aa-48d8-b7f8-c93320c7da9b`，买腿 `tokenAgeSec <= 60 AND mlEarlyScore >= 3.8956252098083484 AND taxRoundTripBps <= 600`，卖 10 腿同前）；新虚拟实验 `be20d59c-b699-46e6-88f0-e4937594da62`（`virtual-ml-early-r1h1-roll-c50q95-rsi1-20270102`，PID 3149828，running，ERROR 0）；旧虚拟 `d2113204`（r1 旧数据版）已 SIGTERM 优雅停止保留行；未开实盘、未删任何实验行。
+- **说明**：按用户本次「立即重训」指令，本模型是包含最新 N0 数据的最终上线模型；N0 不再作独立 OOS；候选/最终两套模型流程保留在 T586 供后续常规迭代使用。`alpha-loop/config.default.json` baseline 已更新为本次模型/包/虚拟（旧 r1 保留 `previousBaseline`/`previousR1Diagnostics`）；下一轮 Agent Team 迭代以本基线启动。
