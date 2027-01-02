@@ -166,8 +166,67 @@
           }
         }
       },
-      "fwd8a13Engine": null,
-      "old4Engine": null,
+      "fwd8a13Engine": {
+        "experimentId": "8219780a-534d-4348-9cbc-63d7dc252948",
+        "tokens": 39,
+        "profitCount": 16,
+        "winRatePct": 41.03,
+        "netBnb": 0.018184739,
+        "totalSpent": 0.16056,
+        "roiPct": 11.33,
+        "counts": {
+          "error": 0,
+          "db_fail": 0,
+          "gate_exc": 0
+        }
+      },
+      "old4Engine": {
+        "tokens": 398,
+        "profitCount": 143,
+        "winRatePct": 35.93,
+        "netBnb": 0.125740399,
+        "totalSpent": 1.635696,
+        "roiPct": 7.69,
+        "windows": {
+          "g01": {
+            "experimentId": "212e0263-1601-42a0-bb94-e8c76f6caf37",
+            "tokens": 53,
+            "profitCount": 14,
+            "winRatePct": 26.42,
+            "netBnb": -0.000948975,
+            "roiPct": -0.44
+          },
+          "g02": {
+            "experimentId": "e28a2b91-f02b-4539-ad6d-63269c0f48cd",
+            "tokens": 129,
+            "profitCount": 38,
+            "winRatePct": 29.46,
+            "netBnb": 0.024044285,
+            "roiPct": 4.54
+          },
+          "g03": {
+            "experimentId": "068db815-6a68-4275-b93d-3b2d09619732",
+            "tokens": 56,
+            "profitCount": 25,
+            "winRatePct": 44.64,
+            "netBnb": 0.038528975,
+            "roiPct": 16.72
+          },
+          "g04": {
+            "experimentId": "86ec2fff-18d9-482b-b962-fae19e014a2b",
+            "tokens": 160,
+            "profitCount": 66,
+            "winRatePct": 41.25,
+            "netBnb": 0.064116114,
+            "roiPct": 9.74
+          }
+        },
+        "counts": {
+          "error": 0,
+          "db_fail": 0,
+          "gate_exc": 0
+        }
+      },
       "previousR1Diagnostics": {
         "diag31d3": {
           "experimentId": "115b39dc-2fe1-4912-8c35-dceac5f214be",
