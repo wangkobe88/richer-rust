@@ -106,6 +106,7 @@ alpha-loop-runs/<runId>/
   - 4 折 token 分组 seed42 OOF，报告 c50/c200 及 q 阈值（至少 q0.95/q0.96/q0.97/q0.98）的 TEST 票数/均值/中位/胜率/逐窗、OOF；
   - 对照必须包含 baseline 模型同测试集指标；特征重选需与 baseline top80 对照，不稳定或更差则拒绝；
   - 产出模型 JSON + sha256 + 精确阈值 + 元信息（name/version）；记录 `train/<id>.json`。
+- **验证窗口术语（强制，2027-01-02 用户修正）**：只有**不在模型训练集（train9）且不在候选选择/调参集**的窗口才可称「独立 OOS/独立 forward 验证」（如 w450 真 forward，但 64票/3触发仅低功效方向参考）；仅不在 old4、但属于 train9（g05/g06/g13-trunc/T0 等）的窗口只能称「非 old4/train 窗配对验证」，必须披露买模型 in-sample 风险，不能称为独立 OOS。卖侧规则在 train 窗上做同买入集双臂配对可作内部有效性验证，但外推结论需真 forward。
 - **同召回/同基线票数对比（强制方法论，2027-01-02 用户修正）**：
   - 任何候选模型与 baseline 对比时，必须做**同召回对齐**：按预注册规则选择候选阈值，使候选选中票数（tokens）与 baseline 在同一评估集对齐（OOF 端对齐 baseline OOF 票数；TEST/引擎端对齐 baseline 同票数），再比较 mean/median/胜率/净额/ROI/逐窗；禁止直接用两个不同票数的原始 q 分位结果（如候选 464 票 vs baseline 335 票）下「变好/变差」结论，也不得只报原始 q0.95。
   - 阈值选择不得在 TEST 上事后挑选后当可部署阈值：正式 accept 需 OOF/训练集选阈值或预注册同票数对齐规则；诊断性 TEST 同票数结果必须标注 `post-hoc test calibration`。

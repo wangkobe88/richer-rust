@@ -15690,7 +15690,7 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **r1 Bad Case**：old4 334/335 复现；cost_structural 99(-0.0225，stallStop 175票胜7.4%/净-0.04747)、factor_gap 64(-0.0523：crash18均-38.1%/slow13/drift33)、sell_issue 37(-0.0150)、winner129(+0.2221)；hardStop 19均-38.4%块级跳空；533键AUC仅~0.60-0.61。候选96特征 c50 Stage-1 old4 464票/11.96%/胜58.41% vs base 335/13.95/57.91，LOOW 4/4负、新进弱→REJECT。
 - **r2 卖侧残余保护探针**：新腿 `rsiResidualLowPeakStop`（`tokenCards<=3 AND profitPercent<=-20 AND peakProfitPct<=40`）包 `5477533e`；old4 +0.001452 BNB(+1.11%)/胜+0.299pp，fwd 0触发；仅低置信探针不晋升。
 - **r3 训练目标**：winprob/downside-weight/asym-clip 3 变体全 FAIL Stage-S/Stage-1；未跑 A/B。
-- **r4 新 FA 因子 + 独立 OOS**：40 个机制候选特征 AUC ≤ 533 键（win .5798 vs .5969 等）/高共线/CV .5491 vs .5554 → 不立项。r2 探针在非 old4 独立4窗（g05/g06/g13-trunc/T0）Δnet **-0.012543**、Δwin **-1.078pp**、4/4窗负、w450 Δnet -0.000179 → 独立窗口证伪 REJECT。
+- **r4 新 FA 因子 + 独立 OOS**：40 个机制候选特征 AUC ≤ 533 键（win .5798 vs .5969 等）/高共线/CV .5491 vs .5554 → 不立项。r2 探针在非 old4 四窗（g05/g06/g13-trunc/T0，均属 train9 训练窗、非 r2 选择集；非独立 OOS）Δnet **-0.012543**、Δwin **-1.078pp**、4/4窗负；真 forward w450（64票/3触发）Δnet -0.000179 → 配对验证+低功效 forward 方向均不支持 REJECT。
 - **r5 净口径标签**：V1 net labels c50 Stage-S PASS（OOF n2769/net mean+3.33%/win42.9%）；Stage-1 old4 483票/net mean+2.716%/win48.03% vs base 335/+7.808%/40.90%（胜率+7.14pp 但 mean-5.09pp/净额-1303.89/4窗均降/LOOW0/4）→ REJECT；V2 平盘加权 Stage-S FAIL。
 - **瓶颈结论/下一步**：框架内特征/目标/净标签/卖侧残余均未过验证；核心结构亏损=stallStop平盘固定成本+hardStop跳空；真正需要新数据源（钱包身份资金链/LP池状态/订单流/GMGN·KOL/社交注意力/跨币资金流）+独立 forward 窗口冻结预注册评估+精确 cards 账本标签；old4 仅作 dev，不再微调。详见 `docs/ML买点早期机会探索-20261230.md` T576。
 
@@ -15708,3 +15708,11 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **裁定**：用户明确要求方法论修正——任何候选与基线对比必须「同基线对比」，即先按候选阈值对齐到 baseline 同一召回票数（OOF/TEST 评估票数一致）再比较 mean/中位/胜率/净额/ROI/逐窗；禁止直接用不同票数的原始 q 分位结果（如 464 票 vs 335 票）下变好/变差结论。阈值选择须 OOF/训练集可复现或预注册同票数规则；TEST 上事后卡阈值的同票数结果须标注 post-hoc test calibration，仅作诊断。
 - **已更新**：`plugins/alpha-loop/config.default.json` 增加 `acceptance.comparisonProtocol`；`references/workflow.md` Phase4/5 写入强制协议；`agents/alpha-{lead,ml-trainer,skeptic,backtest-runner}.md`、`skills/improve/SKILL.md`、`README.md` 同步要求报告「同票数对齐指标 + 原始 q 指标/票数 + 重叠分解（交集/仅候选/仅基线）」。
 - **r1 96 特征候选补算（分析性，TEST 事后卡阈值 4.6785285 → 334 票 vs baseline 335 票）**：baseline mean 13.9545%/median 2.2375%/胜 57.91%/sum 4674.76；候选 mean 13.7768%/median 3.9943%/胜 **63.473%**/sum 4601.47（mean -0.18pp、胜率 +5.56pp、sum -1.57%）。逐窗胜率 g01 65.4/g02 53.5/g03 71.4/g04 68.9 vs 基线 65.5/50.0/68.9/58.1（3 窗升、g01 平）；均值 g01 11.89 vs13.31、g02 12.26 vs10.33、g03 13.90 vs20.97、g04 16.01 vs15.21。重叠 205 票（mean21.60/胜71.2/sum4428.58）；仅候选 129 票（mean1.34/胜51.2/sum172.88）；仅基线 130 票（mean4.80/胜37.7/sum624.04）。→ 同召回下候选胜率/中位更高、均值/总收益略低；因 old4 selection-informed 且 TEST 事后卡阈值，仍不能直接作为 accept 证据；后续候选均按新协议重评。
+
+
+## T579 2027-01-02 验证窗口术语修正（g05/g06/g13-trunc/T0 属训练集）
+
+- **问题**：此前把 r4 的 g05/g06/g13-trunc/T0 称为「独立 4 窗 / 独立 OOS」不准确——这四窗都在当前买模型 c50 的 **train9 训练集合**（w3/w2/w1/w0/wp1/g05/g06/g13-trunc/T0）内。
+- **准确口径**：它们不在 old4 测试集、也不在 r2 卖侧候选的阈值选择集（r2 选择基于 old4），可作为卖侧候选的「非 old4/train 窗同买入集配对验证」，但买模型对这些窗是 in-sample，**不是独立 OOS**；r4 的 w450（2027-01-01T01:00Z~16:00Z，64票/3触发）才是真 forward，但样本小仅低功效方向参考。
+- **证据含义修正**：r4 结论改为「r2 探针在 train9 四窗配对验证 Δnet -0.012543 / Δwin -1.078pp / 4/4 窗负；真 forward w450 方向亦负（Δnet -0.000179，3 触发）→ 不晋升」；不再称其被独立 OOS 证伪。真正的买/卖独立 OOS 仍需继续累积 forward 数据。
+- **已更新**：`plugins/alpha-loop/config.default.json`（independentOOSDefinition）、`references/workflow.md`、`agents/alpha-skeptic.md` 规定独立 OOS/forward 的严格定义与披露要求。

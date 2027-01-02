@@ -114,7 +114,8 @@
         "overlap_decomposition(inter/only_candidate/only_baseline)",
         "per_window_matched_counts"
       ],
-      "requireSameBaseline": "baseline 模型 sha/策略包/窗口/税后与 next-block 口径固定，任何跨模型比较必须同测试集、同口径、同票数对齐"
+      "requireSameBaseline": "baseline 模型 sha/策略包/窗口/税后与 next-block 口径固定，任何跨模型比较必须同测试集、同口径、同票数对齐",
+      "independentOOSDefinition": "只有窗口不在 train9 训练集合且不在候选选择/调参集，才可称独立 OOS/forward；g05/g06/g13-trunc/T0 属 train9（仅非 old4），不能称独立 OOS；w450 真 forward 但样本/触发少，只能低功效方向参考。"
     }
   },
   "limits": {
