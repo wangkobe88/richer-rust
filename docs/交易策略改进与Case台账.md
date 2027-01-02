@@ -15844,3 +15844,11 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
 - **数据量**：合集训练 5 窗不含 N0：train rows=534,780 / tokens=29,769（age<=60 为 326,898 / 29,233；trade<=50 为 454,012 / 29,769）；test old4+N0 rows=263,681。脚本/结果 182 `/tmp/mg_r6/new/union50_threshold_tune.py`、`union50_threshold_tune_res.json`。
 - **结果**：q0.95：old4 1037/+8.85%(net+3.64%)/win50.9%/missed80；N0 373/+1.61%(net−3.43%)/win46.9%（N0 差）。提高阈值后：q0.975 old4 381/+10.92%(net+5.38%)/win57.7%，N0 170/+5.13%(net−0.22%)/win62.4%；q0.98（OOF ≥500票最大化 mean，OOF +8.58%/net+2.96%）old4 232/+8.55%(net+3.28%)/win63.8%，N0 106/+6.57%(net+1.42%)/win61.3%；q0.99 old4 123/+10.67%(net+5.04%)，N0 54/+13.45%(net+7.75%)；q0.995 old4 50/+17.81%(net+11.45%)，N0 22/+14.28%(net+7.66%)。对照 age<=60 q0.95：old4 459/+13.67%(net+7.55%)/win54.9%；N0 199/+5.49%(net−0.57%)/win54.3%。
 - **判断**：合集口径不能在 q0.95 直接用（N0 差）；q0.975–q0.98 是值得进入 N1 严格 forward 验证的候选（q0.98 起 N0 net 转正、胜率 61%+，但 old4 票数约减半且 ROI/net 仍低于对照；q0.975 票数接近且 N0 打平）；暂不切换基线/虚拟。
+
+
+### T590 续三 2027-01-02 用户要求：合集训练数据训练模型 + 合集实验条件 + old4 引擎回测对照
+
+- **训练**：`union50_final_train.py` L=6 窗含 N0，过滤 `tokenAgeSec<=60 OR sinceLaunchTrades<=50`，96 特征 c50/gross/tax≤600/4折 OOF；train rows=616,894/tokens=34,709；模型 `/home/ubuntu/ml-new-split/models_union50_roll_20270102/c50_base.json`（sha `a6f2e009…2b925`，base -1.4430137，85 trees）；OOF q0.95 thr 3.4226352453231774；old4 标签 test 861票/+9.15%/胜50.4%（q0.97 399票/+10.15%/胜53.1%，仍低于当前基线最终模型 old4 test 399票/+13.11%/胜57.64%）。
+- **策略包**：`trading-ml-sellv2-union50-roll-c50-q95-rsi1-20270102`（`b7ad094b-a554-4ebf-93d1-1f183abc086a`），买腿 `(tokenAgeSec <= 60 OR sinceLaunchTrades <= 50) AND mlEarlyScore >= 3.4226352453231774 AND taxRoundTripBps <= 600`；OR 结构使 FA preFilter 不可提取（日志明示不过滤，回测变慢，决策中性）。
+- **old4 引擎回测（完整性 0/0/0）**：当前基线 398 票 / 胜 35.93% / 净 +0.125740 BNB / 花费 1.6357 / ROI 7.69%；union50 1039 票 / 胜 29.84% / 净 +0.169887 / 花费 4.2493 / ROI 4.00%。Δ：票 +641（2.61×）、净 +0.044147（+35.1%，票数放大）、胜率 −6.09pp、ROI −3.69pp、单票净额 0.0001635 vs 0.0003159 BNB。
+- **结论**：合集训练+合集条件可提高总净额但牺牲胜率与 ROI，非同召回改进；不晋升、不切换虚拟/基线。新回测实验行 4 条保留（`579199e0…` g01 / `315fd8b4…` g02 / `4afb5d15…` g03 / `b4869dd1…` g04）；证据 `/home/ubuntu/ml-new-split/ab_logs/sell_iter/union50_q95/summary.json`。
