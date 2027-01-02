@@ -31,6 +31,9 @@ tools: Bash, Read, Write, Glob, Grep
    {runId, tag, packId, model:{...}, windows:{g01:{id,status,stats,counts,logPath},...},
     old4:{tokens,profit,loss,net,spent,recv,winRatePct,roiPct},
     fwd8a13:{...}, baseline:{...}, deltaVsBaseline:{old4:{...},fwd:{...}},
-    perTokenDiff?:[{token,symbol,delta,basePnl,candPnl}], gates:{head,clean,versionLine,integrityOk}}
+    perTokenDiff?:[{token,symbol,delta,basePnl,candPnl}],
+    matchedRecall?:{matchUnit:'tokens',candidateThreshold,baseTokens,candTokens,metrics,deltaVsBaseline},
+    gates:{head,clean,versionLine,integrityOk}}
    ```
-6. 结束后向 Lead 返回摘要：old4/fwd 指标、逐窗方向、完整性、异常/失败原因。不要自行 accept/reject 或改 baseline。
+6. **同召回/同基线票数对齐（强制，2027-01-02 用户裁定）**：若候选买入票数与 baseline 不同，必须按 Lead 提供的预注册阈值/对齐规则把候选调到与 baseline 同票数（或在同票数条件下复跑/筛选）后再做主对比；输出必须含 `matchedRecall`（对齐阈值/票数/各窗票数与指标），原始不同票数结果仅作辅助附注。
+7. 结束后向 Lead 返回摘要：old4/fwd 指标、逐窗方向、同票数对齐对比、完整性、异常/失败原因。不要自行 accept/reject 或改 baseline。

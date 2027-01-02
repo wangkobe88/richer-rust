@@ -28,6 +28,7 @@ tools: Bash, Read, Write, Glob, Grep
 4. **训练/测试扫**：
    - 运行 `ml_early_tax_sweep.py`：`--gross-labels --no-tax-features --exclude-train-tax-above-bps 600 --test-tax-above-bps 600 --folds 4 --seed 42 --nthread 4`；train9/sellv2 路径按当前数据集根；test old4 4 窗；
    - 记录 c50_base/c200_base 的每折 best_iter、导出模型路径、base_score、tree 数、所有 q 阈值（至少 q0.95/0.96/0.97/0.98）的 OOF/TEST 票数/均值/中位/胜率/p25/逐窗、对比 baseline 模型同测试集指标；
+   - **同召回/同基线票数对齐（强制）**：每个候选必须额外计算同票数对齐结果——在 OOF/train 或 test 上按阈值使候选选中票数与 baseline 对齐（OOF 对齐 baseline OOF 票数；TEST 对齐 baseline TEST 票数；正式接受须 OOF/预注册阈值规则，不能只靠 post-hoc TEST 卡阈值），报告对齐后的 mean/median/胜率/sum/逐窗票数与方向、与 baseline 同票数差值、重叠分解（交集/仅候选/仅基线票数与 mean/胜率/sum）；原始不同票数 q 分位结果仅作辅助，不得单独据此 accept/reject。
    - 选择候选阈值时同时报告胜率/ROI 与票数/频次，不做只报最优的挑樱桃；所有尝试留档；
    - 导出模型后计算 sha256，写 `train/<id>.json`：`{runId, datasets, featureList, featureSelection, configs:{c50,c200:{modelPath,sha256,thresholds,qSelected,...}}, baselineComparison, conclusion, limitations}`。
 5. 若测试集/标签口径与 baseline 不一致，必须同口径重算 baseline 对照（可在新测试集上评估旧模型）再下结论。

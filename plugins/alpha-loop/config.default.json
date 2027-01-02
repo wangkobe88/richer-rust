@@ -10,8 +10,23 @@
   },
   "datasets": {
     "root": "/home/ubuntu/ml-new-split/sellv2",
-    "trainWindows": ["w3", "w2", "w1", "w0", "wp1", "g05", "g06", "g13-trunc", "T0"],
-    "testWindows": ["g01", "g02", "g03", "g04"],
+    "trainWindows": [
+      "w3",
+      "w2",
+      "w1",
+      "w0",
+      "wp1",
+      "g05",
+      "g06",
+      "g13-trunc",
+      "T0"
+    ],
+    "testWindows": [
+      "g01",
+      "g02",
+      "g03",
+      "g04"
+    ],
     "forwardWindow": "fwd8a13",
     "featureFileOldTop80": "/home/ubuntu/ml-new-split/top80_exec_features.json",
     "featureFileSellv2Selected": "/home/ubuntu/ml-new-split/top80_sellv2_features.json",
@@ -44,23 +59,63 @@
       "sellImpactBps": 0,
       "anchorFillPrice": false
     },
-    "taxFilter": {"maxRoundTripBps": 600},
-    "positionManagement": {"perCardBNB": 0.001},
+    "taxFilter": {
+      "maxRoundTripBps": 600
+    },
+    "positionManagement": {
+      "perCardBNB": 0.001
+    },
     "metrics": {
-      "old4": {"tokens": 335, "winRatePct": 38.81, "netBnb": 0.131186, "roiPct": 9.54},
-      "fwd8a13": {"tokens": 33, "winRatePct": 30.3, "netBnb": 0.007343, "roiPct": 5.42}
+      "old4": {
+        "tokens": 335,
+        "winRatePct": 38.81,
+        "netBnb": 0.131186,
+        "roiPct": 9.54
+      },
+      "fwd8a13": {
+        "tokens": 33,
+        "winRatePct": 30.3,
+        "netBnb": 0.007343,
+        "roiPct": 5.42
+      }
     }
   },
   "acceptance": {
-    "primaryMetrics": ["winRatePct", "roiPct"],
-    "secondaryMetrics": ["netBnb", "tokens", "perWindowDirection"],
-    "requireWindows": ["g01", "g02", "g03", "g04", "fwd8a13"],
+    "primaryMetrics": [
+      "winRatePct",
+      "roiPct"
+    ],
+    "secondaryMetrics": [
+      "netBnb",
+      "tokens",
+      "perWindowDirection"
+    ],
+    "requireWindows": [
+      "g01",
+      "g02",
+      "g03",
+      "g04",
+      "fwd8a13"
+    ],
     "minOld4PositiveWindows": 4,
     "allowFwdSmallRegressionUnlessExplained": true,
     "requireSkepticReview": true,
     "requireEngineAB": true,
     "requireZeroIntegrityErrors": true,
-    "note": "优先胜率+收益率；净额与交易频次同时报告；不得以单票/单窗口/薄样本过拟合结论上线；fwd8a13 窗口短、样本少，小幅波动可解释，但不能忽略明显回归"
+    "note": "优先胜率+收益率；净额与交易频次同时报告；不得以单票/单窗口/薄样本过拟合结论上线；fwd8a13 窗口短、样本少，小幅波动可解释，但不能忽略明显回归",
+    "comparisonProtocol": {
+      "matchBaselineRecall": true,
+      "primaryMatchedUnit": "tokens",
+      "rule": "候选与 baseline 对比必须同基线票数/同召回对齐：先按预注册规则确定候选阈值，使候选在评估窗（及 train9 OOF 若涉及阈值选择）选中的票数与 baseline 对齐后再比较 mean/median/胜率/净额/ROI；禁止直接用不同票数的原始 q 分位结果（例如新模型 464 票 vs baseline 335 票）下结论或只报原始 q0.95。",
+      "thresholdSelection": "阈值不得在 TEST 上事后挑选后当作可部署结论；正式接受需 OOF/训练集选阈值或预注册同票数对齐规则；分析性同票数结果（test matched）只能作为诊断，必须标注 post-hoc test calibration。",
+      "reportBoth": [
+        "matched_recall_metrics",
+        "raw_q_metrics_with_token_counts",
+        "overlap_decomposition(inter/only_candidate/only_baseline)",
+        "per_window_matched_counts"
+      ],
+      "requireSameBaseline": "baseline 模型 sha/策略包/窗口/税后与 next-block 口径固定，任何跨模型比较必须同测试集、同口径、同票数对齐"
+    }
   },
   "limits": {
     "maxIterationsPerRun": 8,

@@ -15702,3 +15702,9 @@ AND tradedBlkCount >= 3 AND minMaxBlockSpan >= 3
   - **RSI cards1 部分卖（当前 baseline 4bd55902）**：old4 胜 38.81% / 净 +0.131186 BNB（+23.7%）/ ROI 9.54%（+1.83pp）；fwd 胜 30.3% / +0.007343（+49.6%）/ ROI 5.42%（+1.80pp）。
 - **机制**：RSI 触发先落袋 1 卡锁定部分利润，剩余 3 卡由后续卖腿管理、让右尾继续跑；代价是胜率略降、单票可能产生多笔卖出（虚拟 7 票中 2 票为 3/4 笔卖）。
 - **决定**：数据支持保留 `RSI cards1` 部分卖（当前 baseline/虚拟 31d3b34c 不变）；不改为全量卖 1买1卖（等价 full exit，净额/ROI 显著更低）。若未来考虑实盘 gas/滑点/日志简化，需另做单笔延迟卖规则实验验证，不能直接等价替换。
+
+## T578 2027-01-02 方法论修正：候选必须与 baseline 同票数/同召回对比
+
+- **裁定**：用户明确要求方法论修正——任何候选与基线对比必须「同基线对比」，即先按候选阈值对齐到 baseline 同一召回票数（OOF/TEST 评估票数一致）再比较 mean/中位/胜率/净额/ROI/逐窗；禁止直接用不同票数的原始 q 分位结果（如 464 票 vs 335 票）下变好/变差结论。阈值选择须 OOF/训练集可复现或预注册同票数规则；TEST 上事后卡阈值的同票数结果须标注 post-hoc test calibration，仅作诊断。
+- **已更新**：`plugins/alpha-loop/config.default.json` 增加 `acceptance.comparisonProtocol`；`references/workflow.md` Phase4/5 写入强制协议；`agents/alpha-{lead,ml-trainer,skeptic,backtest-runner}.md`、`skills/improve/SKILL.md`、`README.md` 同步要求报告「同票数对齐指标 + 原始 q 指标/票数 + 重叠分解（交集/仅候选/仅基线）」。
+- **r1 96 特征候选补算（分析性，TEST 事后卡阈值 4.6785285 → 334 票 vs baseline 335 票）**：baseline mean 13.9545%/median 2.2375%/胜 57.91%/sum 4674.76；候选 mean 13.7768%/median 3.9943%/胜 **63.473%**/sum 4601.47（mean -0.18pp、胜率 +5.56pp、sum -1.57%）。逐窗胜率 g01 65.4/g02 53.5/g03 71.4/g04 68.9 vs 基线 65.5/50.0/68.9/58.1（3 窗升、g01 平）；均值 g01 11.89 vs13.31、g02 12.26 vs10.33、g03 13.90 vs20.97、g04 16.01 vs15.21。重叠 205 票（mean21.60/胜71.2/sum4428.58）；仅候选 129 票（mean1.34/胜51.2/sum172.88）；仅基线 130 票（mean4.80/胜37.7/sum624.04）。→ 同召回下候选胜率/中位更高、均值/总收益略低；因 old4 selection-informed 且 TEST 事后卡阈值，仍不能直接作为 accept 证据；后续候选均按新协议重评。
